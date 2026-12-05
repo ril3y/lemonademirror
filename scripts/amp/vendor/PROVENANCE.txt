@@ -1,0 +1,6 @@
+vendor/vmlinux_to_elf_kallsyms.py — vendored from marin-m/vmlinux-to-elf
+  git blob a58f6f66d35fd6f10e2153b92227ddf4b25d341f
+  https://github.com/marin-m/vmlinux-to-elf/blob/master/vmlinux_to_elf/core/kallsyms.py
+  GPL upstream; used read-only to DISCOVER kallsyms offsets. extract-amp-profile.py then
+  INDEPENDENTLY re-decodes + verifies every name/address/marker before trusting them.
+fixtures/verified-role-and-replay-profile.json — codex's reviewed verdict, used as self-test oracle.

@@ -1,0 +1,21 @@
+[Unit]
+Description=LumenOS first-boot OPTIONAL provisioning (Bluetooth, amp audio, resize)
+# Ordering only (After=, not Requires=): this must never gate or wait on NM/ssh, and
+# a failure here must not affect them. It runs late in multi-user startup, after the
+# critical phase has committed and networking has started. Each boot makes one
+# bounded attempt at any not-yet-done step (acceptable automatic retry for this
+# release); it never reboots and never clears the critical DONE marker.
+After=multi-user.target network.target mirror-firstboot.service
+Wants=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Finite bound for the whole optional phase (resize2fs on a large grow dominates;
+# its own per-call bound is 600s, so give the phase headroom above that).
+TimeoutStartSec=900
+ExecStart=/usr/local/sbin/mirror-firstboot --optional
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

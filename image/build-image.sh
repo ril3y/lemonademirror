@@ -78,10 +78,22 @@ echo 'PermitRootLogin no' > "$ROOT/etc/ssh/sshd_config.d/10-mirror.conf"
 in_root useradd -m -s /bin/bash -G sudo,input,video,audio,render mirror
 in_root passwd -l mirror
 in_root passwd -l root
-in_root systemctl enable mirror-firstboot.service camhub.service screen-off.service \
+# Visible-console profile (codex panel-scope, 2026-12-05): a login prompt on the LVDS
+# panel for the first on-device test. getty@tty1 on the DRM framebuffer console; and
+# screen-off.service is MASKED (not enabled) so it cannot blank the backlight at boot.
+# No DTB/kernel change; no dependency on firstboot/NM/ssh. Boot-arg side (console=tty0,
+# fbcon=rotate:3, consoleblank=0) is added at flash-time boot.scr personalization.
+in_root systemctl enable mirror-firstboot.service mirror-firstboot-optional.service \
+    camhub.service getty@tty1.service \
     mirror-buttond.service bluetooth.service ssh.service NetworkManager.service \
     systemd-timesyncd.service serial-getty@ttymxc1.service
-in_root systemctl mask systemd-backlight@backlight:backlight.service getty@ttymxc1.service
+# screen-off.service ships as a REGULAR unit file in the overlay's /etc. `systemctl mask`
+# puts a /dev/null symlink at that same path and would fail "already exists" on the
+# regular file, aborting under set -e. Remove the staged-root copy first, then mask so
+# nothing can start it by name (it is also absent from the enable list above).
+rm -f "$ROOT/etc/systemd/system/screen-off.service"
+in_root systemctl mask systemd-backlight@backlight:backlight.service getty@ttymxc1.service \
+    screen-off.service
 
 echo "== 5/7 OpenCV environment"
 in_root python3 -m venv /opt/mirror-cv

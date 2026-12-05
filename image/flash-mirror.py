@@ -29,14 +29,18 @@ EXPECTED_DISK_GIB = (12.5, 15.5)
 # Partition name -> (first LBA, sector count) on the reference V1.1 unit.
 EXPECTED = {"boot_a": (0x8000, 0x20000), "boot_b": (0x28000, 0x20000), "super": (0x4c000, 0xe00000)}
 BOOTCMD = "mmc dev 2; fatload mmc 2:4 0x40800000 /boot.scr; source 0x40800000"
-BOOT_CMD_TEMPLATE = """setenv kernel_addr 0x40480000
-setenv fdt_addr 0x44480000
-setenv bootargs "console=ttymxc1,115200 root=PARTUUID=%s rw rootwait fbcon=rotate:3"
-mmc dev 2
-fatload mmc 2:4 ${kernel_addr} /Image
-fatload mmc 2:4 ${fdt_addr} /imx8mm-mirror.dtb
-booti ${kernel_addr} - ${fdt_addr}
-"""
+# Inner boot.scr as ONE physical Hush AND-list: a failed load short-circuits and can
+# never fall through to booti on stale RAM. On this exact stock U-Boot a bare newline is
+# PIPE_SEQ (command separator), NOT stop-on-error — run_command_list @0x40225fc4 ->
+# parse_string_outer(flags=2) continues past a failed ordinary command (codex 2026-12-05
+# HIGH finding, review/boot-script-newline-verdict.txt). Keep it one physical line; do not
+# revert the && to newlines. %s = build-time placeholder for the validated #9 PARTUUID.
+BOOT_CMD_TEMPLATE = (
+    'setenv kernel_addr 0x40480000 && setenv fdt_addr 0x44480000 && '
+    'setenv bootargs "console=tty0 console=ttymxc1,115200 root=PARTUUID=%s rw rootwait fbcon=rotate:3 consoleblank=0" && '
+    'mmc dev 2 && fatload mmc 2:4 ${kernel_addr} /Image && '
+    'fatload mmc 2:4 ${fdt_addr} /imx8mm-mirror.dtb && booti ${kernel_addr} - ${fdt_addr}\n'
+)
 
 
 def die(msg):
@@ -203,17 +207,24 @@ def ask_settings(args):
     ssid = input("  Wi-Fi name (SSID): ").strip()
     if not ssid:
         die("a Wi-Fi name is required, because the mirror has no other way onto your network")
-    wifi = getpass.getpass("  Wi-Fi password (blank for an open network): ")
+    # Passwords are shown AS YOU TYPE (visible echo) and read back with a character
+    # count, so you can verify them before they are written into the image. They are
+    # printed to THIS terminal only; this script never writes them to any log or file.
+    wifi = input("  Wi-Fi password (VISIBLE; blank for an open network): ")
+    if wifi:
+        print(f'    -> Wi-Fi password: "{wifi}"  ({len(wifi)} chars)')
     if wifi and not 8 <= len(wifi) <= 63:
         die("a WPA password is 8 to 63 characters")
     while True:
-        password = getpass.getpass("  New password for the 'mirror' login: ")
+        password = input("  New password for the 'mirror' login (VISIBLE): ")
+        print(f'    -> login password: "{password}"  ({len(password)} chars)')
         if len(password) < 8:
             print("  Use at least 8 characters.")
-        elif password != getpass.getpass("  Same password again: "):
-            print("  They don't match.")
-        else:
-            break
+            continue
+        if password != input("  Type the same password again to confirm: "):
+            print("  They don't match - try again.")
+            continue
+        break
     hostname = input("  Hostname [mirror]: ").strip() or "mirror"
     timezone = input("  Time zone, e.g. America/Toronto [UTC]: ").strip()
     key_path = input("  SSH public key file (blank to log in with the password): ").strip()

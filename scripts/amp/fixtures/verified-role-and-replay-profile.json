@@ -1,0 +1,59 @@
+{
+  "scope": "OFFLINE ROLE AND REPLAY-BOUND EVIDENCE; NO HARDWARE/INSTALL AUTHORIZATION",
+  "boot_a_sha256": "15dbb9f039657615f982f7197d8b3b9df4d67f958eadbd6eb12d302bb9317f2c",
+  "kernel_sha256": "1a713dd8c343879573077959276f822ee9c9e1f6428a7371f95adb86e58073e2",
+  "android_kernel_offset": 2048,
+  "android_kernel_bytes": 31797760,
+  "kernel_virtual_base": "0xffff800010080000",
+  "independent_symbols_checked": 131462,
+  "independent_name_markers_checked": 514,
+  "max_compressed_name_length": 47,
+  "base_relative_pointer_actual_relocation": [
+    {
+      "file_offset": "0x1b2ead0",
+      "target": "0xffff800011520aa0",
+      "type": "0x403",
+      "addend": "0xffff800010080000"
+    }
+  ],
+  "consumer_symbol": "tas5806_init_dsp_work",
+  "consumer_virtual_address": "0xffff800010f9dc2c",
+  "profiles": [
+    {
+      "role": "tweeters",
+      "symbol": "registers_tweeters",
+      "symbol_virtual_address": "0xffff800011e6b898",
+      "kernel_file_offset": "0x1deb898",
+      "boot_a_file_offset": "0x1dec098",
+      "replay_bytes": 3262,
+      "pairs": 1631,
+      "delay_records": 1,
+      "register_write_records": 1630,
+      "end_exclusive_kernel_offset": "0x1dec556",
+      "end_exclusive_boot_a_offset": "0x1decd56",
+      "sha256": "68c035cd801416c3021ebe28e960f4e61cfa593362a113402ff83dfda88ec092",
+      "candidate": "/fast-pool/home-ril3y/agent-mail/boot-diagnostic-20261205/amp-review/OFFLINE-REVIEW-ONLY-tas5805m_dsp_tweeters.bin",
+      "vendor_branch": "else (non-0x2f)",
+      "dt_current_amp_address": "0x2c"
+    },
+    {
+      "role": "woofers",
+      "symbol": "registers_woofers",
+      "symbol_virtual_address": "0xffff800011e6c556",
+      "kernel_file_offset": "0x1dec556",
+      "boot_a_file_offset": "0x1decd56",
+      "replay_bytes": 3262,
+      "pairs": 1631,
+      "delay_records": 1,
+      "register_write_records": 1630,
+      "end_exclusive_kernel_offset": "0x1ded214",
+      "end_exclusive_boot_a_offset": "0x1deda14",
+      "sha256": "fd83212842789fb43fa4bc9c47beb5e06cac1f08e411a19c3fba160941f9b98d",
+      "candidate": "/fast-pool/home-ril3y/agent-mail/boot-diagnostic-20261205/amp-review/OFFLINE-REVIEW-ONLY-tas5805m_dsp_woofers.bin",
+      "vendor_branch": "client address0x2f",
+      "dt_current_amp_address": "0x2f"
+    }
+  ],
+  "old_3264_window_extra_pair": "0000",
+  "warning": "Replay extent is directly proven; no original C sizeof metadata recovered."
+}

@@ -1,0 +1,6 @@
+LumenOS (LemonadeMirror) \n \l
+
+Console login: user "mirror".
+Network: DHCP — find this unit's IP on your router (no mDNS/.local), then SSH in.
+First boot provisions Wi-Fi/login/SSH, then wipes its config; it may reboot once.
+

@@ -169,6 +169,8 @@ docs/          the full walkthrough + per-driver deep-dives + developer guide
 **Optional shortcut for 3–5:** [the one-script image install](docs/06-flash-image.md).
 
 **Reference & deep-dives:**
+- [Building the LumenOS image](docs/lumenos-build.md) — the two build paths, artifact hashes, installer flow
+- [LumenOS partition-level Install](docs/lumenos-install.md) — write/preserve set, personalization, order, AVB, write primitive
 - [Hardware reference](docs/hardware-reference.md) — chips, buses, addresses, clocks
 - [How the OEM drivers were reverse-engineered & ported](docs/00-reverse-engineering.md) — the method
 - [Hunting the SPL & decoding the boot chain](docs/boot-chain-anatomy.md)

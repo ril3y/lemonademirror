@@ -1,14 +1,41 @@
 #!/usr/bin/python3
-"""First boot of a flashed LemonadeMirror image.
+"""First-boot provisioning for a flashed LumenOS (LemonadeMirror) image.
 
-Extracts the vendor firmware from this unit's own Android partitions, applies
-mirror-config.txt from the boot partition, wipes that file, grows the root
-filesystem and reboots. Runs before networking. Stops and logs on any failure,
-so the next boot tries again. Log: mirror-firstboot.log on the boot partition.
+Reachability-first, state-aware dispatcher. Split into a CRITICAL phase that must
+complete before NetworkManager/ssh start, and an OPTIONAL phase (Bluetooth, amp DSP
+audio, rootfs expansion) that runs later and can degrade without ever blocking
+network/login provisioning.
 
-  mirror-firstboot --extract-only DIR   only extract firmware into DIR (read-only)
+  CRITICAL (this script, run before NM/ssh, idempotent, fast when already done):
+    validate config -> apply network+login idempotently -> ssh host keys + sshd -t
+    -> install+validate this board's Wi-Fi firmware/NVRAM/CLM from vendor_a
+    -> atomically record critical DONE -> resume secret-wipe of mirror-config.txt.
+    A critical failure records nothing as done and is retried on the next boot.
+    Exactly one provisioning reboot may be requested (tracked, never a loop) so a
+    driver re-probes firmware it missed on the cold boot.
+
+  OPTIONAL (mirror-firstboot --optional, a separate later unit):
+    Bluetooth .hcd, amp (deferred), resize2fs — each a bounded, independent step
+    recorded done|deferred|degraded. Optional failure never clears critical DONE,
+    never re-applies credentials, and never reboots.
+
+Amp DSP tables are NOT installed at runtime by this script. Per-unit amp payloads are
+composed into the unit's image on the HOST at install time (reviewed offline extractor
+scripts/amp/extract-amp-profile.py -> verified role-bound pair baked into the per-unit
+root before mkfs, covered by the final root digest). The optional amp step here only
+records a neutral `deferred` status; it opens no firmware file and makes no claim about
+whether audio is active. (See docs/lumenos-build.md, Stage 2.)
+
+Secrets (Wi-Fi PSK, login password, SSH key) live only in mirror-config.txt on the
+boot partition and in the files they configure; they are never written to logs or
+status records. Log (no secrets): mirror-firstboot.log on the boot partition.
+
+  mirror-firstboot                 critical phase + secret-wipe resume (default)
+  mirror-firstboot --optional      one bounded optional attempt (BT, amp, resize)
+  mirror-firstboot --extract-only DIR   extract vendor Wi-Fi+BT firmware to DIR (ro)
 """
 import hashlib
+import json
 import os
 import re
 import struct
@@ -17,48 +44,120 @@ import sys
 import tempfile
 import time
 
-EMMC = "/dev/mmcblk2"
-SUPER = EMMC + "p8"
-BOOT_A = EMMC + "p3"
-BOOT_LABEL = "MIRRORBOOT"
+# Paths are overridable via environment so the fault-injection suite can exercise
+# every transition without root, real block devices or a real systemd.
+EMMC = os.environ.get("MIRROR_EMMC", "/dev/mmcblk2")
+SUPER = os.environ.get("MIRROR_SUPER", EMMC + "p8")
+BOOT_LABEL = os.environ.get("MIRROR_BOOT_LABEL", "MIRRORBOOT")
+BOOT_MNT = os.environ.get("MIRROR_BOOT_MNT", "/run/mirror-boot")
+STATE_DIR = os.environ.get("MIRROR_STATE_DIR", "/var/lib/mirror-firstboot")
+FIRMWARE_DIR = os.environ.get("MIRROR_FIRMWARE_DIR", "/lib/firmware")
+ETC = os.environ.get("MIRROR_ETC", "/etc")
+HOME_MIRROR = os.environ.get("MIRROR_HOME", "/home/mirror")
+# OpenSSH privilege-separation runtime dir. Normally created by ssh.service's
+# RuntimeDirectory= (or tmpfiles 20-systemd-ssh-generator.conf), but firstboot runs
+# with DefaultDependencies=no Before=sysinit.target, so neither is guaranteed complete
+# when the critical phase runs `sshd -t`; we create it explicitly (see ensure_ssh_host_keys).
+RUN_SSHD = os.environ.get("MIRROR_RUN_SSHD", "/run/sshd")
 CONFIG = "mirror-config.txt"
-DONE = "/var/lib/mirror-firstboot.done"
 SECTOR = 512
 
-# Files in vendor_a -> /lib/firmware name, with the sha256 from the reference unit.
-VENDOR_FILES = {
+# critical state
+DONE = os.path.join(STATE_DIR, "critical.done")
+REBOOT_DONE = os.path.join(STATE_DIR, "reboot.requested")
+PROV_BOOTID = os.path.join(STATE_DIR, "provisioned.bootid")
+OPT_DIR = os.path.join(STATE_DIR, "optional")
+BOOTID_PATH = os.environ.get("MIRROR_BOOTID_PATH", "/proc/sys/kernel/random/boot_id")
+
+# Wi-Fi firmware is CRITICAL for the WLAN-only access path; its absence is a
+# critical provisioning failure, not a WARN. Reference hashes are provenance only:
+# a board's own NVRAM/CLM legitimately differs, so a mismatch is logged, not fatal,
+# and board calibration is never replaced with reference data to force a match.
+WIFI_FILES = {
     "firmware/brcm/brcmfmac43455-sdio.bin":
         ("brcm/brcmfmac43455-sdio.bin", "c0d970e5a1d27b7c"),
     "firmware/brcm/brcmfmac43455-sdio.clm_blob":
         ("brcm/brcmfmac43455-sdio.clm_blob", "098a4eb82b0e1808"),
     "firmware/brcm/brcmfmac43455-sdio.txt":
         ("brcm/brcmfmac43455-sdio.txt", "79d966657af93bbf"),
+}
+# The driver looks for a board-specific NVRAM name first; alias the extracted .txt.
+NVRAM_ALIAS = ("brcm/brcmfmac43455-sdio.txt",
+               "brcm/brcmfmac43455-sdio.lululemon,mirror-v1.1.txt")
+# Bluetooth firmware is OPTIONAL.
+BT_FILES = {
     "firmware/BCM4345C0_003.001.025.0172.0000_Murata_1MW_Arrow.hcd":
         ("brcm/BCM4345C0.hcd", "b964b37338552780"),
 }
-# The driver looks for a board-specific NVRAM name first.
-NVRAM_ALIAS = ("brcm/brcmfmac43455-sdio.txt",
-               "brcm/brcmfmac43455-sdio.lululemon,mirror-v1.1.txt")
 
-# Amp DSP tables are compiled into the vendor kernel. Found by their common start.
-AMP_MAGIC = bytes.fromhex("00007f0003020111")
-AMP_SIZE = 3264
-AMP_TABLES = {
-    "6a01cc299b284006": "tas5805m_dsp_tweeters.bin",
-    "510a1456d13e13d9": "tas5805m_dsp_woofers.bin",
-}
+# NOTE: amp DSP tables are provisioned at HOST image-composition time (per-unit, by the
+# reviewed offline extractor), NOT installed at runtime — see optional_amp(). firstboot
+# therefore carries no amp trust anchor / staging consumer.
 
 
+# =============================================================== small utilities
 def log(msg):
     print("mirror-firstboot: " + msg, flush=True)
 
 
-def run(*args):
-    return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+# No single subprocess may hang the phase. The unit adds a phase-level
+# TimeoutStartSec on top of this per-call bound.
+RUN_TIMEOUT = int(os.environ.get("MIRROR_RUN_TIMEOUT", "120"))
 
 
+def run(*args, timeout=None):
+    return subprocess.run(args, check=True, capture_output=True, text=True,
+                          timeout=timeout or RUN_TIMEOUT).stdout
+
+
+def _fsync_dir(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def atomic_write(path, data, mode=0o644):
+    """Durable create/replace: temp in the same dir, fsync, rename, fsync dir.
+
+    Symlink-safe: the temp is created O_NOFOLLOW|O_EXCL after removing any stale temp,
+    so a pre-planted symlink at the .tmp path can never be followed to overwrite another
+    file (a TOCTOU/symlink attack on a writable firmware/state dir)."""
+    d = os.path.dirname(path)
+    os.makedirs(d, exist_ok=True)
+    tmp = path + ".tmp"
+    try:
+        os.unlink(tmp)           # drop any stale/planted temp (incl. a symlink)
+    except FileNotFoundError:
+        pass
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_EXCL | os.O_NOFOLLOW
+    fd = os.open(tmp, flags, mode)
+    try:
+        with os.fdopen(fd, "wb" if isinstance(data, (bytes, bytearray)) else "w") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:
+        try:
+            os.remove(tmp)
+        finally:
+            raise
+    os.replace(tmp, path)
+    _fsync_dir(d)
+
+
+def mark(path, body="done\n"):
+    atomic_write(path, body)
+
+
+def is_done(path):
+    return os.path.exists(path)
+
+
+# =============================================================== vendor partition
 def vendor_extent():
-    """Return (offset, size) in bytes of vendor_a inside super, from its LP metadata."""
+    """(offset, size) in bytes of vendor_a inside super, from its LP metadata."""
     with open(SUPER, "rb") as f:
         f.seek(4096 * 3)
         header = f.read(4096)
@@ -82,61 +181,76 @@ def vendor_extent():
     raise RuntimeError("vendor_a not found in super")
 
 
-def save(dest, name, data, want=None):
-    path = os.path.join(dest, name)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as f:
-        f.write(data)
-    got = hashlib.sha256(data).hexdigest()
-    if want and not got.startswith(want):
-        log("WARNING %s differs from the reference unit (%s)" % (name, got[:16]))
-    else:
-        log("firmware %s OK (%s)" % (name, got[:16]))
-
-
-def extract_vendor(dest):
+def _with_vendor_mount(fn):
+    """Mount vendor_a read-only and call fn(mnt_path). Always tears down."""
     offset, size = vendor_extent()
     loop = run("losetup", "-r", "-f", "--show", "-o", str(offset),
                "--sizelimit", str(size), SUPER).strip()
     try:
-        with tempfile.TemporaryDirectory() as mnt:
-            run("mount", "-t", "ext4", "-o", "ro,noload", loop, mnt)
-            try:
-                for src, (name, want) in VENDOR_FILES.items():
-                    with open(os.path.join(mnt, src), "rb") as f:
-                        save(dest, name, f.read(), want)
-            finally:
-                run("umount", mnt)
+        mnt = tempfile.mkdtemp(prefix="vendor-")
+        run("mount", "-t", "ext4", "-o", "ro,noload", loop, mnt)
+        try:
+            return fn(mnt)
+        finally:
+            run("umount", mnt)
+            os.rmdir(mnt)
     finally:
         run("losetup", "-d", loop)
-    src, alias = NVRAM_ALIAS
-    with open(os.path.join(dest, src), "rb") as f:
-        save(dest, alias, f.read())
 
 
-def extract_amps(dest):
-    with open(BOOT_A, "rb") as f:
-        data = f.read()
-    found = {}
-    pos = data.find(AMP_MAGIC)
-    while pos >= 0:
-        table = data[pos:pos + AMP_SIZE]
-        name = AMP_TABLES.get(hashlib.sha256(table).hexdigest()[:16])
-        if name:
-            found[name] = table
-        pos = data.find(AMP_MAGIC, pos + 1)
-    missing = set(AMP_TABLES.values()) - set(found)
-    if missing:
-        raise RuntimeError("amp tables not found in boot_a: " + ", ".join(sorted(missing)))
-    for name, table in found.items():
-        save(dest, name, table)
+def _save_firmware(name, data, want=None):
+    """Write a firmware file into FIRMWARE_DIR; log provenance (never secrets)."""
+    path = os.path.join(FIRMWARE_DIR, name)
+    atomic_write(path, data)
+    got = hashlib.sha256(data).hexdigest()
+    if want and not got.startswith(want):
+        log("firmware %s installed; hash %s differs from reference %s (provenance only)"
+            % (name, got[:16], want))
+    else:
+        log("firmware %s OK (%s)" % (name, got[:16]))
+    return got
 
 
-def extract_firmware(dest):
-    extract_vendor(dest)
-    extract_amps(dest)
+def _extract_set(mnt, files):
+    for src, (name, want) in files.items():
+        with open(os.path.join(mnt, src), "rb") as f:
+            _save_firmware(name, f.read(), want)
 
 
+# Minimum plausible sizes for the critical Wi-Fi files — empty/grossly-truncated blobs
+# must NOT be accepted as provisioned (a per-board hash difference is fine; emptiness is
+# not). Conservative floors that accept legitimate per-board variants.
+WIFI_MIN_BYTES = {
+    "brcm/brcmfmac43455-sdio.bin": 4096,
+    "brcm/brcmfmac43455-sdio.clm_blob": 256,
+    "brcm/brcmfmac43455-sdio.txt": 16,
+}
+
+
+def install_wifi_firmware():
+    """CRITICAL: Broadcom Wi-Fi firmware + CLM + NVRAM (+ board NVRAM alias). Validates
+    each required file is present and of a plausible non-empty size before returning, so
+    an empty/truncated blob cannot let critical provisioning commit DONE."""
+    def work(mnt):
+        _extract_set(mnt, WIFI_FILES)
+        for name, floor in WIFI_MIN_BYTES.items():
+            p = os.path.join(FIRMWARE_DIR, name)
+            sz = os.path.getsize(p)
+            if sz < floor:
+                raise RuntimeError("critical Wi-Fi firmware %s is too small (%d < %d) — "
+                                   "empty or truncated" % (name, sz, floor))
+        src, alias = NVRAM_ALIAS
+        with open(os.path.join(FIRMWARE_DIR, src), "rb") as f:
+            _save_firmware(alias, f.read())
+    _with_vendor_mount(work)
+
+
+def install_bt_firmware():
+    """OPTIONAL: Bluetooth .hcd."""
+    _with_vendor_mount(lambda mnt: _extract_set(mnt, BT_FILES))
+
+
+# =============================================================== config / login
 def read_config(path):
     config = {}
     with open(path, encoding="utf-8") as f:
@@ -150,97 +264,396 @@ def read_config(path):
     return config
 
 
+def validate_config(config):
+    """Reject before any change if a critical field is missing or intrinsically invalid,
+    so an unusable NM/login profile cannot count as provisioned. Does NOT log secrets."""
+    for key in ("WIFI_SSID", "PASSWORD"):
+        if not config.get(key):
+            raise RuntimeError(key + " is missing from " + CONFIG)
+    ssid = config["WIFI_SSID"]
+    if not (1 <= len(ssid.encode("utf-8")) <= 32):
+        raise RuntimeError("WIFI_SSID length is invalid (1..32 bytes)")
+    psk = config.get("WIFI_PASSWORD", "")
+    # WPA-PSK passphrase must be 8..63 chars; empty means an open network (allowed).
+    if psk and not (8 <= len(psk) <= 63):
+        raise RuntimeError("WIFI_PASSWORD length is invalid for WPA-PSK (8..63 chars)")
+    return config
+
+
+def ssh_key_is_valid(key):
+    """True if `key` parses as an OpenSSH public key. Validated BEFORE we would ever
+    disable password login, so we never strand the unit without a usable method."""
+    key = (key or "").strip()
+    if not key:
+        return False
+    with tempfile.NamedTemporaryFile("w", suffix=".pub", delete=False) as t:
+        t.write(key + "\n")
+        tmp = t.name
+    try:
+        subprocess.run(["ssh-keygen", "-l", "-f", tmp],
+                       check=True, capture_output=True, text=True, timeout=RUN_TIMEOUT)
+        return True
+    except (subprocess.CalledProcessError, OSError, subprocess.TimeoutExpired):
+        return False
+    finally:
+        os.remove(tmp)
+
+
 def nm_escape(value):
     return value.replace("\\", "\\\\").replace(";", r"\;")
 
 
 def write_wifi(ssid, psk):
-    path = "/etc/NetworkManager/system-connections/mirror-wifi.nmconnection"
+    path = os.path.join(ETC, "NetworkManager/system-connections/mirror-wifi.nmconnection")
     text = ("[connection]\nid=mirror-wifi\ntype=wifi\ninterface-name=wlan0\n"
             "autoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n" % nm_escape(ssid))
     if psk:
         text += "[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n" % nm_escape(psk)
     text += "[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(text)
+    atomic_write(path, text, mode=0o600)
+
+
+def write_sshd_managed(disable_password):
+    """Deterministic (truncating) managed sshd drop-in — never appends on retry. Uses a
+    DISTINCT filename (20-...) so it never clobbers the builder's 10-mirror.conf
+    (PermitRootLogin no); it also re-asserts PermitRootLogin no as defence in depth."""
+    path = os.path.join(ETC, "ssh/sshd_config.d/20-mirror-firstboot.conf")
+    body = "# Managed by mirror-firstboot. Regenerated each run; do not edit.\n"
+    body += "PermitRootLogin no\n"
+    body += "PasswordAuthentication %s\n" % ("no" if disable_password else "yes")
+    atomic_write(path, body, mode=0o644)
 
 
 def apply_config(config):
-    for key in ("WIFI_SSID", "PASSWORD"):
-        if not config.get(key):
-            raise RuntimeError(key + " is missing from " + CONFIG)
+    """Idempotent network + login provisioning. Re-runnable without appending or
+    stranding login. Secret values are never logged."""
     write_wifi(config["WIFI_SSID"], config.get("WIFI_PASSWORD", ""))
+
     hostname = config.get("HOSTNAME") or "mirror"
-    with open("/etc/hostname", "w") as f:
-        f.write(hostname + "\n")
-    with open("/etc/hosts") as f:
+    atomic_write(os.path.join(ETC, "hostname"), hostname + "\n")
+    hosts_path = os.path.join(ETC, "hosts")
+    with open(hosts_path) as f:
         hosts = re.sub(r"(?m)^127\.0\.1\.1.*$", "127.0.1.1\t" + hostname, f.read())
-    with open("/etc/hosts", "w") as f:
-        f.write(hosts)
-    subprocess.run(["chpasswd"], input="mirror:%s\n" % config["PASSWORD"], text=True, check=True)
-    key = config.get("SSH_KEY", "").strip()
-    if key:
-        os.makedirs("/home/mirror/.ssh", mode=0o700, exist_ok=True)
-        with open("/home/mirror/.ssh/authorized_keys", "w") as f:
-            f.write(key + "\n")
-        run("chown", "-R", "mirror:mirror", "/home/mirror/.ssh")
-        os.chmod("/home/mirror/.ssh/authorized_keys", 0o600)
-        with open("/etc/ssh/sshd_config.d/10-mirror.conf", "a") as f:
-            f.write("PasswordAuthentication no\n")
-    tz = config.get("TIMEZONE", "").strip()
-    if tz and os.path.exists("/usr/share/zoneinfo/" + tz):
-        if os.path.lexists("/etc/localtime"):
-            os.remove("/etc/localtime")
-        os.symlink("/usr/share/zoneinfo/" + tz, "/etc/localtime")
+    atomic_write(hosts_path, hosts)
+
+    subprocess.run(["chpasswd"], input="mirror:%s\n" % config["PASSWORD"],
+                   text=True, check=True, timeout=RUN_TIMEOUT)
+
+    # Validate the key BEFORE deciding to disable password auth. A valid key is
+    # additive; an invalid/absent key keeps password login (the configured method).
+    # Password auth is disabled ONLY when the key is both valid AND actually installed
+    # readable by sshd (ownership applied) — a chown failure must never leave the unit
+    # with password disabled and an unreadable key (locked out). On any such failure we
+    # keep password login; we never silently swallow it into a disable-password path.
+    key = (config.get("SSH_KEY", "") or "").strip()
+    key_usable = False
+    if key and ssh_key_is_valid(key):
+        ssh_dir = os.path.join(HOME_MIRROR, ".ssh")
+        try:
+            os.makedirs(ssh_dir, mode=0o700, exist_ok=True)
+            atomic_write(os.path.join(ssh_dir, "authorized_keys"), key + "\n", mode=0o600)
+            run("chown", "-R", "mirror:mirror", ssh_dir)
+            key_usable = True
+        except Exception as e:
+            log("SSH key install/ownership failed (%s); keeping password login" % e)
+            key_usable = False
+    elif key:
+        log("SSH_KEY did not validate; keeping password login and NOT disabling it")
+    write_sshd_managed(disable_password=key_usable)
+
+    tz = (config.get("TIMEZONE", "") or "").strip()
+    if tz and os.path.exists(os.path.join("/usr/share/zoneinfo", tz)):
+        lt = os.path.join(ETC, "localtime")
+        if os.path.lexists(lt):
+            os.remove(lt)
+        os.symlink(os.path.join("/usr/share/zoneinfo", tz), lt)
 
 
+def ensure_privsep_dir():
+    """Guarantee the OpenSSH privsep dir exists to the spec `sshd -t` requires (present,
+    root-owned, not group/world-writable) BEFORE we validate. On a clean boot this dir is
+    otherwise created by ssh.service's RuntimeDirectory= or by systemd-tmpfiles, neither
+    of which is ordered before this early critical phase (DefaultDependencies=no,
+    Before=sysinit.target) — so `sshd -t` could fail the privsep check despite valid
+    keys/config. Idempotent; ssh.service's RuntimeDirectory= still manages it later."""
+    os.makedirs(RUN_SSHD, exist_ok=True)
+    try:
+        os.chown(RUN_SSHD, 0, 0)          # root:root (best-effort off-target/in tests)
+    except OSError:
+        pass
+    os.chmod(RUN_SSHD, 0o755)             # not group/world-writable
+
+
+def ensure_ssh_host_keys():
+    run("ssh-keygen", "-A")
+    ensure_privsep_dir()                  # must precede `sshd -t` (privsep precondition)
+    # Validate the resulting sshd configuration/keys in a target context.
+    try:
+        run("sshd", "-t")
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError("sshd configuration/keys failed validation (sshd -t): %s"
+                           % (e.stderr or "").strip())
+
+
+# =============================================================== secret cleanup
 def wipe(path):
+    """Overwrite then remove the secret-bearing config. Idempotent: a missing file
+    is already clean."""
+    if not os.path.exists(path):
+        return
     size = os.path.getsize(path)
     with open(path, "r+b") as f:
         f.write(b"\0" * size)
         f.flush()
         os.fsync(f.fileno())
     os.remove(path)
+    _fsync_dir(os.path.dirname(path))
 
 
-def first_boot(boot):
+# =============================================================== CRITICAL phase
+def do_critical(boot):
+    """Everything required for configured network + SSH. Raises on any critical
+    failure (nothing recorded done); succeeds only after all durable writes."""
     config_path = os.path.join(boot, CONFIG)
-    extract_firmware("/lib/firmware")
     if not os.path.exists(config_path):
         raise RuntimeError(CONFIG + " not found on the boot partition")
-    apply_config(read_config(config_path))
-    run("ssh-keygen", "-A")
-    root = run("findmnt", "-n", "-o", "SOURCE", "/").strip()
-    run("resize2fs", root)
-    subprocess.run(["sync"], check=True)
-    wipe(config_path)
-    with open(DONE, "w") as f:
-        f.write(time.strftime("%F %T\n"))
-    log("done, rebooting so the drivers load their firmware")
-    subprocess.run(["sync"], check=True)
-    subprocess.run(["systemctl", "--no-block", "reboot"], check=True)
+    config = validate_config(read_config(config_path))
+    apply_config(config)
+    ensure_ssh_host_keys()
+    install_wifi_firmware()          # CRITICAL: raises if Wi-Fi firmware unavailable
+    subprocess.run(["sync"], check=True, timeout=RUN_TIMEOUT)
+    # Record the provisioning boot-ID state BEFORE committing DONE, so DONE ALWAYS implies
+    # a recorded value. If the boot ID is unreadable we persist an explicit "unavailable"
+    # sentinel and skip the reprobe reboot entirely (reboot_pending stays False) rather
+    # than risk an unbounded transition — critical provisioning itself still succeeded, so
+    # DONE commits. The reboot transition is bound to this ID (see reboot_pending).
+    bid = boot_id()
+    atomic_write(PROV_BOOTID, (bid or "unavailable") + "\n")
+    if not bid:
+        log("boot id unavailable at commit; provisioning reprobe reboot will be skipped")
+    mark(DONE, time.strftime("%F %T\n"))   # atomic commit: provisioned
+    log("critical provisioning complete")
 
 
-def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "--extract-only":
-        extract_firmware(sys.argv[2])
-        return 0
-    boot = "/run/mirror-boot"
-    os.makedirs(boot, exist_ok=True)
-    run("mount", "-L", BOOT_LABEL, boot)
-    status = 1
+def boot_id():
+    """The current kernel boot ID (changes on every boot). None if unreadable."""
     try:
-        first_boot(boot)
+        with open(BOOTID_PATH) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def reboot_pending():
+    """One provisioning reboot is pending IFF critical is done, not yet rebooted, and we
+    are STILL IN the provisioning boot (current boot ID == the recorded one). After any
+    reboot the current boot ID differs, so this is False — the transition can never loop
+    even if the reboot.requested marker write was lost. If the boot ID is unknown or was
+    never recorded, no reboot is requested (lost re-probe is preferred to a loop)."""
+    if not is_done(DONE) or is_done(REBOOT_DONE):
+        return False
+    bid = boot_id()
+    try:
+        with open(PROV_BOOTID) as f:
+            prov = f.read().strip()
+    except OSError:
+        return False
+    return bool(bid) and bid == prov
+
+
+def request_reboot_once():
+    """Queue the single provisioning reboot. Called only after critical writes, secret
+    cleanup and boot-media UNMOUNT have completed. Boot-ID binding (reboot_pending) is
+    the real exactly-once guard; the marker is best-effort belt-and-suspenders. Raises if
+    the command is not accepted (caller logs it; DONE still stands, no loop)."""
+    log("requesting one provisioning reboot so drivers re-probe firmware")
+    subprocess.run(["sync"], check=True, timeout=RUN_TIMEOUT)
+    run("systemctl", "--no-block", "reboot")   # check=True: raises if not accepted
+    mark(REBOOT_DONE)
+
+
+def critical_dispatch():
+    """State-aware, runs every boot before NM/ssh. Fast-exits when already done.
+    Always resumes the secret-wipe if the config still exists (not gated by DONE),
+    closing the wipe<->DONE crash gap in both directions."""
+    os.makedirs(BOOT_MNT, exist_ok=True)
+    run("mount", "-L", BOOT_LABEL, BOOT_MNT)
+    status = 1
+    need_reboot = False
+    try:
+        if not is_done(DONE):
+            do_critical(BOOT_MNT)
+        # Secret cleanup is its own durable step, NOT gated by DONE: presence of the
+        # config on boot media == cleanup pending. Runs after DONE is committed, and
+        # resumes on any later boot if a crash interrupted it.
+        wipe(os.path.join(BOOT_MNT, CONFIG))
+        need_reboot = reboot_pending()
         status = 0
-    except Exception as err:  # keep the reason where the user can read it without a login
-        log("FAILED: %s" % err)
-        with open(os.path.join(boot, "mirror-firstboot.log"), "a") as f:
-            f.write("FAILED: %s\n" % err)
+    except Exception as err:
+        log("CRITICAL FAILED: %s" % err)
+        try:
+            with open(os.path.join(BOOT_MNT, "mirror-firstboot.log"), "a") as f:
+                f.write("CRITICAL FAILED: %s\n" % err)
+        except Exception:
+            pass
     finally:
-        subprocess.run(["sync"])
-        subprocess.run(["umount", boot])
+        # Checked cleanup: the reboot must NOT be queued unless the boot media is really
+        # synced and unmounted. A nonzero/raised umount (busy, timeout) leaves cleanup_ok
+        # False so we skip the reboot rather than reboot over a still-mounted partition.
+        cleanup_ok = True
+        try:
+            subprocess.run(["sync"], check=True, timeout=RUN_TIMEOUT)
+        except Exception as e:
+            cleanup_ok = False
+            log("boot-media sync failed (%s)" % e)
+        # Attempt the unmount even if sync raised — leaving the partition mounted is worse.
+        try:
+            subprocess.run(["umount", BOOT_MNT], check=True, timeout=RUN_TIMEOUT)
+        except Exception as e:
+            cleanup_ok = False
+            log("boot-media unmount failed (%s); will NOT queue a provisioning reboot "
+                "this boot" % e)
+    # Queue the single provisioning reboot ONLY after all critical writes, the secret wipe
+    # AND a successful checked unmount (nothing relies on writes after the shutdown is
+    # scheduled). Boot-ID bound, so it can never loop. A failed request is logged, not
+    # fatal: DONE stands and the boot-ID guard still prevents a re-request.
+    if status == 0 and need_reboot and cleanup_ok:
+        try:
+            request_reboot_once()
+        except Exception as e:
+            log("provisioning reboot request failed (%s); re-probe may wait for a later "
+                "boot, but no reboot loop can occur" % e)
     return status
+
+
+# =============================================================== OPTIONAL phase
+def _opt_state(step):
+    return os.path.join(OPT_DIR, step)
+
+
+def _opt_done(step):
+    # Unreadable/missing status -> treat as NOT done so the step still attempts its work
+    # (never let a status-read error abort the actual operation, e.g. resize2fs).
+    try:
+        with open(_opt_state(step)) as f:
+            return f.read().startswith("done")
+    except OSError:
+        return False
+
+
+def _opt_record(step, ok, detail=""):
+    body = ("done" if ok else "degraded")
+    if detail:
+        body += ": " + detail
+    mark(_opt_state(step), body + "\n")
+    log("optional %s: %s" % (step, body))
+
+
+def optional_bt():
+    if _opt_done("bt"):
+        return
+    try:
+        install_bt_firmware()
+        _opt_record("bt", True)
+    except Exception as e:
+        _opt_record("bt", False, "bluetooth firmware unavailable: %s" % e)
+
+
+def optional_amp():
+    """Amp DSP tables are NOT installed at runtime. Per the reviewed design
+    (codex + codex-mirror-2, 2026-12-05), per-unit amp payloads are composed into the
+    unit's image on the HOST at install time (reviewed offline extractor -> verified pair
+    copied into the per-unit root before mkfs, with a final-image readback identity).
+    Runtime install from a self-describing staged manifest cannot establish provenance
+    (public identity fields are copyable) and cannot publish a two-file pair atomically,
+    so it is deliberately absent here. This records a neutral DEFERRED status — it does
+    NOT assert audio is disabled/muted (no playback gating is enforced from here)."""
+    mark(_opt_state("amp"),
+         "deferred: amp provisioned at host image-composition time; "
+         "firstboot does not install amp\n")
+    log("optional amp: deferred (provisioned at image composition, not at runtime)")
+
+
+def optional_resize():
+    if _opt_done("resize"):
+        return
+    try:
+        root = run("findmnt", "-n", "-o", "SOURCE", "/").strip()
+        run("resize2fs", root, timeout=600)
+        _opt_record("resize", True)
+    except Exception as e:
+        _opt_record("resize", False, str(e))
+
+
+def optional_dispatch():
+    """One bounded attempt per boot at each not-yet-done optional step. Independent:
+    one failing never stops the others. Never clears critical DONE; never reboots."""
+    if not is_done(DONE):
+        log("optional phase skipped: critical provisioning not complete")
+        return 0
+    try:
+        os.makedirs(OPT_DIR, exist_ok=True)
+    except OSError as e:
+        # Do NOT abort: status may be unpersistable (ENOSPC / read-only), but the actual
+        # work — especially resize2fs, which can relieve that very condition — must still
+        # be attempted. Steps tolerate status-I/O failure (_opt_done returns False on a
+        # read error; a write error is caught per-step below).
+        log("optional phase: cannot create state dir (%s); running steps best-effort, "
+            "status may not persist" % e)
+    # Each step is fully isolated at THIS boundary: any exception it raises — including a
+    # status-I/O failure inside the step's own done-check or record (ENOSPC, read-only) —
+    # must not stop the remaining steps. resize in particular may be what relieves space,
+    # so it must still run even if bt/amp bookkeeping failed.
+    for name, fn in (("bt", optional_bt), ("amp", optional_amp), ("resize", optional_resize)):
+        try:
+            fn()
+        except Exception as e:
+            log("optional %s aborted (%s); continuing with remaining steps" % (name, e))
+    subprocess.run(["sync"], timeout=RUN_TIMEOUT)
+    # Report each step's real state — never claim "complete" for a deliberately deferred
+    # step or one whose result could not be persisted.
+    degraded, deferred, unknown = [], [], []
+    for s in ("bt", "amp", "resize"):
+        try:
+            with open(_opt_state(s)) as f:
+                body = f.read()
+            if body.startswith("degraded"):
+                degraded.append(s)
+            elif body.startswith("deferred"):
+                deferred.append(s)
+        except OSError:
+            unknown.append(s)        # status not persisted (dir/file unwritable)
+    parts = []
+    if degraded:
+        parts.append("degraded: " + ", ".join(degraded))
+    if deferred:
+        parts.append("deferred: " + ", ".join(deferred))
+    if unknown:
+        parts.append("status-unpersisted: " + ", ".join(unknown))
+    if parts:
+        log("optional phase: critical provisioned; " + "; ".join(parts))
+    else:
+        log("optional phase: all optional steps done")
+    return 0
+
+
+# =============================================================== entry point
+def main():
+    argv = sys.argv[1:]
+    if len(argv) == 2 and argv[0] == "--extract-only":
+        dest = argv[1]
+        global FIRMWARE_DIR
+        FIRMWARE_DIR = dest
+        os.makedirs(dest, exist_ok=True)
+        install_wifi_firmware()
+        install_bt_firmware()
+        return 0
+    if argv == ["--optional"]:
+        return optional_dispatch()
+    if not argv:
+        return critical_dispatch()
+    sys.stderr.write(__doc__)
+    return 2
 
 
 if __name__ == "__main__":
