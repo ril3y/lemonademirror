@@ -16,7 +16,8 @@
  *   - Fail-bright: on stale/unknown input we publish present=null and DROP the
  *     dim attribute (never strand the panel dark from this stand-in).
  *   - The motion threshold is PROVISIONAL and unqualified for exposure/noise/CSI.
- *   - `window.lumenos.cameraPresence` is a read-only snapshot, not a wake input.
+ *   - `window.lumenos.cameraPresence` is a mutable advisory snapshot (latest
+ *     sample), never a wake/backlight input.
  *
  * Requirements: a secure context (localhost under cog qualifies), a camera, and
  * (for swipe only) internet to the MediaPipe CDN. Desktop preview (has a pointer,
@@ -44,6 +45,9 @@
 
   let tracker, stream, frame, origin, locked, absentSince, previousTime;
   let gen = 0;   // lifecycle generation: bumped by stop()/pagehide to cancel in-flight start()
+  let sessionActive = false;   // a capture session is INTENDED (pending OR running) until stop();
+                               // tracks intent across async gaps where `stream` is still undefined
+  let cameraBlocked = false;   // getUserMedia reported no/denied device -> stop auto-retrying it
 
   /* ---------- presence (motion) from the same stream ---------- */
   const mcanvas = document.createElement("canvas"); mcanvas.width = 64; mcanvas.height = 48;
@@ -57,7 +61,7 @@
     if (p === null || !isFresh) root.removeAttribute("data-presence");            // unknown/stale -> fail-bright (no dim)
     else root.setAttribute("data-presence", p ? "present" : "absent");
     const detail = { present: p, fresh: isFresh, ts: Date.now(), source: "browser-cam" };
-    if (window.lumenos) window.lumenos.cameraPresence = detail;                     // read-only snapshot, NOT a wake input
+    if (window.lumenos) window.lumenos.cameraPresence = detail;                     // latest advisory snapshot (mutable), NOT a wake input
     try { window.dispatchEvent(new CustomEvent("lumenos:presence", { detail })); } catch {}
   }
   function detectMotion(now) {
@@ -83,6 +87,7 @@
 
   function stop(msg) {
     gen++;                                   // cancel any in-flight start()
+    sessionActive = false;                   // no intended session until a fresh start()
     cancelAnimationFrame(frame);
     if (stream) stream.getTracks().forEach((t) => t.stop());
     camera.srcObject = null;
@@ -129,18 +134,27 @@
   }
 
   async function start() {
-    if (stream || !secure) { if (!secure) setLabel("Gestures need HTTPS or localhost"); return; }
+    if (!secure) { setLabel("Gestures need HTTPS or localhost"); return; }
     const myGen = ++gen;                     // this run's generation
     const cancelled = () => myGen !== gen;
+    sessionActive = true;                    // claim the session synchronously, before any await,
+                                             // so a disable during a pending getUserMedia still cancels us
     if (pill) pill.disabled = true;
     setLabel("Allow camera…");
+    let s, t;                                // LOCAL handles — a cancelled run must touch only these,
+                                             // never the global stream/srcObject a newer run may own
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }, audio: false });
-      if (cancelled()) { s.getTracks().forEach((t) => t.stop()); return; }   // stopped during await -> don't install
+      s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }, audio: false });
+      if (cancelled()) { s.getTracks().forEach((x) => x.stop()); return; }   // stopped during await -> stop OUR stream, install nothing
       stream = s;
-      camera.srcObject = stream;
+      camera.srcObject = s;
       await camera.play();
-      if (cancelled()) { stream.getTracks().forEach((t) => t.stop()); stream = undefined; camera.srcObject = null; return; }
+      if (cancelled()) {                      // a newer start() may already own the globals — only clear what is still ours
+        s.getTracks().forEach((x) => x.stop());
+        if (stream === s) stream = undefined;
+        if (camera.srcObject === s) camera.srcObject = null;
+        return;
+      }
       // presence runs IMMEDIATELY, independent of the (optional) hand model
       lastMotionAt = lastSampleAt = performance.now();
       previousTime = -1; locked = false; absentSince = undefined;
@@ -154,17 +168,22 @@
         if (cancelled()) return;
         const fileset = await FilesetResolver.forVisionTasks(visionBase + "/wasm");
         if (cancelled()) return;
-        const t = await HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: modelUrl }, runningMode: "VIDEO", numHands: 1 });
-        if (cancelled()) return;
+        t = await HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: modelUrl }, runningMode: "VIDEO", numHands: 1 });
+        if (cancelled()) { if (t && t.close) t.close(); return; }   // release the model we just built for a dead run
         tracker = t;
         setLabel("Swipe to change scene");
       } catch (e) {
+        if (t && t.close) t.close();                                // release a partially-built/cancelled model
         console.warn("[gestures] hand model unavailable (presence still active):", e);
-        setLabel("Presence active (swipe offline)");
+        if (!cancelled()) setLabel("Presence active (swipe offline)");
       }
     } catch (e) {
       console.error("[gestures]", e);
-      if (!cancelled()) stop("Camera/model unavailable — check permissions & internet");
+      if (s) s.getTracks().forEach((x) => x.stop());    // stop OUR stream only
+      if (cancelled()) return;                           // a newer session owns the globals; leave them alone
+      // a missing/denied/busy device will not recover on a 3s retry loop -> stop hammering it
+      if (e && (e.name === "NotFoundError" || e.name === "NotReadableError" || e.name === "NotAllowedError" || e.name === "OverconstrainedError" || e.name === "SecurityError")) cameraBlocked = true;
+      stop("Camera/model unavailable — check permissions & internet");
     } finally {
       if (pill) pill.disabled = false;
     }
@@ -180,8 +199,10 @@
     // owns the native nav design.
     const syncKiosk = () => {
       const on = gestureOn() && secure;
-      if (on && !stream) start();
-      else if (!on && stream) stop("gestures disabled");
+      // key off sessionActive, not `stream`: a start() pending on getUserMedia has no
+      // stream yet but must still be cancellable, and must not be double-started.
+      if (on && !sessionActive && !cameraBlocked) start();
+      else if (!on && sessionActive) stop("gestures disabled");
     };
     syncKiosk();
     setInterval(syncKiosk, 3000);
@@ -190,12 +211,12 @@
 
   /* ---------- preview (desktop, has a pointer): opt-in pill ---------- */
   if (!pill) return;
-  pill.addEventListener("click", () => { if (stream) stop(); else start(); });
+  pill.addEventListener("click", () => { if (sessionActive) stop(); else start(); });
   function sync() {
     const on = gestureOn();
     pill.hidden = !on;
-    if (!on && stream) stop();
-    if (on && !stream && !secure) setLabel("Gestures need HTTPS or localhost");
+    if (!on && sessionActive) stop();
+    if (on && !sessionActive && !secure) setLabel("Gestures need HTTPS or localhost");
   }
   sync();
   setInterval(sync, 3000);
