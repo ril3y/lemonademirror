@@ -91,7 +91,9 @@ as success; orphan generations are ignored. The manifest must match the
 invocation/capture identities, both source hashes and exact roles/addresses/
 lengths. Every retained payload is compared with its recorded slice of the
 captured kernel as well as its digest. Public identity strings alone do not
-admit a changed payload. The reviewed extractor/profile/parser are unchanged.
+admit a changed payload: the candidate's full role records and committed path
+must also match output captured directly from this pinned producer's pipe.
+The reviewed extractor/profile/parser are unchanged.
 
 For real block devices, held-fd generation/capacity checks and an advisory
 whole-device lock accompany fail-closed local mount/swap/holder checks. The

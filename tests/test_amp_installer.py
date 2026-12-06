@@ -57,6 +57,7 @@ class AmpInstaller(unittest.TestCase):
                                "function_fingerprint_sha256": self.fp,
                                "role_binding": {r: m["symbol_virtual_address"] for r, m in roles.items()}},
             "replay": {"stride": 2, "bound": AMP.BOUND}, "roles": roles}
+        self.producer = {"roles": json.loads(json.dumps(roles)), "published": str(self.gen)}
         self.save_manifest()
 
     def save_manifest(self):
@@ -64,7 +65,7 @@ class AmpInstaller(unittest.TestCase):
 
     def verify(self, capture="fixture"):
         with patch.object(AMP, "FINGERPRINT", self.fp):
-            return AMP.verified_generation(self.out, self.boot, capture)
+            return AMP.verified_generation(self.out, self.boot, capture, self.producer)
 
     def test_one_committed_generation_with_source_bound_bytes(self):
         data, digest = self.verify()
@@ -104,7 +105,31 @@ class AmpInstaller(unittest.TestCase):
         (self.gen / name).write_bytes(forged)
         role["sha256"] = AMP.sha(forged)
         self.save_manifest()
-        with self.assertRaisesRegex(AMP.Refused, "captured source"):
+        with self.assertRaisesRegex(AMP.Refused, "producer|captured source"):
+            self.verify()
+
+    def test_fully_relabelled_role_swap_still_differs_from_trusted_producer(self):
+        # A self-consistent candidate can retain every public pin while swapping
+        # offsets/data/pointers. The producer pipe, outside that candidate, binds
+        # the original full role records and rejects the inversion.
+        tweeters, woofers = self.manifest["roles"]["tweeters"], self.manifest["roles"]["woofers"]
+        for field in ("kernel_file_offset", "boot_a_file_offset", "symbol_virtual_address", "sha256"):
+            tweeters[field], woofers[field] = woofers[field], tweeters[field]
+        for role in AMP.ROLES:
+            self.manifest["consumer_proof"]["role_binding"][role] = self.manifest["roles"][role]["symbol_virtual_address"]
+        a, b = AMP.ROLES["tweeters"][0], AMP.ROLES["woofers"][0]
+        (self.gen / a).write_bytes(self.payloads[b])
+        (self.gen / b).write_bytes(self.payloads[a])
+        self.save_manifest()
+        with self.assertRaisesRegex(AMP.Refused, "producer"):
+            self.verify()
+
+    def test_current_cannot_switch_to_a_different_generation_after_producer(self):
+        other = self.out / ("gen-" + "b" * 16 + "-other")
+        other.mkdir()
+        (self.out / "current").unlink()
+        (self.out / "current").symlink_to(other.name)
+        with self.assertRaisesRegex(AMP.Refused, "producer"):
             self.verify()
 
     def test_role_name_length_address_source_and_pointer_refuse(self):
@@ -268,7 +293,7 @@ class AmpInstaller(unittest.TestCase):
         with patch.object(AMP, "require_write_privilege"), patch.object(AMP, "trusted_inputs", return_value={}), \
              patch.object(AMP, "read_gpt", return_value={"boot_a": {}, "userdata": {}}), \
              patch.object(AMP, "snapshot_boot", return_value=b"captured"), \
-             patch.object(AMP, "run_extractor", return_value=self.out), \
+             patch.object(AMP, "run_extractor", return_value=(self.out, self.producer)), \
              patch.object(AMP, "verified_generation", return_value=(self.payloads, "a" * 64)), \
              patch.object(AMP, "check_clean_root"), patch.object(AMP, "provision", side_effect=fail), \
              contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:

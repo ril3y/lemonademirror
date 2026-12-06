@@ -267,10 +267,18 @@ def run_extractor(inputs, boot_path, work, capture_id, run=subprocess.run):
     save_new(work / "extractor.log", (proc.stdout + proc.stderr).encode())
     if proc.returncode:
         raise AudioUnavailable("reviewed extractor declined this source; existing audio state is unknown")
-    return out
+    # The producer's captured pipe output is an additional anchor outside the
+    # candidate manifest. A rewritten manifest cannot swap roles/offsets while
+    # merely repeating public tool/profile strings.
+    produced, end = json.JSONDecoder().raw_decode(proc.stdout.lstrip())
+    tail = proc.stdout.lstrip()[end:].strip()
+    prefix = "OK: published generation "
+    if not isinstance(produced, dict) or set(produced) != set(ROLES) or not tail.startswith(prefix) or "\n" in tail:
+        raise Refused("unexpected reviewed producer output")
+    return out, {"roles": produced, "published": tail[len(prefix):]}
 
 
-def verified_generation(out, boot, capture_id):
+def verified_generation(out, boot, capture_id, producer):
     # current MUST be a symlink to one directly contained committed generation.
     link = out / "current"
     if (out / "audio-unavailable.json").exists() or not link.is_symlink():
@@ -281,6 +289,8 @@ def verified_generation(out, boot, capture_id):
     generation = out / target
     if not stat.S_ISDIR(generation.lstat().st_mode):
         raise Refused("generation must be a directory, not a symlink")
+    if generation.resolve(strict=True) != Path(producer["published"]).resolve(strict=True):
+        raise Refused("current differs from the trusted producer's committed generation")
     raw = read_regular(generation / "amp-manifest.json", 256 << 10)
     def unique_object(pairs):
         result = {}
@@ -290,6 +300,8 @@ def verified_generation(out, boot, capture_id):
             result[key] = value
         return result
     manifest = json.loads(raw, object_pairs_hook=unique_object)
+    if manifest.get("roles") != producer["roles"]:
+        raise Refused("candidate roles differ from trusted producer output")
     expected = {"profile_id": "mirror-v1.1-tas5806", "profile_sha256": PINS["profile"],
                 "tool_sha256": PINS["extractor"], "vendor_parser_sha256": PINS["parser"],
                 "tool_version": "0.3.0", "capture_id": capture_id}
@@ -513,9 +525,9 @@ def main(argv=None):
             emit("source", "reading")
             boot = snapshot_boot(stream, parts["boot_a"], identity["size"], work / "boot_a.img", emit)
             emit("extract", "extracting")
-            out = run_extractor(inputs, work / "boot_a.img", work, record["capture_id"])
+            out, producer = run_extractor(inputs, work / "boot_a.img", work, record["capture_id"])
             emit("verify", "verifying")
-            payloads, manifest_hash = verified_generation(out, boot, record["capture_id"])
+            payloads, manifest_hash = verified_generation(out, boot, record["capture_id"], producer)
             record.update(source_sha256=sha(boot), amp_manifest_sha256=manifest_hash,
                           payloads={name: {"bytes": len(data), "sha256": sha(data)} for name, data in payloads.items()})
             if target_identity(stream) != identity or read_gpt(stream, identity["size"]) != parts:
