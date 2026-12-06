@@ -14,7 +14,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK_ARG=image-build
 if [[ ${1:-} != --* && $# -gt 0 ]]; then WORK_ARG=$1; shift; fi
 KERNEL_DIST=
-MESA_ARCHIVE=${LUMENOS_MESA_ARCHIVE:-}
+MESA_ARCHIVE=${LUMENOS_MESA_ARCHIVE:-$REPO/mesa-candidate/prebuilt/mesa-26.3.1-nv12-r1.arm64.tar.xz}
 LEGACY=0
 while (( $# )); do
     case "$1" in
@@ -33,7 +33,7 @@ BOOT_MIB=64
 MESA_INPUT=()
 if [[ -n "$MESA_ARCHIVE" ]]; then
     MESA_ARCHIVE="$(realpath -e "$MESA_ARCHIVE")"
-    [[ "$MESA_ARCHIVE" != "$WORK"/* ]] || { echo "Mesa input must be outside destructive image work directory" >&2; exit 2; }
+    [[ "$MESA_ARCHIVE" != "$WORK" && "$MESA_ARCHIVE" != "$WORK"/* ]] || { echo "Mesa input must be outside destructive image work directory" >&2; exit 2; }
     MESA_INPUT=(--archive "$MESA_ARCHIVE")
 fi
 # Fail before debootstrap/image mutation on a missing/unpinned candidate input.

@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 import urllib.request
 
 REPO = Path(__file__).resolve().parents[1]
+DEFAULT_ARCHIVE = REPO/'mesa-candidate/prebuilt/mesa-26.3.1-nv12-r1.arm64.tar.xz'
 LIMIT = 64 * 1024**2
 EXPANDED = 128 * 1024**2
 ID = 'mesa-26.3.1-nv12-r1'
@@ -226,7 +227,7 @@ def install(root, lock, body, license_root=REPO/'licenses/mesa-26.3.1'):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--lock',type=Path,default=REPO/'build/locks/mesa.json')
-    p.add_argument('--archive',type=Path,default=os.environ.get('LUMENOS_MESA_ARCHIVE'))
+    p.add_argument('--archive',type=Path,default=os.environ.get('LUMENOS_MESA_ARCHIVE') or DEFAULT_ARCHIVE)
     p.add_argument('--root',type=Path)
     p.add_argument('--receipt',type=Path)
     p.add_argument('--verify-only',action='store_true')

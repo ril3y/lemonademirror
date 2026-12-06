@@ -39,7 +39,7 @@
       "sha256": "9b4084655174654608fd037e9ddb4feeadfada01cd042e9c17b05aa7105b2b9f"
     }
   },
-  "note": "No invented/floating download. Until immutable URL is published, provide --archive or LUMENOS_MESA_ARCHIVE. Installation never executes archived review scripts.",
+  "note": "Default input is the exact in-repo mesa-candidate/prebuilt/mesa-26.3.1-nv12-r1.arm64.tar.xz. Explicit archive/environment overrides must match the same pin. Installation never executes archived review scripts.",
   "patch_sha256": "a17c9cc778cf6323a5e213d2e34f043676542902ac8bbb73dd23565a3b2c96cc",
   "qualification": {
     "default_profile": "stock",

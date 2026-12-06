@@ -15,19 +15,22 @@ identity and license texts. `mesa-candidate/` is the separately maintained sourc
 recipe; a rebuilt archive must match the pin or receive a new reviewed identity.
 Never substitute the newest archive from a cache or a floating build.
 
-Until an immutable public HTTPS artifact URL is published in the lock, builds
-require an explicit external input:
+Builds default to the exact clone-reachable archive committed at
+`mesa-candidate/prebuilt/mesa-26.3.1-nv12-r1.arm64.tar.xz`. No release-host setup
+or extra environment variable is required for this Mesa input. An explicit
+external override remains available:
 
 ```
 LUMENOS_MESA_ARCHIVE=/absolute/path/mesa-26.3.1-nv12-r1.arm64.tar.xz make image
 ```
 
-The container wrapper bind-mounts that one file read-only. Direct image builds
-also accept `--mesa-archive PATH`. Keep the input outside the image work directory,
+The container wrapper bind-mounts an external override read-only; the default
+already comes from the checkout. Direct image builds also accept
+`--mesa-archive PATH`. Keep the input outside the image work directory,
 which is recreated. Missing/bad input fails before debootstrap (and before kernel
 compilation through the system entrypoint); it never silently omits the candidate
-or falls back to an unpinned download. **Fresh-checkout CI still needs the artifact
-URL or an explicitly provisioned cache input. No CI/image job was dispatched.**
+or falls back to an unpinned download. Missing/corrupt checkout data is an error,
+not a reason to search for another blob. No CI/image job was dispatched.
 
 The offline installer verifies the archive pin, bounded expansion, canonical
 member paths, nonescaping same-directory symlinks, AArch64 ELF DSOs and GLVND

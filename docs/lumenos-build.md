@@ -585,10 +585,11 @@ camera input, source heartbeat/fail-bright behavior, bounded stop and no restart
 loop. They never gate networking/login. New component receipts are revalidated
 against installed bytes and included in image build manifests/checksums.
 
-An immutable Mesa download URL is not yet published: supply the exact archive
-through `LUMENOS_MESA_ARCHIVE` (container builds) or `--mesa-archive` (direct image
-build). Missing/unpinned input fails before expensive build/publication, not a
-silent omission. No rootfs rebuild, new image hashes, CI dispatch or hardware
+Mesa input now defaults to the pinned, clone-reachable archive in
+`mesa-candidate/prebuilt/`; `LUMENOS_MESA_ARCHIVE` (container builds) and
+`--mesa-archive` (direct image builds) remain explicit overrides. Missing/corrupt
+input fails before expensive build/publication, not a silent omission or floating
+download. No rootfs rebuild, new image hashes, CI dispatch or hardware
 qualification is claimed by the offline integration tests.
 
 The console offset remains **measurement pending**, with exact native/portrait

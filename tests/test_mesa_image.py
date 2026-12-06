@@ -91,6 +91,13 @@ class MesaImage(unittest.TestCase):
         lock=json.loads((REPO/'build/locks/mesa.json').read_text());p=self.root/'bad';p.write_bytes(b'bad')
         with self.assertRaisesRegex(ValueError,'SHA256'):PREP.source_bytes(lock,p)
 
+    def test_cli_default_verifies_committed_archive_from_another_directory(self):
+        env=dict(os.environ);env.pop('LUMENOS_MESA_ARCHIVE',None)
+        run=subprocess.run([sys.executable,'-I',str(REPO/'image/prepare-mesa.py'),'--verify-only'],
+                           cwd=self.root,env=env,capture_output=True,text=True,timeout=15)
+        self.assertEqual(run.returncode,0,run.stderr)
+        self.assertIn('PASS pinned Mesa data artifact',run.stdout)
+
     def test_fifo_directory_and_symlink_sources_refuse_without_blocking(self):
         fifo=self.root/'fifo';os.mkfifo(fifo)
         regular=self.root/'regular';regular.write_bytes(b'x')
