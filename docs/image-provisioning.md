@@ -63,3 +63,59 @@ on the board. Before starting the graphical service on an authorized test unit:
 No build, image deployment or on-device service start is implied by an offline
 commit. Real lemonshatter command wiring remains outside these image scripts
 until its held Install engine changes are approved.
+
+## Per-unit amp injection
+
+The standalone host wrapper defaults to **dry-run**. An actual post-flash
+filesystem injection now requires `--write` explicitly:
+
+```sh
+python3 scripts/amp/install-amp-firmware.py /dev/sdX --dry-run
+sudo python3 scripts/amp/install-amp-firmware.py /dev/sdX --write
+```
+
+These are operator commands for a separately authorized, correctly selected
+UMS disk after flashing; they are not automatically invoked by lemonshatter.
+The script does not enter SDP, arm restore, rebind amps or play sound. It
+requires the supported GPT roles and a clean, bounded `MIRRORROOT` filesystem.
+A dirty filesystem is refused, not repaired. Do not run it concurrently with
+another flasher, filesystem user or device operation.
+
+The wrapper pins the reviewed extractor/profile/parser, copies those exact
+bytes into a private host workspace and runs the extractor with isolated
+Python. Only a committed `current` symlink to one contained generation counts
+as success; orphan generations are ignored. The manifest must match the
+invocation/capture identities, both source hashes and exact roles/addresses/
+lengths. Every retained payload is compared with its recorded slice of the
+captured kernel as well as its digest. Public identity strings alone do not
+admit a changed payload. The reviewed extractor/profile/parser are unchanged.
+
+For real block devices, held-fd generation/capacity checks and an advisory
+whole-device lock accompany fail-closed local mount/swap/holder checks. The
+mount receives the held target through its proc-fd path without pathname
+canonicalization. This is a standalone mount-based provisioner, not the held
+Install engine's complete USB-session or universal raw-writer exclusion model.
+
+Writable mount intent is recorded **before** the mount attempt: journal or
+metadata activity can precede the file copies. Both destinations are inspected
+without following links; host preimages are saved and synced before replacing
+either file. Merged `/lib -> usr/lib` is supported, other destination symlinks
+are refused. File temps use exclusive creation, checked ownership/modes and
+fsync. Two replacements are not an atomic pair publication. Any failure after
+writable mount intent reports **INCOMPLETE** (exit3), keeps the private receipt
+and preimages, and requires inspection/repair before reboot. No automatic
+rollback or promise of untouched/silent media follows from a partial failure.
+
+After checked sync/unmount, the wrapper mounts read-only with journal replay
+disabled and compares the pair again, then checks unmount. Success records
+`installed-files-verified`, not device-cache durability or acoustic qualification.
+Injection changes the final userdata filesystem; the preceding flasher's raw
+root-image hash no longer identifies that final filesystem state.
+
+Exit1 means extractor unavailable before mutation; exit2 is preflight refusal;
+neither means old amp files are absent. Exit0 with `verified-dry-run` performed
+no target write. Private work is retained under the user's local state directory
+for dry-runs or `/var/lib/lemonshatter/amp-provision` for writes; it contains
+unit-derived data and must not be committed or shipped. `--events-json` emits
+structured stage results for future orchestration. No real GUI command is wired
+until the held integration is approved.
