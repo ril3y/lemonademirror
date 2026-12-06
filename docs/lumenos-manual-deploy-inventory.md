@@ -88,3 +88,13 @@ wait $WPID
   hand wave (flat ~5 noise floor, lit scene). Under joint investigation (cover/uncover diagnostic staged).
   Do NOT enable lumenos-presence-cam/-dim at boot until the detector is qualified.
 - GC520 2D GPU: host-only M0 only (see `lumenos-gc520-60fps-plan.md`); nothing on the image depends on it yet.
+
+## 9. Image-capture findings (codex-mirror-2, 2026-12-06)
+- The image **builder currently ships only the unreleased Qt scaffold, NOT this web-UI/Cog stack.** Packaging the real web source is deliverable 1.
+- `launch-kiosk.sh` hardcodes values that MUST become per-install configurable in the image, not copied verbatim:
+  - DRM `card1` + `wayland-lumenos` socket + the socket-wait launch race → kiosk should be a client of a managed Weston/tty2/KMS-identity gate with a bounded Wayland-registry/xdg_wm_base + static-server readiness check (keep the setpriv sandbox).
+  - `TZ=America/New_York` → profile default, overridable by install settings (no launcher override that defeats later config).
+  - LLM LAN addr `192.168.1.221:18090` and location → per-install configurable, not hardcoded host assumptions.
+- Exact unit/seat facts (full source saved at `agent-mail/gc520-evidence-20261206/kiosk-camhub-units.txt`):
+  `lumenos-kiosk.service` uses `PAMName=login`, `TTYPath=/dev/tty1`, `Conflicts=getty@tty1`, `UnsetEnvironment=` of the GL overrides, `ExecStopPost=+systemctl start getty@tty1`. `camhub.service` runs `camhub.sh` (ov5640→csis→csi via `camset.sh`, media-ctl link check, `ffmpeg -c:v copy`). User `mirror` groups: video(44), render(990), input(994), audio, sudo.
+- **lemonshatter** (`/fast-pool/projects/lemonshatter`, Tauri+Vite, name=lemonshatter 0.0.1) has **no `.git`** — unversioned, no remote, not referenced by the lumenos repo. Canonical repo/delivery route is a pending user decision; interim = new non-core modules in-place + recorded patch/manifest, HOLD on core Rust.
