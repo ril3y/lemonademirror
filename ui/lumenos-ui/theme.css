@@ -162,6 +162,20 @@ body {
 .gesture-pill[aria-pressed="true"] .dot { background: #58e0a6; box-shadow: 0 0 9px #58e0a6; }
 .screen.asleep .gesture-pill { opacity: 0; pointer-events: none; }
 .camera-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* Touchless mirror: the real glass has NO touch input, so hide every tap-only
+   control in kiosk mode. Input on the device is hand gestures + camera presence,
+   never a button. (Preview on a desktop keeps the controls — it has a pointer.) */
+.kiosk .gesture-pill,
+.kiosk .platform-apps-button { display: none !important; }
+
+/* Camera presence (motion). Until the privileged backlight dimmer (lumenos-dim)
+   is wired, "absent" is shown by fading the UI toward black — a stand-in for
+   true backlight-off, not a replacement for it. */
+html[data-presence="absent"] .screen > *:not(.art):not(.shade):not(.stars) {
+  opacity: 0; transition: opacity 1200ms ease;
+}
+html[data-presence="present"] .screen > * { transition: opacity 900ms ease; }
 /* The LumenOS wordmark is NOT permanent furniture on a mirror. Default: a brief
    greeting on wake, then it fades out. Settings can force Always or Never. */
 .logo { transition: opacity 700ms ease; }
