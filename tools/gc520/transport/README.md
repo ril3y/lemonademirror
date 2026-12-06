@@ -111,3 +111,11 @@ Command packets, fixture bytes, relocation/cache/fence policy and no-retry
 quarantine behavior are unchanged. No device executable has run on our side.
 A new binary/hash and review are required; do not patch an executable or loosen
 its checks on-device. The capture does not qualify rotation, CSC or any new op.
+
+## COPY qualification increment
+
+[The owned-BO COPY protocol](COPY.md) adds focused host tests and a one-shot
+watched proposal. COPY itself was already present at2b2a10c: production sources,
+packets, live profile, cache/fence and cleanup behavior are unchanged by that
+increment. A fresh rebuilt ELF identity belongs to the isolated handoff; host
+success or rebuilt bytes do not authorize execution or qualify COPY on silicon.

@@ -248,11 +248,83 @@ static int build_checks(void)
     }
     return 0;
 }
+
+static int packet_state(const struct lt_packet *p,uint32_t reg,uint32_t *out)
+{
+    uint32_t pos=0;int found=0;
+    while(pos<p->record.word_count){uint32_t h=p->record.words[pos];
+        if((h>>27)==1){
+            if(pos+2>p->record.word_count || (h&0x07ff0000u)!=0x00010000u)return -1;
+            if((h&0xffffu)*4u==reg){*out=p->record.words[pos+1];found=1;}pos+=2;
+        }else if(h==0x20000100u){if(pos+4>p->record.word_count)return -1;pos+=4;}
+        else return -1;
+    }
+    return found?0:-1;
+}
+static int copy_qualification(void)
+{
+    struct fake f;struct lt_context c;struct lt_result r;struct lt_fixture fixture;
+    struct lt_packet p;struct lt_binding binds[2]={{1,1,LT_BO_BYTES,11},{2,1,LT_BO_BYTES,12}};
+    const uint32_t states[][2]={{0x1204,32},{0x120c,0x06000000u},{0x1210,0x00010001u},
+        {0x1214,0x00040004u},{0x1234,0x2006},{0x125c,0x0030ccccu},
+        {0x1260,0x00010003u},{0x1264,0x00050006u},{0x127c,0},{0x1280,0},
+        {0x12bc,0},{0x12d0,0}};
+    size_t j;uint32_t value;unsigned count,at,i;
+    CHECK(!lt_fixture_make(LE2D_COPY,&fixture));
+    CHECK(memcmp(fixture.initial,fixture.expected,LT_BO_BYTES)!=0);
+    CHECK(lt_crc32(fixture.source,LT_BO_BYTES)==2044969099u);
+    CHECK(lt_crc32(fixture.expected,LT_BO_BYTES)==442182194u);
+    CHECK(!lt_build(&fixture.frame,binds,2,&p));
+    CHECK(p.nr_bos==2 && p.nr_relocs==2 && p.record.reloc_count==2);
+    CHECK(p.bos[0].handle==12 && p.bos[0].flags==LE2D_READ && !p.bos[0].presumed);
+    CHECK(p.bos[1].handle==11 && p.bos[1].flags==(LE2D_READ|LE2D_WRITE) && !p.bos[1].presumed);
+    CHECK(p.relocs[0].submit_offset<p.relocs[1].submit_offset &&
+        p.relocs[0].reloc_idx==0 && p.relocs[1].reloc_idx==1 &&
+        p.relocs[0].reloc_offset==64 && p.relocs[1].reloc_offset==64);
+    for(j=0;j<sizeof(states)/sizeof(states[0]);++j){
+        value=UINT32_MAX;CHECK(!packet_state(&p,states[j][0],&value));CHECK(value==states[j][1]);
+    }
+    setup(&f,&c);CHECK(!lt_execute(&c,"/dev/dri/renderD128",LE2D_COPY,500,&r));
+    CHECK(r.state==LT_RETIRED && r.pixel_match && !r.error && !r.cleanup_error && r.bytes_compared==8192u);
+    CHECK(r.crc32[0]==442182194u && r.crc32[1]==2044969099u);
+    CHECK(f.submits==1 && f.prep_total==4 && f.fini_attempts==4 && !f.fd_live && !f.bad);
+    count=f.calls;CHECK(count>30 && count<100);
+    for(at=1;at<=count;++at){int e;unsigned calls;
+        setup(&f,&c);f.fail_at=at;e=lt_execute(&c,"/dev/dri/renderD128",LE2D_COPY,500,&r);
+        CHECK(e && f.hit && !f.bad && f.submits<=1 && f.prep_total==f.fini_attempts);
+        calls=f.calls;CHECK(lt_execute(&c,"/dev/dri/renderD128",LE2D_COPY,500,&r)!=0);
+        CHECK(f.calls==calls);
+        if(c.state==LT_QUARANTINED){
+            CHECK(lt_cleanup(&c)==-EBUSY && f.calls==calls);
+            CHECK(f.fd_live && f.live[0] && f.live[1] && f.mapped[0] && f.mapped[1]);
+        }else CHECK(!f.fd_live);
+    }
+    for(i=0;i<9;++i){setup(&f,&c);
+        switch(i){case 0:f.submit_error=-ENOMEM;break;case 1:f.submit_error=-EINTR;break;
+        case 2:f.fence_invalid=1;break;case 3:f.fence_invalid=2;break;
+        case 4:f.fence_status=-EIO;break;case 5:f.fence_status=0;break;
+        case 6:f.wait_error=-ETIMEDOUT;break;case 7:f.wait_error=-EINTR;break;default:f.wait_error=-ENODEV;break;}
+        CHECK(lt_execute(&c,"/dev/dri/renderD128",LE2D_COPY,500,&r)!=0);
+        CHECK(c.state==LT_QUARANTINED && f.submits==1 && !f.closes && !f.unmaps && !f.bad);
+        CHECK(f.prep_total==2 && f.fini_attempts==2 && !r.bytes_compared && !r.pixel_match);
+        CHECK(lt_cleanup(&c)==-EBUSY);
+    }
+    for(i=0;i<2;++i){setup(&f,&c);if(i)f.source_corrupt=1;else f.pixel_corrupt=1;
+        CHECK(lt_execute(&c,"/dev/dri/renderD128",LE2D_COPY,500,&r)==-EBADMSG);
+        CHECK(!r.pixel_match && !f.fd_live && !f.bad);}
+    for(i=1;i<=13;++i){setup(&f,&c);f.mutated_word=(int)i;
+        CHECK(lt_execute(&c,"/dev/dri/renderD128",LE2D_COPY,500,&r)==-ENODEV);
+        CHECK(!f.new_count && !f.submits && !f.fd_live && !f.bad);}
+    setup(&f,&c);f.customer_bad=1;
+    CHECK(lt_execute(&c,"/dev/dri/renderD128",LE2D_COPY,500,&r)==-ENODEV && !f.new_count && !f.submits);
+    return 0;
+}
+
 int main(void)
 {
     unsigned i;struct lt_fixture f;
     CHECK(lt_crc32((const uint8_t *)"123456789",9)==0xcbf43926u);
-    if(success_and_faults()||negative_modes()||build_checks())return 1;
+    if(success_and_faults()||negative_modes()||build_checks()||copy_qualification())return 1;
     printf("{\"pass\":true,\"checks\":%u,\"device_execution\":false,\"backend\":\"fake-uapi\",\"gpu_qualified\":false,\"fixtures\":[",checks);
     for(i=LE2D_CLEAR;i<=LE2D_OVER;++i){
         if(lt_fixture_make(i,&f))return 1;
