@@ -1,0 +1,35 @@
+[Unit]
+Description=LumenOS Weston kiosk with verified etnaviv renderer
+After=systemd-user-sessions.service
+Conflicts=getty@tty2.service
+# No dependency on or ordering before networking, SSH or critical firstboot.
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=mirror
+Group=mirror
+SupplementaryGroups=video render input
+PAMName=login
+Environment=XDG_SESSION_TYPE=wayland
+RuntimeDirectory=lumenos-compositor
+RuntimeDirectoryMode=0700
+TTYPath=/dev/tty2
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty2
+UtmpMode=user
+ExecStartPre=+/usr/local/sbin/mirror-compositor --activate-vt 2
+ExecStart=/usr/local/sbin/mirror-compositor
+ExecStopPost=+/usr/local/sbin/mirror-compositor --activate-vt 1
+Restart=no
+KillMode=mixed
+TimeoutStartSec=35
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

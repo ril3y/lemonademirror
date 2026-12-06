@@ -48,6 +48,8 @@ class ImageProfile(unittest.TestCase):
         self.put("lib/modules/test/modules.dep", "".join(n + ":\n" for n in PROFILE.AUDIO_MODULES).encode())
         for name in ("etc/asound.conf", "var/lib/alsa/asound.state", "usr/local/sbin/mirror-firstboot"):
             self.put(name)
+        for name in PROFILE.RUNTIME_FILES:
+            self.put(name, (REPO / "rootfs/overlay" / name).read_bytes())
         self.put("packages.json", json.dumps({"target_architecture": "arm64", "packages": [{"package": "weston"}]}).encode())
         self.put("Image", b"kernel")
         self.put("dtb", bytes.fromhex("d00dfeed") + struct.pack(">I", 8))

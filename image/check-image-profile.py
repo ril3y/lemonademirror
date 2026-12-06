@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Inspect regular files in a staged arm64 image. Never run target code or a GPU."""
 import argparse
+import configparser
 import hashlib
 import json
 import os
@@ -35,6 +36,10 @@ NO_GENERIC_FIRMWARE = (
     "lib/firmware/brcm/brcmfmac43455-sdio.txt",
     "lib/firmware/brcm/brcmfmac43455-sdio.lululemon,mirror-v1.1.txt",
     "lib/firmware/brcm/BCM4345C0.hcd",
+)
+RUNTIME_FILES = (
+    "etc/xdg/weston/weston.ini", "etc/systemd/system/lumenos-compositor.service",
+    "usr/local/sbin/mirror-compositor",
 )
 
 
@@ -128,6 +133,15 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb):
         module(name)
     for name in ("etc/asound.conf", "var/lib/alsa/asound.state", "usr/local/sbin/mirror-firstboot"):
         files.append(file_record(root, name))
+    files.extend(file_record(root, name) for name in RUNTIME_FILES)
+    config = configparser.ConfigParser(interpolation=None)
+    config.read_string(image_path(root, RUNTIME_FILES[0]).read_text())
+    for section, key, value in (("core", "backend", "drm"), ("core", "renderer", "gl"),
+                                ("core", "shell", "kiosk"), ("core", "xwayland", "false"),
+                                ("output", "name", "LVDS-1"), ("output", "transform", "rotate-90"),
+                                ("output", "mode", "current"), ("output", "scale", "1")):
+        if config.get(section, key, fallback=None) != value:
+            raise ValueError(f"Weston profile mismatch: {section}.{key}")
     dtb = Path(dtb)
     with dtb.open("rb") as stream:
         header = stream.read(8)
@@ -159,7 +173,7 @@ def main(argv=None):
                     "artifacts": [{"name": n, "bytes": (directory / n).stat().st_size,
                                    "sha256": digest(directory / n)} for n in names]}
             (directory / "artifact-manifest.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
-    except (OSError, ValueError, KeyError, struct.error) as error:
+    except (OSError, ValueError, KeyError, struct.error, configparser.Error) as error:
         print(f"image profile FAILED: {error}", file=sys.stderr)
         return 1
     return 0

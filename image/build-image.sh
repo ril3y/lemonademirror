@@ -94,7 +94,7 @@ in_root passwd -l root
 # No DTB/kernel change; no dependency on firstboot/NM/ssh. Boot-arg side (console=tty0,
 # fbcon=rotate:3, consoleblank=0) is added at flash-time boot.scr personalization.
 in_root systemctl enable mirror-firstboot.service mirror-firstboot-optional.service \
-    camhub.service getty@tty1.service \
+    camhub.service getty@tty1.service lumenos-compositor.service \
     mirror-buttond.service bluetooth.service ssh.service NetworkManager.service \
     systemd-timesyncd.service serial-getty@ttymxc1.service
 # screen-off.service ships as a REGULAR unit file in the overlay's /etc. `systemctl mask`
@@ -102,7 +102,7 @@ in_root systemctl enable mirror-firstboot.service mirror-firstboot-optional.serv
 # regular file, aborting under set -e. Remove the staged-root copy first, then mask so
 # nothing can start it by name (it is also absent from the enable list above).
 rm -f "$ROOT/etc/systemd/system/screen-off.service"
-in_root systemctl mask systemd-backlight@backlight:backlight.service getty@ttymxc1.service \
+in_root systemctl mask systemd-backlight@backlight:backlight.service getty@ttymxc1.service getty@tty2.service \
     screen-off.service
 
 echo "== 5/7 OpenCV environment"

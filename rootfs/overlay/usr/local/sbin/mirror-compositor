@@ -1,0 +1,301 @@
+#!/usr/bin/python3
+"""Bounded Weston startup and live etnaviv gate. No player or silent CPU fallback.
+
+Only this launcher's child/log can qualify readiness. Runtime receipts are
+diagnostics, not authorization to flash or proof of video throughput/zero-copy.
+"""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import selectors
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+STATE = Path("/run/lumenos-compositor")
+CONFIG = "/etc/xdg/weston/weston.ini"
+SOCKET = "wayland-lumenos"
+STARTUP_SECONDS = 25
+LOG_LIMIT = 256 * 1024
+
+
+def activate_vt(number, opener=os.open, ioctl=fcntl.ioctl, read_active=None):
+    if number not in (1, 2) or os.geteuid() != 0:
+        raise RuntimeError("VT activation requires root and the fixed tty1/tty2 profile")
+    fd = opener("/dev/tty0", os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW)
+    try:
+        ioctl(fd, 0x5606, number)  # VT_ACTIVATE, linux/uapi/linux/vt.h
+    finally:
+        os.close(fd)
+    read_active = read_active or (lambda: Path("/sys/class/tty/tty0/active").read_text().strip())
+    deadline = time.monotonic() + 5
+    while read_active() != f"tty{number}":
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"tty{number} did not become active")
+        time.sleep(0.05)
+
+
+def select_lcdif(sys_drm=Path("/sys/class/drm"), dev_dri=Path("/dev/dri")):
+    matches = []
+    for entry in sys_drm.iterdir():
+        if not re.fullmatch(r"card[0-9]+", entry.name):
+            continue
+        device = (entry / "device").resolve(strict=True)
+        if "32e00000.lcdif" not in device.parts:
+            continue
+        if (entry / "device/driver").resolve(strict=True).name not in ("mxsfb", "mxsfb-drm"):
+            raise RuntimeError("LCDIF has an unsupported DRM driver")
+        connector = sys_drm / (entry.name + "-LVDS-1")
+        if (connector / "status").read_text().strip() != "connected":
+            raise RuntimeError("LCDIF LVDS-1 is not connected")
+        matches.append((dev_dri / entry.name, connector))
+    if len(matches) != 1:
+        raise RuntimeError(f"expected exactly one platform LCDIF, found {len(matches)}")
+    return matches[0]
+
+
+def validate_session(environment, run=subprocess.run, uid=None):
+    uid = os.geteuid() if uid is None else uid
+    if uid == 0:
+        raise RuntimeError("Weston must run as the mirror user, not root")
+    session = environment.get("XDG_SESSION_ID", "")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", session):
+        raise RuntimeError("missing local PAM/logind session")
+    props = ("Active", "Remote", "Seat", "TTY", "User")
+    proc = run(["loginctl", "show-session", session] + ["--property=" + p for p in props],
+               check=True, capture_output=True, text=True, timeout=5)
+    values = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+    expected = {"Active": "yes", "Remote": "no", "Seat": "seat0", "TTY": "tty2", "User": str(uid)}
+    if any(values.get(k) != v for k, v in expected.items()):
+        raise RuntimeError("not the active local tty2/seat0 session")
+    runtime = Path(environment.get("XDG_RUNTIME_DIR", f"/run/user/{uid}"))
+    info = runtime.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700:
+        raise RuntimeError("invalid private XDG_RUNTIME_DIR")
+    return runtime
+
+
+def renderer_from_log(text):
+    # A pipe read can end halfway through the renderer name. Only classify
+    # complete log lines; keep accumulating the unfinished suffix.
+    text = text.rsplit("\n", 1)[0] if "\n" in text else ""
+    if re.search(r"llvmpipe|softpipe|swrast|software rasterizer|pixman-renderer", text, re.I):
+        raise RuntimeError("software renderer/fallback rejected")
+    values = set(re.findall(r"GL renderer:\s*([^\r\n]+)", text, re.I))
+    if len(values) > 1:
+        raise RuntimeError("ambiguous/changing GL renderer")
+    if not values:
+        return None
+    renderer = next(iter(values)).strip()
+    if not re.search(r"\bGC600\b", renderer, re.I) or not re.search(r"Vivante|etnaviv", renderer, re.I):
+        raise RuntimeError(f"unqualified hardware renderer: {renderer}")
+    if "gl-renderer.so" not in text:
+        return None
+    return renderer
+
+
+def process_start(pid, proc=Path("/proc")):
+    # The comm field can contain spaces/parentheses; starttime is field22.
+    fields = (proc / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()
+    return fields[19]
+
+
+def live_devices(pid, kms_rdev, proc=Path("/proc"), sys_char=Path("/sys/dev/char")):
+    kms, gpu = False, []
+    for entry in (proc / str(pid) / "fd").iterdir():
+        try:
+            info = entry.stat()
+        except FileNotFoundError:  # a concurrently closed fd; never a positive proof
+            continue
+        if not stat.S_ISCHR(info.st_mode):
+            continue
+        if info.st_rdev == kms_rdev:
+            kms = True
+        if os.major(info.st_rdev) != 226:
+            continue
+        driver = (sys_char / f"{os.major(info.st_rdev)}:{os.minor(info.st_rdev)}" / "device/driver")
+        if driver.resolve(strict=True).name == "etnaviv":
+            gpu.append({"fd": entry.name, "devnum": f"{os.major(info.st_rdev)}:{os.minor(info.st_rdev)}"})
+    if not kms or not gpu:
+        return None
+    return gpu
+
+
+def write_status(directory, record):
+    fd, name = tempfile.mkstemp(prefix=".status-", dir=directory)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            json.dump(record, stream, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, directory / "status.json")
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def notify(message):
+    address = os.environ.get("NOTIFY_SOCKET")
+    if address:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
+            channel.connect("\0" + address[1:] if address.startswith("@") else address)
+            channel.sendall(message.encode())
+
+
+def clean_environment(runtime):
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("MESA_", "LIBGL_", "GALLIUM_", "EGL_", "GBM_", "WESTON_"))
+           and k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "NOTIFY_SOCKET")}
+    env["XDG_RUNTIME_DIR"] = str(runtime)
+    return env
+
+
+def health(directory=STATE):
+    record = json.loads((directory / "status.json").read_text())
+    if record.get("state") != "ready" or record.get("boot_id") != Path("/proc/sys/kernel/random/boot_id").read_text().strip():
+        raise RuntimeError("no ready compositor from this boot")
+    pid = int(record["pid"])
+    if process_start(pid) != record["starttime"]:
+        raise RuntimeError("compositor process generation changed")
+    if Path(f"/proc/{pid}/exe").resolve(strict=True) != Path("/usr/bin/weston").resolve(strict=True):
+        raise RuntimeError("recorded process is not Weston")
+    kms, connector = select_lcdif()
+    if str(kms) != record["kms"] or not live_devices(pid, kms.stat().st_rdev):
+        raise RuntimeError("compositor no longer holds LCDIF + etnaviv")
+    sock = Path(record["socket"]).lstat()
+    if not stat.S_ISSOCK(sock.st_mode) or sock.st_uid != record["uid"] or (connector / "enabled").read_text().strip() != "enabled":
+        raise RuntimeError("compositor socket/output not ready")
+    return record
+
+
+def supervise(directory=STATE):
+    # Fail closed if the unit did not provide its private RuntimeDirectory.
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        raise RuntimeError("missing private compositor RuntimeDirectory")
+    record = {"schema_version": 1, "run_id": uuid.uuid4().hex,
+              "uid": os.geteuid(),
+              "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+              "state": "starting", "scope": "compositor renderer only; playback unqualified"}
+    write_status(directory, record)  # replace any older ready receipt BEFORE discovery
+    child = None
+    stopping = False
+
+    def stop(_sig, _frame):
+        nonlocal stopping
+        stopping = True
+
+    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGINT)}
+    try:
+        runtime = validate_session(os.environ)
+        kms, connector = select_lcdif()
+        kms_info = kms.stat()
+        if not stat.S_ISCHR(kms_info.st_mode):
+            raise RuntimeError("selected LCDIF is not a character device")
+        socket_path = runtime / SOCKET
+        if os.path.lexists(socket_path):
+            raise RuntimeError("compositor socket already exists; refusing another/stale session")
+        command = ["/usr/bin/weston", "--backend=drm", "--renderer=gl", "--shell=kiosk-shell.so",
+                   "--config=" + CONFIG, "--drm-device=" + kms.name, "--socket=" + SOCKET]
+        # No --log append file: capture only this child's output into a NEW private log.
+        child = subprocess.Popen(command, env=clean_environment(runtime), stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, bufsize=0)
+        record.update(pid=child.pid, starttime=process_start(child.pid), kms=str(kms), socket=str(socket_path))
+        write_status(directory, record)
+        deadline = time.monotonic() + STARTUP_SECONDS
+        startup = bytearray()
+        recent = ""
+        ready = False
+        with (directory / (record["run_id"] + ".log")).open("xb") as log, selectors.DefaultSelector() as poller:
+            os.set_blocking(child.stdout.fileno(), False)
+            poller.register(child.stdout, selectors.EVENT_READ)
+            while not stopping:
+                if child.poll() is not None:
+                    raise RuntimeError(f"Weston exited ({child.returncode})")
+                for key, _event in poller.select(0.2):
+                    chunk = os.read(key.fileobj.fileno(), 16384)
+                    if chunk:
+                        recent = (recent + chunk.decode(errors="replace"))[-16384:]
+                        # Keep a bounded diagnostic startup log; journal receives later output.
+                        if len(startup) < LOG_LIMIT:
+                            keep = chunk[:LOG_LIMIT - len(startup)]
+                            log.write(keep)
+                            startup.extend(keep)
+                        if ready:
+                            # Detect later fallback too, even when the bounded
+                            # startup log is full. Keep overlap across read chunks.
+                            later = renderer_from_log(recent)
+                            if later is not None and later != record["renderer"]:
+                                raise RuntimeError("renderer changed after readiness")
+                            print(chunk.decode(errors="replace"), end="", flush=True)
+                renderer = renderer_from_log(startup.decode(errors="replace"))
+                if not ready:
+                    if len(startup) >= LOG_LIMIT:
+                        raise RuntimeError("startup log exceeded bounded proof budget")
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("renderer/session readiness timed out")
+                    gpu = live_devices(child.pid, kms_info.st_rdev) if renderer else None
+                    try:
+                        sock_info = socket_path.lstat()
+                        socket_ready = stat.S_ISSOCK(sock_info.st_mode) and sock_info.st_uid == os.geteuid()
+                    except FileNotFoundError:
+                        socket_ready = False
+                    if renderer and gpu and socket_ready and (connector / "enabled").read_text().strip() == "enabled":
+                        validate_session(os.environ)
+                        if child.poll() is not None:
+                            raise RuntimeError("Weston exited before readiness")
+                        record.update(state="ready", renderer=renderer, etnaviv_fds=gpu)
+                        write_status(directory, record)
+                        notify("READY=1\nSTATUS=Verified live etnaviv GC600 compositor; playback unqualified")
+                        ready = True
+            record.update(state="stopped")
+            return 0
+    except BaseException as error:
+        record.update(state="failed", error=str(error))
+        print("GPU gate FAILED: " + str(error), file=sys.stderr, flush=True)
+        return 1
+    finally:
+        if child is not None and child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=2)
+        if child is not None and child.stdout is not None:
+            child.stdout.close()
+        write_status(directory, record)
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--activate-vt", type=int, choices=(1, 2))
+    modes.add_argument("--health", action="store_true")
+    args = parser.parse_args()
+    try:
+        if args.activate_vt is not None:
+            activate_vt(args.activate_vt)
+            return 0
+        if args.health:
+            print(json.dumps(health(), sort_keys=True))
+            return 0
+        return supervise()
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"compositor refused: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
