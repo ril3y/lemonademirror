@@ -138,6 +138,8 @@ class Readiness(unittest.TestCase):
 
     def test_registry_requires_advertised_interface_not_socket_or_error(self):
         self.assertTrue(LAUNCH.registry_ready("interface: 'xdg_wm_base', version: 6, name: 17\n"))
+        # Debian wayland-utils 1.2.0 uses %-45s and %2u padded columns.
+        self.assertTrue(LAUNCH.registry_ready("interface: %-45s version: %2u, name: %2u\n" % ("'xdg_wm_base',", 6, 17)))
         for output in ('socket exists', "error: missing xdg_wm_base", "interface: 'wl_compositor', version: 5, name: 1"):
             self.assertFalse(LAUNCH.registry_ready(output))
 
