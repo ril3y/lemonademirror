@@ -4,10 +4,14 @@
 widgets/PiP/video) composited using the idle **GC520 2D GPU**, so the GC600 3D
 core isn't the bottleneck.
 
-**One-line status: the route is mapped and the hardware *advertises* the right
-features, but nothing drives the GC520 yet, no operation has executed on it, the
-two we most need (90° rotation, NV12→RGB CSC) are UNPROVEN, and 60 fps has never
-been measured. This is a build-and-qualify task, not a flip-a-switch.** Deep analysis lives in
+**One-line status (updated 2026-12-06): the transport now works on silicon — two
+rungs, CLEAR and COPY (SRCCOPY blit), have executed correctly and reproducibly on
+the GC520, non-disruptive to the live panel (see
+[`lumenos-gc520-bringup-log.md`](lumenos-gc520-bringup-log.md)). But everything
+from alpha-over onward is still unproven, the two transforms we most need (90°
+rotation, NV12→RGB CSC) and KMS scanout are UNPROVEN, and 60 fps has never been
+measured. This remains a build-and-qualify task, one gated rung at a time, not a
+flip-a-switch.** Deep analysis lives in
 [`lumenos-gc520-enablement.md`](lumenos-gc520-enablement.md),
 [`lumenos-gc520-followup.md`](lumenos-gc520-followup.md),
 [`lumenos-gpu-optimization.md`](lumenos-gpu-optimization.md) and
