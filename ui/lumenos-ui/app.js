@@ -140,6 +140,7 @@ async function pollState() {
   const q = quietState();
   if (q.active) awake = false;                               // downtime beats presence
   document.body.classList.toggle("quiet-dark", q.active && !q.nightClock);
+  root.setAttribute("data-layout", readSettings().displayStyle || "mirror");  // mirror (sparse/transparent) vs immersive
   setAwake(awake);
   updateChip(st, q);
 }

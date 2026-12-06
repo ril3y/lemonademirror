@@ -13,6 +13,7 @@ const KEY = "lumenos.settings";
 const DEFAULTS = {
   quietHours: { enabled: false, start: "22:00", end: "06:30", allowManualWake: false, nightClock: false },
   sceneMode: "auto",      // auto | day | sunset | night
+  displayStyle: "mirror", // mirror (sparse widgets on black, max reflection) | immersive (full scene)
   idleSleepSec: 60,
   units: "F",             // F | C
   gesture: true,
@@ -93,11 +94,14 @@ function render() {
       ...(S.quietHours.enabled ? [
         row("Sleep at", "mirror goes dark", timeField(S.quietHours.start, (v) => { S.quietHours.start = v; save(); render(); })),
         row("Wake at", "mirror resumes", timeField(S.quietHours.end, (v) => { S.quietHours.end = v; save(); render(); })),
-        row("Allow manual wake", "a tap can wake it; motion never does", toggle(S.quietHours.allowManualWake, (v) => { S.quietHours.allowManualWake = v; save(); render(); })),
-        row("Night clock", "show a dim clock instead of full dark (the LCD backlight is one global light, not per-pixel)", toggle(S.quietHours.nightClock, (v) => { S.quietHours.nightClock = v; save(); render(); })),
+        row("Allow manual wake", "motion never wakes it; a tap would — but no tap input is wired yet (unavailable)", toggle(S.quietHours.allowManualWake, (v) => { S.quietHours.allowManualWake = v; save(); render(); })),
+        row("Night clock", "dim clock vs full dark (LCD backlight is global, not per-pixel) · preview only, not yet enforced", toggle(S.quietHours.nightClock, (v) => { S.quietHours.nightClock = v; save(); render(); })),
       ] : []),
     ]),
     panel("Display", [
+      row("Style", "Mirror = sparse glowing widgets on black (max reflection); Immersive = full scene/photo", segmented(
+        [["mirror", "Mirror"], ["immersive", "Immersive"]],
+        S.displayStyle, (v) => { S.displayStyle = v; save(); render(); })),
       row("Scene", "auto follows the light sensor", segmented(
         [["auto", "Auto"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]],
         S.sceneMode, (v) => { S.sceneMode = v; save(); render(); })),
@@ -105,7 +109,11 @@ function render() {
     ]),
     panel("General", [
       row("Units", null, segmented([["F", "°F"], ["C", "°C"]], S.units, (v) => { S.units = v; save(); render(); })),
-      row("Camera gestures", "swipe to change scene", toggle(S.gesture, (v) => { S.gesture = v; save(); render(); })),
+      row("Camera gestures", "swipe to change scene (gesture input not wired yet)", toggle(S.gesture, (v) => { S.gesture = v; save(); render(); })),
+    ]),
+    panel("Note", [
+      el("div", { class: "row" }, [el("div", { class: "label" }, [
+        el("span", { class: "sub" }, ["Saved on this device / preview only until the on-mirror settings writer exists. Night clock, manual wake and gesture appear here but are not yet enforced on the panel."])])]),
     ]),
   );
 }

@@ -106,3 +106,18 @@ body {
 .quiet-dark .screen { background: #000; }
 .quiet-dark .screen > *:not(.art):not(.shade):not(.stars) { opacity: 0 !important; }
 .quiet-dark .art, .quiet-dark .stars, .quiet-dark .shade { opacity: 0 !important; }
+
+/* Mirror layout (DEFAULT) — transparency is key. It's a two-way mirror: every
+   black pixel reflects. So the resting state is sparse glowing widgets over pure
+   black, NO scene background, NO opaque panels/scrims blocking the glass. The
+   scene tokens only tint the widget accents. Immersive layout fills the screen
+   with the scene/video for a deliberate photo/video takeover. */
+[data-layout="mirror"] .screen { background: #000; }
+[data-layout="mirror"] .art,
+[data-layout="mirror"] .shade,
+[data-layout="mirror"] .stars { opacity: 0; }
+/* keep widget text luminous over the reflection */
+[data-layout="mirror"] .clock,
+[data-layout="mirror"] .weather,
+[data-layout="mirror"] .tide { text-shadow: 0 1px 10px rgb(0 0 0 / .6); }
+[data-layout="mirror"] .logo { opacity: .8; }
