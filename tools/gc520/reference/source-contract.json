@@ -1,0 +1,78 @@
+{
+  "alpha_reference_state": {
+    "VIVS_DE_ALPHA_CONTROL": {
+      "register": "0x0000127c",
+      "value": "0x00000001"
+    },
+    "VIVS_DE_ALPHA_MODES": {
+      "register": "0x00001280",
+      "value": "0x32110000"
+    },
+    "VIVS_DE_COLOR_MULTIPLY_MODES": {
+      "register": "0x000012d0",
+      "value": "0x00000011"
+    },
+    "VIVS_DE_DEST_CONFIG": {
+      "register": "0x00001234",
+      "value": "0x00002006"
+    },
+    "VIVS_DE_GLOBAL_DEST_COLOR": {
+      "register": "0x000012cc",
+      "value": "0x00000000"
+    },
+    "VIVS_DE_GLOBAL_SRC_COLOR": {
+      "register": "0x000012c8",
+      "value": "0x00000000"
+    },
+    "VIVS_DE_PE_CONTROL": {
+      "register": "0x000012d8",
+      "value": "0x00000000"
+    },
+    "VIVS_DE_ROP": {
+      "register": "0x0000125c",
+      "value": "0x0030cccc"
+    },
+    "VIVS_DE_ROT_ANGLE": {
+      "register": "0x000012bc",
+      "value": "0x00000000"
+    },
+    "VIVS_DE_SRC_CONFIG": {
+      "register": "0x0000120c",
+      "value": "0x06000006"
+    }
+  },
+  "commit": "ee40262d76532dc89ede9a97412ea00fb6ce20c9",
+  "files": {
+    "attic/test2d/bitblt2d_alpha.c": {
+      "bytes": 9334,
+      "sha256": "58ffc9be152277ff7589efc0b43e8943f6c9d6228d62aede3a1ae740f551c7fe"
+    },
+    "attic/test2d/bitblt2d_rotate.c": {
+      "bytes": 8379,
+      "sha256": "4b9a84df2d30513e38299624d586ae9fe51472d74d38a5d328971eb651af7e6d"
+    },
+    "attic/test2d/filterblt2d_fromplanar.c": {
+      "bytes": 14020,
+      "sha256": "20ffcca635577cf14684764ce1fe307c0c815ed6af6f9c0a0648f670d583fce1"
+    },
+    "attic/test2d/stretchblt2d.c": {
+      "bytes": 8267,
+      "sha256": "f3e42bb744282dd79850536ffba31712d5315b510cf8f47a2d343ee544855af5"
+    },
+    "doc/2d.md": {
+      "bytes": 8807,
+      "sha256": "c559482b3710ebdb63ec903e27c4d2e628703e4a2e4527c5b0ce152314e0ac95"
+    },
+    "rnndb/state_2d.xml": {
+      "bytes": 52271,
+      "sha256": "2848ba4786ca60e14e33c32dd11a59f542bbf68cbfa667d1795399bf7c65651a"
+    },
+    "src/etnaviv/state_2d.xml.h": {
+      "bytes": 92777,
+      "sha256": "8b1bc5913c75d2ed6ffbb775d1ff5428e97143f68ef487bd0bf33caf2c1145c0"
+    }
+  },
+  "repository": "https://github.com/etnaviv/etna_viv",
+  "schema": 1,
+  "scope": "legacy-source inspection only; no target or packet-family qualification"
+}

@@ -1,0 +1,21 @@
+{
+  "assumptions": {
+    "excluded": [
+      "padding",
+      "filter rereads/cache effects",
+      "decode writes/reference traffic",
+      "final framebuffer and scanout common to alternatives"
+    ],
+    "pip_height": 360,
+    "pip_width": 640,
+    "source_composite_tiler_fps": 30,
+    "source_height": 1080,
+    "source_width": 1920,
+    "temporary_format": "RGBA",
+    "temporary_pixels": 691200
+  },
+  "existing_yuyv_tiler_then_gl_bytes_per_frame": 7718400.0,
+  "extra_bytes_per_second": 82944000.0,
+  "rgba_two_pass_then_gl_bytes_per_frame": 10483200.0,
+  "scope": "data-only hypothesis; not measured bandwidth/fps"
+}
