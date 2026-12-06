@@ -675,3 +675,46 @@ fuses. The source kernel Image/DTB/modules must remain a matched set; personaliz
 boot script from the actual target's #9 GUID and hash the final FAT image. This remains a
 single ext4-root bootstrap, not immutable A/B OTA. The held lemonshatter restore/SDP/lib/main
 files were not changed by this integration review.
+
+
+## Source-packaged web kiosk image (2026-12-06)
+
+The manual SSH deployment is now represented by the source image builder. See
+[web kiosk composition and qualification](web-kiosk-image.md) and the
+[manual inventory](lumenos-manual-deploy-inventory.md). The selected face is the
+actual Cog/WPE web UI, with separate loopback HTTP, state, weather and optional
+local-model services; the unreleased Qt artifact is not a competing client.
+Mandatory runtime/GI packages fail by name, and 35 installed source files are
+bound to the component receipt. The managed Weston keeps LCDIF identity-based
+selection, tty2, rotate-90 and its GC600 gate. Cog adds bounded registry + HTTP
+readiness and drops inherited/ambient capabilities while retaining bwrap.
+
+A complete host build using the already source-built `6.18.60-lumenos-cma256`
+Image/DTB/modules passed final staged-root checks, static dependency audit,
+mkfs/fsck, compression and release packaging. The root is 3,670,016,000 bytes;
+full decompression matched the recorded raw SHA-256. The 172 configured host
+contract tests and 26 firstboot fault-injection tests pass. Static systemd
+verification of the staged services returned 0 (with an existing unrelated
+mirror-buttond/nobody warning). This is one build, not two-build byte identity or
+a cold-boot/on-panel qualification of the new image.
+
+Default timezone is America/New_York; firstboot's selected timezone wins because
+no launcher exports a fixed TZ. Owner location and house-model endpoint are
+configured through `/etc/lumenos/kiosk.conf`, never copied from the live unit.
+The kiosk uses `input=native`, so generic boot does not start browser capture or
+fetch a model. The native dim/presence prototype markers remain absent. Settings
+persistence and native gesture recognition are still unavailable; camera/dim
+measurement remains a separate user-watched track.
+
+The installer preparation slice lives in the separate lemonshatter repository
+(`install-core`, new host-only IPC module, and frontend report/setup code).
+It derives GPT ranges and userdata PARTUUID from regular offline capture bytes,
+personalizes validated FAT slots, and leaves device writes unavailable. A real
+new release passed host preparation against a synthetic sparse capture, with
+independent mtools/CRC checks and unchanged kernel/DTB. This is not board identity
+or per-unit firmware qualification. The held lib/restore/SDP/main files are
+unchanged; connecting the two host-only IPC commands is an isolated unapplied
+registration proposal awaiting explicit sign-off. The device engine, retained
+exclusive target claim, per-unit root provisioning/final hash, extent writes and
+readback remain separate work. Preserve accepted env on reflash; conditional
+pristine env-last is never inferred or executed by the preparer.
