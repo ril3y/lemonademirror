@@ -98,3 +98,11 @@ body {
   background: rgb(0 0 0 / .35); padding: 4px 8px; border-radius: 20px;
 }
 .kiosk .chip { display: none; }
+
+/* Quiet-hours full-dark. The panel's backlight is ONE global light (not per-pixel
+   / no local-dimming zones), so on the real mirror "dark" = backlight off (true
+   off). In preview we blacken the screen; Settings "Night clock" keeps the dim
+   .sleep-clock instead of going fully dark. */
+.quiet-dark .screen { background: #000; }
+.quiet-dark .screen > *:not(.art):not(.shade):not(.stars) { opacity: 0 !important; }
+.quiet-dark .art, .quiet-dark .stars, .quiet-dark .shade { opacity: 0 !important; }

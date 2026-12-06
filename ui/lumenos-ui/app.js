@@ -32,6 +32,20 @@ let auto = true;            // follow the ambient-light sensor
 let manualUntil = 0;        // epoch ms: suspend auto after a manual action
 let conditions = null;      // last fetched real conditions
 
+/* Quiet hours (downtime) — read from Settings (localStorage in preview). During
+   the window the display stays dark and motion must not wake it. On the real
+   mirror lumenos-dim enforces the backlight; here we darken the UI. */
+function parseHM(s) { const [h, m] = (s || "0:0").split(":").map(Number); return h * 60 + (m || 0); }
+function inWindow(now, start, end) { return start <= end ? (now >= start && now < end) : (now >= start || now < end); }
+function readSettings() { try { return JSON.parse(localStorage.getItem("lumenos.settings") || "{}"); } catch { return {}; } }
+function quietState() {
+  const q = (readSettings().quietHours) || {};
+  if (!q.enabled) return { active: false };
+  const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+  return { active: inWindow(now, parseHM(q.start || "22:00"), parseHM(q.end || "06:30")),
+           nightClock: q.nightClock === true, until: q.end || "06:30" };
+}
+
 /* ---------- clock ---------- */
 function tick() {
   const d = new Date();
@@ -116,15 +130,18 @@ async function getJSON(url) {
 
 async function pollState() {
   const st = await getJSON("state.json");
+  let awake = st && typeof st.awake === "boolean" ? st.awake : true;
   if (st) {
     auto = st.auto !== false;
-    if (typeof st.awake === "boolean") setAwake(st.awake);
     if (auto && Date.now() > manualUntil && st.scene) applyScene(st.scene);
-    byId("chip").dataset.light = (st.light ?? "—");
   } else if (Date.now() > manualUntil && auto) {
     applyScene(timeOfDayScene());   // no sensor -> follow the clock
   }
-  updateChip(st);
+  const q = quietState();
+  if (q.active) awake = false;                               // downtime beats presence
+  document.body.classList.toggle("quiet-dark", q.active && !q.nightClock);
+  setAwake(awake);
+  updateChip(st, q);
 }
 
 async function pollConditions() {
@@ -132,11 +149,12 @@ async function pollConditions() {
   if (c) { conditions = c; applyScene(current); }
 }
 
-function updateChip(st) {
+function updateChip(st, q) {
   const chip = byId("chip");
   const light = st && st.light != null ? ` · light ${st.light}` : "";
   const mode = Date.now() < manualUntil ? "manual" : (auto ? "auto" : "manual");
-  chip.textContent = `${current}${light} · ${mode}${screen.classList.contains("asleep") ? " · asleep" : ""}`;
+  const quiet = q && q.active ? ` · quiet→${q.until}` : "";
+  chip.textContent = `${current}${light} · ${mode}${screen.classList.contains("asleep") ? " · asleep" : ""}${quiet}`;
 }
 
 /* ---------- boot ---------- */

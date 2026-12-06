@@ -12,6 +12,10 @@ No target command, GPU submission, package installation, compositor change, imag
 
 The reported unit has a GC600 rev4653 at `38000000.gpu` and a GC520 rev5341 at `38008000.gpu`, both bound to etnaviv. The report in `video-path-investigation-20261205/claude-rgb-bridge-results-20261205T194924/RESULTS.txt` identifies the second core, but supplies complete feature words only for the GC600. This proves neither the GC520's current idle state nor every requested operation.
 
+Claude's existing-artifact relay confirms that both GPU nodes are retained in `gpu-optimization-20261205/prebuilt-imx8mm-mirror.dts`; the independent kernel/DTS follow-up `docs/lumenos-gc520-followup.md` agrees on the aggregate DRM device and userspace gap. **No new panel/video session is authorized for this evidence update.** Idle-versus-under-load measurements remain deferred to the next authorized, user-watched session. Existing snapshots must not be relabeled as a fresh live probe.
+
+Correct the stock comparison explicitly: this same i.MX8MM unit used **Vivante** silicon under its original firmware. There is no evidence for an Adreno/MDP path on this unit. Keep the observed core identity GC520 rev5341; a datasheet's GC320-class marketing description does not authorize substituting another model's feature profile. Likewise, the external-research document's stronger phrases “vendor-stack only” / “practically unreachable” must not be read as a kernel limitation: the inspected mainline2D UAPI already exists. A stock G2D-capable Weston renderer is absent, while a new etnaviv userspace backend is a concrete development path. Neither bandwidth saturation nor a GC520 performance advantage has been measured.
+
 The inspected Linux 6.18.60 source has a database entry with the following **full identity**, not merely model/revision:
 
 | Field | Database value |
@@ -74,6 +78,48 @@ The older X.Org Armada implementation is valuable prior art for compositing and 
 **Required extension is userspace first:** a small `liblumenos-etna2d` operation encoder and test client, then a GStreamer transform for measured PiP preprocessing and/or an etnaviv-2D Weston renderer. The library is a proposed new component, not something already supplied by Mesa. Initial Linux changes: **none**. If testing exposes a precise missing capability, submit a minimal reproducible command stream and failure before proposing a kernel fix. No evidence currently identifies such a required fix.
 
 Qt Quick still uses the GC600 to render text/effects into client surfaces. A 2D compositor can blend those surfaces; it does not make the Qt scene graph or camera gesture inference execute on GC520. Require actual exportable LINEAR client buffers initially. Reject unvalidated tiled/compressed/TS layouts rather than reading them as linear. A forced linear resolve may consume the expected gain.
+
+## ACCEL-BACKEND interface with the mirror compositor
+
+This section reconciles the driver lane with [the compositor design](lumenos-compositor-design.md), specifically its `probe`, `validate_frame`, `prepare_frame`, `compose`, `retire` contract. It is an **internal API proposal**, not an implemented library, a public libweston ABI, or a capability approval. Build the eventual adapter against the exact image's Weston14 ABI.
+
+The shell owns roles, scene generations, z-order, input, logical geometry and deadlines. The renderer adapter owns output leases, damage/buffer-age history and presentation. The etna2d backend owns import validation, hardware operation selection, command encoding and completion. Only that backend enumerates the core index or emits registers. No raw command stream or GPU address appears in a shell/controller request.
+
+Use a complete-frame interface with opaque handles; the following is pseudocode, not a binary-compatible header:
+
+```c
+probe(renderer_render_fd, allocator_contract) -> CapabilitiesV1;
+validate_frame(FramePlanV1, CapabilitiesV1) -> ValidatedPlan | Decline;
+prepare_frame(ValidatedPlan, OutputLease) -> PreparedFrame | PrepareError;
+compose(PreparedFrame) -> Submission | SubmissionError;
+retire(Submission, output_retirement_state) -> RetirementProgress;
+```
+
+Every plan includes its schema version, frame ID, scene generation, monotonic deadline, logical1080×1920/native1920×1080 sizes and the single logical-to-native output mapping. Surfaces have an immutable buffer-generation lease; actual fourcc/modifier; per-plane FD reference/offset/stride/allocation extent; visible size and crop; destination and conservative clip; opacity; premultiplied/opaque semantics; matrix/range/chroma metadata; acquire synchronization; and painter order. NV12 planes can share an FD. FDs are retained objects within this process, or explicitly transferred with SCM_RIGHTS across a process boundary; integer FD values in JSON are not handles.
+
+The target lease includes allocator identity, actual LINEAR XR24 layout, pitch/extent, content-valid generation or buffer age, previous-use completion and KMS release ownership. Preserve the allocator's padding/alignment contract; do not manufacture a target layout from1920×1080 alone. Initially reject source/destination aliasing and unproven modifiers, auxiliary tile-status layouts, masks, perspective transforms and color modes. Acquire/release references are never inferred from a successful import.
+
+Internally lower supported surfaces to three semantic operation families:
+
+| Operation | Inputs and semantics | Backend responsibility |
+|---|---|---|
+| `composite_surface` | RGB/ARGB source, source crop, destination/clip, constant opacity and premultiplied source-over | Opaque-copy fast path or correct destination read/modify/write; ordered overlap; all global and per-pixel alpha factors applied exactly once. |
+| `blit_with_rotate` | Source layout and crop, destination/clip, orthogonal source-to-native mapping, scaling/filter policy | Validate the complete combination, preserve the requested orientation and filter quality, and disclose any intermediate pass. This is not an instruction to rotate the entire composed frame. |
+| `nv12_convert` | Retained Y/UV planes, visible crop, explicit supported color interpretation, RGB destination rectangle and transform | Validate plane bounds/chroma alignment and the combined CSC/scale/rotation support. Do not expose an independent “NV12 supported” flag as proof of every combination. |
+
+These are operations **inside a validated frame**, not three independently callable compositor methods that can partially draw before discovering an unsupported upper layer. `nv12_convert` may lower directly to a final destination, or to an explicitly budgeted intermediate plus another operation. `blit_with_rotate` may be the geometric lowering of `composite_surface`; it must not cause the same surface transform or opacity to run twice. The capability result describes tested operation tuples: source/destination formats and modifiers, alpha mode, transform, filter, color interpretation and relevant size/alignment limits. It also names tested core identity and importer/backend versions. Unverified tuples decline.
+
+`validate_frame` examines **every visible layer** and returns an immutable plan tied to those buffer/layout generations and a capability generation. It snapshots descriptor metadata and obtains stable lease references; any later generation change invalidates it. Return machine-readable decline reasons, such as `unsupported_modifier`, `unsupported_csc_transform`, `source_aliases_target` or `resource_budget`. No output work is submitted. `prepare_frame` retains/duplicates the actual FD references, imports all needed BOs, obtains a reusable bounded target and verifies that the validated leases/layouts are unchanged. On failure, unwind only resources not in flight; submit no output work.
+
+`compose` enqueues asynchronously and returns an owned completion token/fence, the output lease and operation/pass summary. Keep the Wayland dispatch thread free of unbounded GPU waits. Preserve implicit dependencies initially; explicit acquire fences augment the verified path. Record selected core, operation counts and intermediate bytes without logging pixels. A submit error can be **ambiguous**: the inspected kernel has an error path after a job was queued while creating an output sync_file. Therefore an ioctl error is not proof that no memory was written. Quarantine that target and retain all possibly referenced input leases until completion or confirmed context recovery; mark the backend degraded. A timeout or process exit does not itself cancel a GPU job.
+
+`retire` is nonblocking progress tracking: source leases may be released when their GPU reads finish, while the output lease remains held until the relevant scanout retirement/reuse condition is met. Imported buffers used by further consumers retain their own references. Discarding a stale frame/layout generation must still retire its in-flight resources. A target touched by a failed/ambiguous job cannot be handed to GL as a clean reusable output.
+
+At the repaint boundary choose either an entirely supported GC520 frame or the existing whole-frame GC600 GL path, with a recorded decline reason. Do not mix GL and2D writes to the same target without a separately proven ordering/lifetime contract. On failure after submission, keep a known valid displayed frame and transition through recovery; do not immediately redraw into the quarantined target. A proposed new2D readiness/profile record must identify actual2D operation/import/fence evidence and must not claim the existing GC600 GL gate passed.
+
+Keep the PiP preprocessor experiment separate from this complete-frame API: it is a producer-side media transform yielding an ordinary RGB surface with its own acquire/release contract, not a half-frame compositor backend. It must not silently alter the decoder graph or managed-player registration. Camera gestures remain shell/controller input events; the backend consumes bounded scene generations, never camera control, focus policy, filenames or shell commands. Measure gesture-to-present latency through the same frame ID and presentation feedback, separately from capture/inference.
+
+Before a hardware adapter is enabled, host-side state-machine tests should establish: an unsupported topmost surface causes zero submissions; changed buffer/capability generations invalidate a validated plan; FD closure/reuse cannot substitute different storage; prepare failures unwind references without publishing an output; and failed/ambiguous submissions preserve leases and quarantine the target. Simulated GPU completion must not free an output still used by scanout. These are acceptance requirements for the future implementation, not tests claimed to exist today.
 
 ## Integration choices, in priority order
 
