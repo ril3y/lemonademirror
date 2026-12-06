@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" data-scene="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LumenOS</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<!-- Portrait mirror display. Layers back-to-front:
+     art/video background -> scrim -> stars(night) -> UI (clock/weather/logo/tide). -->
+<section class="screen" id="screen" data-scene="day" aria-label="LumenOS display">
+  <div class="art" id="art" aria-hidden="true"></div>
+  <video id="clip" class="scene-video" muted loop playsinline hidden></video>
+  <div class="shade" aria-hidden="true"></div>
+  <svg class="stars" aria-hidden="true" viewBox="0 0 200 356" preserveAspectRatio="xMidYMid slice">
+    <g fill="#f4e5ce" opacity=".65">
+      <circle cx="39" cy="104" r="1"/><circle cx="88" cy="82" r=".7"/><circle cx="170" cy="125" r=".8"/>
+      <circle cx="123" cy="150" r=".65"/><circle cx="54" cy="183" r=".7"/><circle cx="103" cy="109" r=".65"/>
+      <circle cx="72" cy="138" r=".7"/><circle cx="152" cy="175" r=".7"/><circle cx="30" cy="250" r=".7"/>
+      <circle cx="160" cy="275" r=".6"/><circle cx="95" cy="300" r=".75"/><circle cx="125" cy="55" r=".6"/>
+      <path d="M141 99a13 13 0 1 0 18 17 14 14 0 0 1-18-17"/>
+    </g>
+  </svg>
+
+  <header>
+    <span class="clock" id="clock">--:--</span>
+    <span class="weather" id="weather"><span class="temp">—</span><br><span id="wx-desc">—</span></span>
+  </header>
+
+  <img class="logo" id="logo" alt="LumenOS"
+       src="../../design/design-kit/logos/LumenOS-daybreak.svg">
+
+  <div class="tide">
+    <svg aria-hidden="true" viewBox="0 0 200 36" preserveAspectRatio="none">
+      <path id="tideCurve" d="M0 27C31 27 41 6 74 6S121 30 152 30 179 16 200 12" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <circle id="tideDot" cx="74" cy="6" r="3.5" fill="currentColor"/>
+    </svg>
+    <div id="tide">—</div>
+    <small id="tide-loc">Palm Island</small>
+  </div>
+
+  <div class="sleep-clock" id="sleepClock" aria-hidden="true">--:--</div>
+  <div class="chip" id="chip">starting…</div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>

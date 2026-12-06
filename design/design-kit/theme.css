@@ -1,0 +1,25 @@
+/* Import Instrument Sans and Manrope locally if installed. */
+:root {
+  --font-ui: 'Instrument Sans', system-ui, sans-serif;
+  --font-clock: 'Manrope', var(--font-ui);
+  --ink: #fff;
+  --muted: #dae6e9;
+  --glass: #082737;
+  --scrim: rgb(4 19 29 / .67);
+  --accent: #c1f3e2;
+  --clock-size: clamp(3rem, 10vw, 6rem);
+  --scene-fade: 650ms;
+}
+[data-scene="sunset"] {
+  --glass: #261711;
+  --scrim: rgb(32 18 12 / .72);
+  --accent: #ffe0ac;
+}
+[data-scene="night"] {
+  --glass: #080e18;
+  --scrim: rgb(7 12 22 / .85);
+  --ink: #ede8dd;
+  --muted: #b5b9c3;
+  --accent: #ebbd87;
+}
+@media(prefers-reduced-motion:reduce){ :root { --scene-fade: 0ms; } }
