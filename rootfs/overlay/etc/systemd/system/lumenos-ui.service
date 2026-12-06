@@ -1,0 +1,30 @@
+[Unit]
+Description=LumenOS pinned Qt Quick mirror face (Wayland client)
+# No UI release exists in the scaffold profile. Never launch a local source tree.
+ConditionPathExists=/opt/lumenos-ui/release.json
+After=lumenos-compositor.service
+Requires=lumenos-compositor.service
+BindsTo=lumenos-compositor.service
+PartOf=lumenos-compositor.service
+
+[Service]
+Type=simple
+User=mirror
+Group=mirror
+SupplementaryGroups=render audio
+ExecStart=/usr/local/sbin/lumenos-ui-launch
+Restart=no
+TimeoutStopSec=10
+KillMode=control-group
+CacheDirectory=lumenos-ui
+CacheDirectoryMode=0700
+Environment=XDG_CACHE_HOME=/var/cache/lumenos-ui
+UMask=0077
+NoNewPrivileges=yes
+StandardOutput=journal
+StandardError=journal
+# This client shares the verified user's Wayland socket; no extra PAM/seat/VT.
+# Process active != first frame visible or UI-specific hardware rendering proof.
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+# Debian trixie ARM64 Qt6 runtime; never install the development SDK here.
+libqt6core6t64
+libqt6gui6
+libqt6qml6
+libqt6quick6
+libqt6opengl6
+qt6-qpa-plugins
+qt6-wayland
+qt6-svg-plugins
+qml6-module-qtqml
+qml6-module-qtqml-models
+qml6-module-qtqml-workerscript
+qml6-module-qtquick
+qml6-module-qtquick-window
+qml6-module-qtquick-shapes
+libqt6multimedia6
+qml6-module-qtmultimedia
+fonts-manrope

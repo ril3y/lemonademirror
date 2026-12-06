@@ -88,6 +88,7 @@ in_root apt-cache pkgnames > "$WORK/available.txt"
 python3 "$REPO/image/check-image-packages.py" plan \
     --reference "$REPO/image/packages.txt" \
     --required "$REPO/image/required-gpu-packages.txt" \
+    --required "$REPO/image/required-ui-packages.txt" \
     --available "$WORK/available.txt" --output "$WORK/install.txt"
 mapfile -t INSTALL_PACKAGES < "$WORK/install.txt"
 in_root apt-get install -y --no-install-recommends "${INSTALL_PACKAGES[@]}"
@@ -98,6 +99,10 @@ python3 "$REPO/image/check-image-packages.py" verify \
     --required "$REPO/image/required-gpu-packages.txt" \
     --installed "$WORK/installed-packages.tsv" \
     --architecture arm64 --manifest "$OUT/image-gpu-packages.json"
+python3 "$REPO/image/check-image-packages.py" verify \
+    --required "$REPO/image/required-ui-packages.txt" \
+    --installed "$WORK/installed-packages.tsv" \
+    --architecture arm64 --manifest "$OUT/image-ui-packages.json"
 
 echo "== 3/7 kernel modules"
 mkdir -p "$ROOT/lib/modules"
@@ -128,6 +133,7 @@ chmod 644 "$ROOT/etc/xdg/weston/weston.ini" \
     "$ROOT/etc/systemd/system/lumenos-compositor.service" \
     "$ROOT/etc/systemd/system/lumenos-lightsensor.service" \
     "$ROOT/etc/systemd/system/lumenos-motion.service" \
+    "$ROOT/etc/systemd/system/lumenos-ui.service" \
     "$ROOT/etc/tmpfiles.d/lumenos-sensors.conf"
 cat > "$ROOT/etc/fstab" <<FSTAB
 LABEL=MIRRORROOT  /     ext4   defaults,noatime  0 1
@@ -159,6 +165,17 @@ rm -f "$ROOT/etc/systemd/system/screen-off.service"
 in_root systemctl mask systemd-backlight@backlight:backlight.service getty@ttymxc1.service getty@tty2.service \
     screen-off.service
 
+# A sibling source checkout is never an implicit app build/fetch input. Until
+# there is a real pinned release this records unavailable and installs no app.
+python3 "$REPO/image/prepare-ui-release.py" --lock "$REPO/build/locks/lumenos-ui.json" \
+    --root "$ROOT" --work "$WORK/ui-input" --receipt "$OUT/ui-component.json"
+UI_STATE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["state"])' "$OUT/ui-component.json")"
+if [[ "$UI_STATE" == installed ]]; then
+    in_root systemctl enable lumenos-ui.service
+else
+    echo "UI unavailable: no pinned release; compositor/console remain available"
+fi
+
 echo "== 5/7 OpenCV environment"
 in_root python3 -m venv /opt/mirror-cv
 mkdir -p "$ROOT/opt/locked-wheels"
@@ -189,6 +206,7 @@ python3 "$REPO/scripts/normalize-image-metadata.py" --root "$ROOT" --epoch "$SOU
 python3 "$REPO/image/check-image-profile.py" root --root "$ROOT" \
     --kernel-release "$KVER" --packages "$OUT/image-gpu-packages.json" \
     --image "$KERNEL_IMAGE" --dtb "$KERNEL_DTB" \
+    --ui-component "$OUT/ui-component.json" --ui-packages "$OUT/image-ui-packages.json" \
     --manifest "$OUT/build-components.json"
 truncate -s ${ROOT_MIB}M "$OUT/mirror-rootfs.img"
 find "$ROOT" -xdev -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
@@ -217,6 +235,7 @@ python3 "$REPO/image/check-image-profile.py" artifacts --directory "$OUT"
 ( cd "$OUT"; sha256sum mirror-rootfs.img.xz mirror-boot.img \
     build-components.json image-gpu-packages.json artifact-manifest.json \
     userspace-inputs.json installed-packages.tsv > SHA256SUMS.files
+  sha256sum ui-component.json image-ui-packages.json >> SHA256SUMS.files
   if [[ -n "$KERNEL_DIST" ]]; then sha256sum kernel-build.json kernel-checks.json >> SHA256SUMS.files; fi )
 du -h "$OUT"/*
 echo "image ready: $OUT"

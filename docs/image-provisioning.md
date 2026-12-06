@@ -1,11 +1,16 @@
 # GPU-capable image and per-unit provisioning
 
-The generic image contains the mandatory Weston/Mesa runtime, not unit-derived
+The generic image contains the mandatory Weston/Mesa and Qt6 runtime, not unit-derived
 amp/Wi-Fi/Bluetooth firmware or credentials. `image/build-image.sh` validates
 installed target packages and staged components before creating the images.
 It emits `image-gpu-packages.json`, `build-components.json`,
 `artifact-manifest.json` and checksums. These record build inputs/files; they
 do not certify live GPU rendering or byte-reproducibility across two builds.
+
+The separate [on-mirror UI artifact contract](ui-image-integration.md) is wired
+but explicitly unreleased: prerequisites are present, no app is fetched or
+launched until a real pinned release is selected. QtMultimedia availability
+does not by itself qualify the hardware-video path.
 
 ## Compositor and renderer gate
 

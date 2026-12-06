@@ -46,7 +46,7 @@ class ImageProfile(unittest.TestCase):
             PROFILE.file_record(self.root, "x86", True)
 
     def complete(self):
-        for name in PROFILE.GPU_FILES:
+        for name in PROFILE.GPU_FILES + PROFILE.UI_ELF_FILES:
             self.put(name, ELF)
         for name in PROFILE.AUDIO_MODULES:
             self.put("lib/modules/test/" + name, ELF)
@@ -59,9 +59,40 @@ class ImageProfile(unittest.TestCase):
         self.put("Image", b"kernel")
         self.put("dtb", bytes.fromhex("d00dfeed") + struct.pack(">I", 8))
 
-    def inspect(self):
+    def inspect(self, **kwargs):
         import os
-        return PROFILE.inspect_root(self.root, "test", self.root / "packages.json", self.root / "Image", self.root / "dtb", owner=os.geteuid())
+        return PROFILE.inspect_root(self.root, "test", self.root / "packages.json", self.root / "Image", self.root / "dtb", owner=os.geteuid(), **kwargs)
+
+    def ui_receipts(self, state):
+        self.put("ui.json", json.dumps(state).encode())
+        self.put("ui-packages.json", json.dumps({"target_architecture": "arm64", "packages": [
+            {"package": "libqt6quick6", "version": "6.8.2+dfsg-7", "architecture": "arm64"}]}).encode())
+        return {"ui_component": self.root / "ui.json", "ui_packages": self.root / "ui-packages.json"}
+
+    def test_unreleased_ui_is_unavailable_and_refuses_leftover_app(self):
+        self.complete()
+        args = self.ui_receipts({"state": "unavailable", "reason": "no-pinned-release"})
+        self.assertEqual(self.inspect(**args)["ui"]["state"], "unavailable")
+        self.put("opt/lumenos-ui/bin/lumenos-ui", ELF)
+        with self.assertRaisesRegex(ValueError, "unexpectedly contains"):
+            self.inspect(**args)
+
+    def test_installed_ui_receipt_checks_payload_and_qt_abi(self):
+        self.complete()
+        binary = self.put("opt/lumenos-ui/bin/lumenos-ui", ELF)
+        binary.chmod(0o755)
+        state = {"state": "installed", "files": {"bin/lumenos-ui": {
+            "sha256": PROFILE.digest(binary), "bytes": len(ELF), "mode": 0o755}}}
+        self.put("opt/lumenos-ui/release.json", json.dumps(state).encode())
+        args = self.ui_receipts(state)
+        self.assertEqual(self.inspect(**args)["ui"]["state"], "installed")
+        binary.write_bytes(ELF + b'changed')
+        with self.assertRaisesRegex(ValueError, "payload differs"):
+            self.inspect(**args)
+        self.put("ui-packages.json", json.dumps({"target_architecture": "arm64", "packages": [
+            {"package": "libqt6quick6", "version": "6.9.0", "architecture": "arm64"}]}).encode())
+        with self.assertRaisesRegex(ValueError, "ABI"):
+            self.inspect(**args)
 
     def test_privileged_helper_must_not_be_group_writable(self):
         self.complete()

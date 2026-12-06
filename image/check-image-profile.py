@@ -5,6 +5,7 @@ import configparser
 import hashlib
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import stat
 import struct
@@ -43,6 +44,19 @@ RUNTIME_FILES = (
     "etc/systemd/system/lumenos-lightsensor.service", "etc/systemd/system/lumenos-motion.service",
     "usr/local/sbin/lumenos-lightsensor", "usr/local/sbin/lumenos-motion",
     "etc/tmpfiles.d/lumenos-sensors.conf",
+    "etc/systemd/system/lumenos-ui.service", "usr/local/sbin/lumenos-ui-launch",
+)
+UI_ELF_FILES = (
+    "usr/lib/aarch64-linux-gnu/libQt6Core.so.6",
+    "usr/lib/aarch64-linux-gnu/libQt6Gui.so.6",
+    "usr/lib/aarch64-linux-gnu/libQt6Qml.so.6",
+    "usr/lib/aarch64-linux-gnu/libQt6Quick.so.6",
+    "usr/lib/aarch64-linux-gnu/libQt6OpenGL.so.6",
+    "usr/lib/aarch64-linux-gnu/libQt6Multimedia.so.6",
+    "usr/lib/aarch64-linux-gnu/qt6/plugins/platforms/libqwayland-egl.so",
+    "usr/lib/aarch64-linux-gnu/qt6/plugins/imageformats/libqsvg.so",
+    "usr/lib/aarch64-linux-gnu/qt6/qml/QtQuick/Shapes/libqmlshapesplugin.so",
+    "usr/lib/aarch64-linux-gnu/qt6/plugins/multimedia/libffmpegmediaplugin.so",
 )
 
 
@@ -96,7 +110,8 @@ def file_record(root, name, elf=False):
             "bytes": path.stat().st_size, "sha256": digest(path)}
 
 
-def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0):
+def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
+                 ui_component=None, ui_packages=None):
     root = Path(root).resolve(strict=True)
     # Refuse known per-unit data in generic output. Test lexically too: dangling
     # links at these paths are not acceptable substitutes for absent firmware.
@@ -116,7 +131,7 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0):
     packages = json.loads(Path(package_manifest).read_text())
     if packages.get("target_architecture") != "arm64" or not packages.get("packages"):
         raise ValueError("missing arm64 installed-package evidence")
-    files = [file_record(root, name, elf=True) for name in GPU_FILES]
+    files = [file_record(root, name, elf=True) for name in GPU_FILES + UI_ELF_FILES]
     module_base = f"lib/modules/{kernel_release}/"
     deps = {}
     for line in image_path(root, module_base + "modules.dep").read_text().splitlines():
@@ -160,8 +175,44 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0):
         header = stream.read(8)
     if len(header) != 8 or header[:4] != bytes.fromhex("d00dfeed") or struct.unpack_from(">I", header, 4)[0] != dtb.stat().st_size:
         raise ValueError("DTB header/length mismatch")
+    ui = {"state": "not-inspected", "hardware_qualified": False}
+    if ui_component is not None or ui_packages is not None:
+        if ui_component is None or ui_packages is None:
+            raise ValueError("UI component and package receipts must be provided together")
+        ui = json.loads(Path(ui_component).read_text())
+        qt_packages = json.loads(Path(ui_packages).read_text())
+        if qt_packages.get("target_architecture") != "arm64" or not qt_packages.get("packages"):
+            raise ValueError("missing installed UI runtime evidence")
+        for item in qt_packages["packages"]:
+            if item["package"].startswith(("qt6-", "libqt6", "qml6-")) and not re.match(r"^(?:[0-9]+:)?6\.8\.2(?:[+~-]|$)", item["version"]):
+                raise ValueError("UI Qt runtime ABI must be 6.8.2: " + item["package"])
+        ui["packages"] = qt_packages["packages"]
+        if ui.get("state") == "unavailable":
+            if os.path.lexists(root / "opt/lumenos-ui"):
+                raise ValueError("unavailable UI profile unexpectedly contains an app")
+        elif ui.get("state") == "installed":
+            actual = json.loads(image_path(root, "opt/lumenos-ui/release.json").read_text())
+            if {k: v for k, v in ui.items() if k != "packages"} != actual:
+                raise ValueError("installed UI receipt differs from build invocation")
+            for name, record in ui["files"].items():
+                got = file_record(root, "opt/lumenos-ui/" + name, elf=name == "bin/lumenos-ui")
+                if got["sha256"] != record["sha256"] or got["bytes"] != record["bytes"]:
+                    raise ValueError("installed UI payload differs from receipt")
+                path = image_path(root, "opt/lumenos-ui/" + name)
+                if stat.S_IMODE(path.stat().st_mode) != record["mode"]:
+                    raise ValueError("installed UI payload mode differs from receipt")
+                while True:
+                    info = path.stat()
+                    if info.st_uid != owner or stat.S_IMODE(info.st_mode) & 0o022:
+                        raise ValueError("UI payload paths must be root-owned/non-writable")
+                    if path == root: break
+                    path = path.parent
+                files.append(got)
+            files.append(file_record(root, "opt/lumenos-ui/release.json"))
+        else:
+            raise ValueError("unknown UI component state")
     return {"schema_version": 1, "scope": "offline staged files; runtime GPU/audio untested",
-            "kernel_release": kernel_release, "packages": packages["packages"], "files": files,
+            "kernel_release": kernel_release, "packages": packages["packages"], "files": files, "ui": ui,
             "boot_components": [{"name": p.name, "bytes": p.stat().st_size, "sha256": digest(p)}
                                 for p in (Path(image), dtb)]}
 
@@ -172,18 +223,22 @@ def main(argv=None):
     root = modes.add_parser("root")
     for name in ("root", "kernel-release", "packages", "image", "dtb", "manifest"):
         root.add_argument("--" + name, required=True)
+    root.add_argument("--ui-component")
+    root.add_argument("--ui-packages")
     artifacts = modes.add_parser("artifacts")
     artifacts.add_argument("--directory", required=True)
     args = parser.parse_args(argv)
     try:
         if args.mode == "root":
-            data = inspect_root(args.root, args.kernel_release, args.packages, args.image, args.dtb)
+            data = inspect_root(args.root, args.kernel_release, args.packages, args.image, args.dtb,
+                                ui_component=args.ui_component, ui_packages=args.ui_packages)
             Path(args.manifest).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
         else:
             directory = Path(args.directory)
             names = ["mirror-rootfs.img.xz", "mirror-boot.img", "build-components.json", "image-gpu-packages.json"]
             names.extend(n for n in ("userspace-inputs.json", "installed-packages.tsv",
-                                      "kernel-build.json", "kernel-checks.json") if (directory / n).is_file())
+                                      "kernel-build.json", "kernel-checks.json", "ui-component.json",
+                                      "image-ui-packages.json") if (directory / n).is_file())
             data = {"schema_version": 1, "scope": "generic input artifacts, not personalized boot or per-unit firmware",
                     "artifacts": [{"name": n, "bytes": (directory / n).stat().st_size,
                                    "sha256": digest(directory / n)} for n in names]}

@@ -64,17 +64,17 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     plan = commands.add_parser("plan")
     plan.add_argument("--reference", required=True)
-    plan.add_argument("--required", required=True)
+    plan.add_argument("--required", required=True, action="append")
     plan.add_argument("--available", required=True)
     plan.add_argument("--output", required=True)
     verify = commands.add_parser("verify")
-    verify.add_argument("--required", required=True)
+    verify.add_argument("--required", required=True, action="append")
     verify.add_argument("--installed", required=True)
     verify.add_argument("--architecture", default="arm64")
     verify.add_argument("--manifest", required=True)
     args = parser.parse_args(argv)
     try:
-        required = names(args.required)
+        required = sorted({name for path in args.required for name in names(path)})
         if args.command == "plan":
             selected = select_packages(names(args.reference), required, names(args.available))
             Path(args.output).write_text("\n".join(selected) + "\n")
@@ -82,7 +82,7 @@ def main(argv=None):
             packages = installed_packages(required, Path(args.installed).read_text(),
                                           args.architecture)
             manifest = {"schema_version": 1, "target_architecture": args.architecture,
-                        "scope": "required packages installed; runtime GPU untested",
+                        "scope": "required packages installed; runtime rendering untested",
                         "packages": packages}
             Path(args.manifest).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     except (OSError, ValueError) as error:

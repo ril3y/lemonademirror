@@ -1,0 +1,98 @@
+#!/usr/bin/python3
+"""Launch one installed/pinned UI as the verified compositor's unprivileged client.
+
+No source checkout fallback, no new seat/VT, no proof of the Qt client's renderer
+or visible frame. Those need UI-side instrumentation and on-device qualification.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import stat
+import subprocess
+
+INSTALL = Path('/opt/lumenos-ui')
+
+
+def check_owned(path, owner):
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or info.st_uid != owner or stat.S_IMODE(info.st_mode) & 0o022:
+        raise ValueError('UI system path is not trusted/owned: ' + str(path))
+
+
+def installed_release(directory=INSTALL, owner=0, trust_root=Path('/')):
+    directory = Path(directory)
+    if not directory.is_relative_to(trust_root):
+        raise ValueError('UI directory escapes selected image trust root')
+    parent = directory
+    while True:
+        check_owned(parent, owner)
+        if parent == trust_root: break
+        parent = parent.parent
+    receipt_path = directory / 'release.json'
+    check_owned(receipt_path, owner)
+    if not receipt_path.is_file() or receipt_path.stat().st_size > 1024**2:
+        raise ValueError('UI receipt must be a bounded regular file')
+    receipt = json.loads(receipt_path.read_text())
+    if not isinstance(receipt, dict) or receipt.get('state') != 'installed' or receipt.get('project') != 'lumenos-ui' or receipt.get('entrypoint') != 'bin/lumenos-ui':
+        raise ValueError('no installed pinned UI release')
+    records = receipt.get('files')
+    if not isinstance(records, dict) or not 1 <= len(records) <= 512 or 'bin/lumenos-ui' not in records:
+        raise ValueError('missing installed UI file records')
+    for name, record in records.items():
+        if not isinstance(name, str) or not isinstance(record, dict):
+            raise ValueError('malformed UI installed file record')
+        rel = PurePosixPath(name)
+        if not name or rel.is_absolute() or '..' in rel.parts or rel.as_posix() != name or '\\' in name:
+            raise ValueError('unsafe installed UI path')
+        path = directory / name
+        parent = path
+        while parent != directory:
+            check_owned(parent, owner); parent = parent.parent
+        if not path.is_file() or path.stat().st_size != record['bytes'] or not 0 < record['bytes'] <= 128*1024**2:
+            raise ValueError('UI installed file size/type mismatch')
+        if stat.S_IMODE(path.stat().st_mode) != record['mode']:
+            raise ValueError('UI installed file mode mismatch')
+        with path.open('rb') as stream:
+            got = hashlib.file_digest(stream, 'sha256').hexdigest()
+        if got != record['sha256']:
+            raise ValueError('UI installed file hash mismatch')
+    if not os.access(directory / 'bin/lumenos-ui', os.X_OK):
+        raise ValueError('UI entrypoint not executable')
+    return receipt
+
+
+def client_environment(record, current, uid, runtime_info=None):
+    if uid == 0 or record.get('uid') != uid or record.get('state') != 'ready':
+        raise ValueError('UI must share the unprivileged ready compositor UID')
+    runtime = Path('/run/user') / str(uid)
+    if record.get('socket') != str(runtime / 'wayland-lumenos'):
+        raise ValueError('compositor socket does not match selected runtime/user')
+    info = runtime.lstat() if runtime_info is None else runtime_info
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700:
+        raise ValueError('invalid compositor user runtime directory')
+    # Configuration forces Wayland/OpenGL. It is not a runtime renderer receipt.
+    prefixes = ('QT_', 'QSG_', 'QML_', 'MESA_', 'LIBGL_', 'GALLIUM_', 'EGL_', 'GBM_')
+    env = {k: v for k, v in current.items() if not k.startswith(prefixes)
+           and k not in ('DISPLAY', 'WAYLAND_SOCKET', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'NOTIFY_SOCKET', 'LD_PRELOAD', 'LD_LIBRARY_PATH')}
+    env.update(XDG_RUNTIME_DIR=str(runtime), WAYLAND_DISPLAY='wayland-lumenos',
+               XDG_SESSION_TYPE='wayland',
+               QT_QPA_PLATFORM='wayland', QT_WAYLAND_CLIENT_BUFFER_INTEGRATION='wayland-egl',
+               QSG_RHI_BACKEND='opengl', QSG_INFO='1')
+    return env
+
+
+def main():
+    installed_release()
+    result = subprocess.run(['/usr/local/sbin/mirror-compositor', '--health'],
+                            check=True, capture_output=True, text=True, timeout=5)
+    # --health independently checks current boot/process generation/devices/socket.
+    env = client_environment(json.loads(result.stdout), os.environ, os.geteuid())
+    os.execve(str(INSTALL / 'bin/lumenos-ui'), [str(INSTALL / 'bin/lumenos-ui')], env)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        raise SystemExit('UI launch refused: ' + str(error))

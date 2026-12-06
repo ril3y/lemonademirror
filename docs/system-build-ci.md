@@ -73,6 +73,11 @@ the chroot. Unit-derived firmware/credentials are excluded from the generic set.
 
 ## Artifacts and provenance
 
+The [on-mirror UI](ui-image-integration.md) is a separate pinned binary-release
+input, not another source checkout compiled by this image builder. Its current
+lock is explicitly unreleased, so the generic bundle records UI unavailable
+while including Qt prerequisites. No scaffold is represented as a running face.
+
 `dist` contains `kernel/`, `image/`, public extraction/install tools, explicit
 locked source inputs/licenses, `release-manifest.json` and `SHA256SUMS`.
 The packager validates the kernel's declared artifacts, the image release and

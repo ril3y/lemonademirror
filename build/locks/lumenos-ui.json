@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "project": "lumenos-ui",
+  "status": "unreleased",
+  "release": null,
+  "runtime_abi": {
+    "distribution": "debian-trixie",
+    "architecture": "arm64",
+    "qt": "6.8.2",
+    "display": "wayland",
+    "graphics": "opengl-es2"
+  },
+  "note": "No artifact exists yet. Never fetch a branch or build the sibling UI repository implicitly. A reviewed release lock must set status=pinned and provide tag, source_commit, HTTPS URL, bytes, SHA256 and format=tar.gz."
+}
