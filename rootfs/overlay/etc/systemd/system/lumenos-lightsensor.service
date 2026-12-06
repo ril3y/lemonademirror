@@ -1,0 +1,31 @@
+[Unit]
+Description=LumenOS ambient light sensor (camera-based brightness watcher)
+# Included prototype, not a camhub control-policy approval. Default images omit
+# this marker; see docs/camera-sensors.md.
+ConditionPathExists=/etc/lumenos/sensors/enable-als-windows-prototype
+# The sensor is shared with camhub; only run once the loopback exists.
+After=camhub.service systemd-tmpfiles-setup.service
+Wants=camhub.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/lumenos-lightsensor
+ExecStopPost=/usr/local/sbin/lumenos-lightsensor --restore-auto
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+Nice=10
+# Root preserves the tested subdev-control permissions. Shared directory is
+# managed by tmpfiles, not either service's RuntimeDirectory teardown.
+User=root
+Group=root
+Environment=TMPDIR=/run/lumenos/capture
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run/lumenos
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

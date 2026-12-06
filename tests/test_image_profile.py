@@ -79,7 +79,9 @@ class ImageProfile(unittest.TestCase):
 
     def test_generic_vendor_payload_or_secret_refused(self):
         self.complete()
-        for name in (PROFILE.NO_GENERIC_FIRMWARE[0], "etc/ssh/ssh_host_ed25519_key"):
+        for name in (PROFILE.NO_GENERIC_FIRMWARE[0], "etc/ssh/ssh_host_ed25519_key",
+                     "etc/lumenos/sensors/enable-als-windows-prototype",
+                     "etc/lumenos/sensors/enable-motion-prototype"):
             p = self.put(name)
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.inspect()

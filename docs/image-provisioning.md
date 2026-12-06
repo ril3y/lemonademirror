@@ -43,6 +43,10 @@ run ID, process start time and device evidence. `mirror-compositor --health`
 rechecks the current process and open devices; an old JSON file alone is not a
 health result. Runtime receipts are diagnostic, not an authorization boundary.
 
+The image also includes independent camera [light and motion publishers](camera-sensors.md).
+Their enabled units are skipped by default behind prototype opt-in conditions;
+no backlight/wake policy or acquisition/control qualification is implied.
+
 ### Validation on the Mirror
 
 On 2026-12-05, Claude reported a successful on-device test of this unit, helper

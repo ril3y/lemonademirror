@@ -122,10 +122,13 @@ if [[ -n "$KERNEL_DIST" ]]; then
 fi
 chmod 755 "$ROOT" "$ROOT/usr" "$ROOT/usr/local" "$ROOT/usr/local/sbin" \
     "$ROOT/etc" "$ROOT/etc/systemd" "$ROOT/etc/systemd/system" \
-    "$ROOT/etc/xdg" "$ROOT/etc/xdg/weston"
+    "$ROOT/etc/xdg" "$ROOT/etc/xdg/weston" "$ROOT/etc/tmpfiles.d"
 chmod 755 "$ROOT"/usr/local/sbin/* "$ROOT"/usr/local/bin/*
 chmod 644 "$ROOT/etc/xdg/weston/weston.ini" \
-    "$ROOT/etc/systemd/system/lumenos-compositor.service"
+    "$ROOT/etc/systemd/system/lumenos-compositor.service" \
+    "$ROOT/etc/systemd/system/lumenos-lightsensor.service" \
+    "$ROOT/etc/systemd/system/lumenos-motion.service" \
+    "$ROOT/etc/tmpfiles.d/lumenos-sensors.conf"
 cat > "$ROOT/etc/fstab" <<FSTAB
 LABEL=MIRRORROOT  /     ext4   defaults,noatime  0 1
 tmpfs             /tmp  tmpfs  defaults,nosuid,nodev,mode=1777  0 0
@@ -144,7 +147,8 @@ in_root passwd -l root
 # No DTB/kernel change; no dependency on firstboot/NM/ssh. Boot-arg side (console=tty0,
 # fbcon=rotate:3, consoleblank=0) is added at flash-time boot.scr personalization.
 in_root systemctl enable mirror-firstboot.service mirror-firstboot-optional.service \
-    camhub.service getty@tty1.service lumenos-compositor.service \
+    camhub.service lumenos-lightsensor.service lumenos-motion.service \
+    getty@tty1.service lumenos-compositor.service \
     mirror-buttond.service bluetooth.service ssh.service NetworkManager.service \
     systemd-timesyncd.service serial-getty@ttymxc1.service
 # screen-off.service ships as a REGULAR unit file in the overlay's /etc. `systemctl mask`

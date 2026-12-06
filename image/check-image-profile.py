@@ -40,6 +40,9 @@ NO_GENERIC_FIRMWARE = (
 RUNTIME_FILES = (
     "etc/xdg/weston/weston.ini", "etc/systemd/system/lumenos-compositor.service",
     "usr/local/sbin/mirror-compositor",
+    "etc/systemd/system/lumenos-lightsensor.service", "etc/systemd/system/lumenos-motion.service",
+    "usr/local/sbin/lumenos-lightsensor", "usr/local/sbin/lumenos-motion",
+    "etc/tmpfiles.d/lumenos-sensors.conf",
 )
 
 
@@ -106,7 +109,8 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0):
         except FileNotFoundError:
             pass
     for pattern in ("etc/ssh/ssh_host_*", "etc/NetworkManager/system-connections/*",
-                    "var/lib/mirror-firstboot/critical.done", "var/lib/mirror-firstboot/reboot.requested"):
+                    "var/lib/mirror-firstboot/critical.done", "var/lib/mirror-firstboot/reboot.requested",
+                    "etc/lumenos/sensors/enable-*-prototype"):
         if list(root.glob(pattern)):
             raise ValueError(f"credentials/provisioned state in generic image: {pattern}")
     packages = json.loads(Path(package_manifest).read_text())
@@ -139,7 +143,7 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0):
         while True:
             info = path.stat()
             if info.st_uid != owner or stat.S_IMODE(info.st_mode) & 0o022:
-                raise ValueError(f"compositor path must be root-owned/non-writable by others: {name}")
+                raise ValueError(f"runtime path must be root-owned/non-writable by others: {name}")
             if path == root:
                 break
             path = path.parent

@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""LumenOS ambient light sensor (camera-based) -- the "brightness watcher".
+
+Proven on this i.MX8MM + OV5640 unit (2026-12-05): with exposure LOCKED, covering
+the lens drops a sparse-luma reading from ~37% to ~1% instantly and holds. With the
+sensor's auto-exposure ON (which the camera feature wants for a good picture) the
+chip normalizes luma and the ambient signal disappears -- so this service takes
+brief MEASUREMENT WINDOWS: lock exposure -> let it settle -> sample a sparse luma
+grid from the shared camera loopback -> restore auto-exposure. It writes a smoothed
+0..1 level to /run/lumenos/light.json for consumers (e.g. a backlight auto-dimmer).
+
+Privacy: the supplied service captures frames in private RAM-backed runtime
+storage, unlinks them after sampling, and publishes only scalar JSON; no network
+output. Standalone execution follows TMPDIR rather than enforcing a RAM filesystem.
+The sensor driver on this unit reports a STATIC exposure/gain to
+userspace, so reading the AEC state is NOT a usable signal; locked-exposure luma is.
+
+Shared-sensor tradeoff: the sensor is also driven by camhub (1080p30, auto-exposure).
+Each measurement briefly (~0.4s) forces a fixed exposure on the shared subdev, which
+perturbs camhub's live image for that window; the AEC re-converges after restore.
+ALS_PERIOD trades perturbation frequency against light-tracking latency. See DESIGN.md
+for the "run camhub fixed-exposure instead" alternative.
+
+Env knobs: ALS_DEV ALS_W ALS_H ALS_PERIOD ALS_EMA ALS_GRID ALS_EXPOSURE ALS_GAIN
+           ALS_SETTLE ALS_OUT ALS_SUBDEV
+"""
+import glob
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+DEV      = os.environ.get("ALS_DEV", "/dev/video10")      # camhub loopback output
+W        = int(os.environ.get("ALS_W", "1920"))
+H        = int(os.environ.get("ALS_H", "1080"))
+PERIOD   = float(os.environ.get("ALS_PERIOD", "5.0"))     # seconds between measurements
+ALPHA    = float(os.environ.get("ALS_EMA", "0.4"))        # EMA weight for the new sample
+GRID     = int(os.environ.get("ALS_GRID", "5"))           # NxN sparse grid => N*N pixels
+EXPOSURE = int(os.environ.get("ALS_EXPOSURE", "700"))     # locked exposure for the window
+GAIN     = int(os.environ.get("ALS_GAIN", "128"))         # locked analogue gain
+SETTLE   = float(os.environ.get("ALS_SETTLE", "0.25"))    # seconds for exposure to apply
+OUT      = pathlib.Path(os.environ.get("ALS_OUT", "/run/lumenos/light.json"))
+SUBDEV   = os.environ.get("ALS_SUBDEV", "")               # override; else auto-discover
+
+
+def _ctl(dev, *args):
+    return subprocess.run(["v4l2-ctl", "-d", dev, *args],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          timeout=5, check=False)
+
+
+def find_exposure_subdev():
+    if SUBDEV:
+        return SUBDEV
+    for sd in sorted(glob.glob("/dev/v4l-subdev*")):
+        r = subprocess.run(["v4l2-ctl", "-d", sd, "--list-ctrls"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           timeout=5, check=False)
+        if b"exposure" in r.stdout and b"auto_exposure" in r.stdout:
+            return sd
+    return None
+
+
+def grab_luma():
+    """Grab a couple frames (so the new exposure has propagated) and read an NxN
+    grid of Y bytes from the LAST frame. UYVY: luma Y is at odd byte offsets."""
+    fd, tmp = tempfile.mkstemp(suffix=".uyvy")
+    os.close(fd)
+    try:
+        result = _ctl(DEV, "--stream-mmap", "--stream-count=3", "--stream-to=" + tmp)
+        if result.returncode:
+            return None, 0
+        with open(tmp, "rb") as stream:
+            data = stream.read()
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    fsz = W * H * 2
+    if len(data) < fsz or len(data) % fsz:
+        return None, 0
+    data = data[-fsz:]          # last complete frame
+    pts = []
+    for ry in range(1, GRID + 1):
+        for rx in range(1, GRID + 1):
+            off = (H * ry // (GRID + 1)) * W * 2 + (W * rx // (GRID + 1)) * 2 + 1
+            if off < len(data):
+                pts.append(data[off])
+    if not pts:
+        return None, 0
+    return sum(pts) / len(pts), len(pts)
+
+
+def restore_auto(sd):
+    """Best effort: attempt both auto controls even if one times out/fails."""
+    if not sd:
+        return False
+    ok = True
+    for control in ("auto_exposure=0", "gain_automatic=1"):
+        try:
+            ok = (_ctl(sd, "--set-ctrl", control).returncode == 0) and ok
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+    return ok
+
+
+def measure(sd):
+    try:
+        for control in ("auto_exposure=1", f"exposure={EXPOSURE}",
+                        "gain_automatic=0", f"analogue_gain={GAIN}"):
+            if _ctl(sd, "--set-ctrl", control).returncode:
+                raise RuntimeError("exposure control failed")
+        time.sleep(SETTLE)
+        sample = grab_luma()
+    finally:
+        restored = restore_auto(sd)
+    if not restored:
+        raise RuntimeError("automatic exposure/gain restore failed")
+    return sample
+
+
+def stop(_signum, _frame):
+    # Let a measurement's finally run on systemd's normal SIGTERM stop.
+    raise SystemExit(0)
+
+
+def main():
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    sd = None
+    ema = None
+    while True:
+        try:
+            if sd is None:
+                sd = find_exposure_subdev()
+            luma, n = (measure(sd) if sd else (None, 0))
+        except (OSError, subprocess.SubprocessError, RuntimeError):
+            luma, n = None, 0
+            sd = None          # camera may appear/reappear after camhub starts
+        rec = {
+            "ok": luma is not None,
+            "ts": round(time.time(), 2),
+            "method": "locked-exposure-sparse-luma",
+            "subdev": sd,
+            "dev": DEV,
+        }
+        if luma is not None:
+            ema = luma if ema is None else (ALPHA * luma + (1 - ALPHA) * ema)
+            rec.update({
+                "level": round(ema / 255, 3),          # smoothed 0..1 (consumer-facing)
+                "luma": round(luma, 1),                # raw sparse-grid average 0..255
+                "luma_ema": round(ema, 1),
+                "pixels": n,
+                "exposure": EXPOSURE,
+                "gain": GAIN,
+            })
+        tmp = OUT.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rec) + "\n")
+        tmp.replace(OUT)
+        time.sleep(PERIOD)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, stop)
+    if sys.argv[1:] == ["--restore-auto"]:
+        try:
+            restored = restore_auto(find_exposure_subdev())
+        except (OSError, subprocess.SubprocessError):
+            restored = False
+        # Best-effort recovery is also an explicit invalidation of old readings.
+        OUT.parent.mkdir(parents=True, exist_ok=True)
+        tmp = OUT.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"ok": False, "ts": round(time.time(), 2),
+                                   "state": "stopped", "restore_auto_ok": restored}) + "\n")
+        tmp.replace(OUT)
+        raise SystemExit(0 if restored else 1)
+    if sys.argv[1:]:
+        raise SystemExit("usage: lumenos-lightsensor [--restore-auto]")
+    main()
