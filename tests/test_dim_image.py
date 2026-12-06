@@ -148,6 +148,18 @@ class DimImage(unittest.TestCase):
         with patch.object(CAM,'DEV','/dev/video0'),self.assertRaisesRegex(ValueError,'loopback'):
             CAM.main()
 
+    def test_root_source_scalars_are_readable_to_ui_but_not_writable(self):
+        path=self.root/'presence'
+        previous=os.umask(0o077)
+        try:
+            self.assertTrue(CAM.write_presence(1000,str(path)))
+        finally:
+            os.umask(previous)
+        self.assertEqual(path.stat().st_mode&0o777,0o644)
+        self.assertEqual(DIM.read_scalar(path),1000)
+        bad=self.root/'not-a-directory';bad.write_text('file')
+        self.assertFalse(CAM.write_presence(1000,str(bad/'presence')))
+
     def test_packaged_units_gated_no_shared_runtime_deletion_or_restart_loop(self):
         receipt=PREP.install(self.root)
         for name,record in receipt['files'].items():

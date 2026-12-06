@@ -36,11 +36,16 @@ def write_presence(ts,path=PFILE):
     try:
         os.makedirs(d, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=d)
+        # Root daemon writes; the unprivileged UI policy worker reads these
+        # scalar-only values. Never grant it write access to the shared root.
+        os.fchmod(fd, 0o644)
         with os.fdopen(fd, "w") as f:
             f.write(f"{ts:.3f}\n")
         os.replace(tmp, path)
+        return True
     except Exception as e:
         print(f"[presence-cam] presence write failed: {e}", file=sys.stderr)
+        return False
     finally:
         if tmp and os.path.exists(tmp):os.unlink(tmp)
 
@@ -58,7 +63,8 @@ def main():
     ]
     fsz = W * H
     print(f"[presence-cam] dev={DEV} {W}x{H}@{FPS}fps thresh={THRESH} -> {PFILE}", flush=True)
-    write_presence(time.time())                          # seed: start bright
+    if not write_presence(time.time()):                  # seed: start bright
+        raise RuntimeError('cannot publish initial presence')
 
     proc = subprocess.Popen(pipeline, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     prev = None
@@ -69,7 +75,8 @@ def main():
             if not buf or len(buf) < fsz:
                 print(f"[presence-cam] capture ended (gst rc={proc.poll()})", file=sys.stderr)
                 sys.exit(1)
-            write_presence(time.monotonic(),HFILE)
+            if not write_presence(time.monotonic(),HFILE):
+                raise RuntimeError('cannot publish presence health')
             n += 1
             if n <= WARMUP:
                 prev = buf
@@ -80,7 +87,8 @@ def main():
                     d = a - b
                     s += d if d >= 0 else -d
                 if (s / fsz) >= THRESH:
-                    write_presence(time.time())
+                    if not write_presence(time.time()):
+                        raise RuntimeError('cannot publish motion')
             prev = buf
     finally:
         try:
