@@ -139,7 +139,7 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
             pass
     for pattern in ("etc/ssh/ssh_host_*", "etc/NetworkManager/system-connections/*",
                     "var/lib/mirror-firstboot/critical.done", "var/lib/mirror-firstboot/reboot.requested",
-                    "etc/lumenos/sensors/enable-*-prototype"):
+                    "etc/lumenos/sensors/enable-*-prototype", "etc/lumenos/media/enable-*-prototype"):
         if list(root.glob(pattern)):
             raise ValueError(f"credentials/provisioned state in generic image: {pattern}")
     packages = json.loads(Path(package_manifest).read_text())

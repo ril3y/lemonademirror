@@ -98,9 +98,11 @@ class ImageProfile(unittest.TestCase):
         receipt=dim.install(self.root)
         self.put('dim.json',json.dumps(receipt).encode())
         self.assertEqual(self.inspect(dim_component=self.root/'dim.json')['dim']['state'],'installed-prototype-gated')
-        self.put('etc/lumenos/sensors/enable-dim-prototype')
-        with self.assertRaisesRegex(ValueError,'provisioned state'):
-            self.inspect(dim_component=self.root/'dim.json')
+        for name in ('etc/lumenos/sensors/enable-dim-prototype','etc/lumenos/media/enable-player-prototype'):
+            path=self.put(name)
+            with self.assertRaisesRegex(ValueError,'provisioned state'):
+                self.inspect(dim_component=self.root/'dim.json')
+            path.unlink()
 
     def test_unreleased_ui_is_unavailable_and_refuses_leftover_app(self):
         self.complete()

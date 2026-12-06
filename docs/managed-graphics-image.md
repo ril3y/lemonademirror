@@ -106,6 +106,14 @@ need user-watched qualification before enabling it by default.
 
 ## Next on-unit checks (Claude runs; user present)
 
+The opt-in `lumenos-media-play --clip FILE` additionally requires the explicit
+root-owned `/etc/lumenos/media/enable-player-prototype` marker and matching
+healthy candidate session. The marker is absent and forbidden in generic images;
+missing/untrusted marker refuses before querying the session or opening a clip.
+No autoplay unit, profile switch, Qt embedding or decoder/converter fallback is
+provided. Its fixed graph/runtime plugin checks are software preparation only;
+the operator enables a test path after the separately agreed qualification steps.
+
 1. Keep the live legacy/CMA128 baseline. Collect the already planned clock/CMA/
    PMU/video measurements without a candidate-kernel prerequisite.
 2. Run the [exact edge protocol](display-edge-diagnosis.md), distinguishing source

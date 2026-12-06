@@ -12,6 +12,21 @@ import stat
 import subprocess
 
 
+def require_prototype(marker=Path('/etc/lumenos/media/enable-player-prototype'),owner=0,boundary=Path('/')):
+    try:info=marker.lstat()
+    except FileNotFoundError:
+        raise ValueError('media prototype unavailable: operator enable marker is absent') from None
+    if not stat.S_ISREG(info.st_mode):raise ValueError('media prototype marker must be a regular file')
+    path=marker
+    while True:
+        info=path.lstat()
+        if stat.S_ISLNK(info.st_mode) or info.st_uid!=owner or stat.S_IMODE(info.st_mode)&0o022:
+            raise ValueError('media prototype marker/path must be root-owned and non-writable')
+        if path==boundary:return
+        if path==path.parent:raise ValueError('media prototype trust boundary not an ancestor')
+        path=path.parent
+
+
 def playback_command(fd):
     # Pass an inherited numeric fd, not arbitrary filename text in Gst grammar.
     return ['/usr/bin/gst-launch-1.0', '-m', '-v', 'filesrc', f'location=/proc/self/fd/{int(fd)}',
@@ -49,6 +64,7 @@ def main():
     args = parser.parse_args()
     if os.geteuid() == 0:
         raise ValueError('run media as the compositor user, not root')
+    require_prototype()  # no session/device/file actions while prototype is disabled
     def query(command):
         return json.loads(subprocess.run(command, check=True, capture_output=True, text=True, timeout=10,
                           env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C'}).stdout)

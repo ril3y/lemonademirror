@@ -635,7 +635,10 @@ filesrc -> qtdemux -> h264parse -> v4l2slh264dec
 
 There is no new autoplay service, compositor, profile switch, software decoder, `videoconvert`,
 `glupload` or `glvideoflip`. The supplied file is passed using an inherited fd rather than
-arbitrary filename text in GStreamer's parser. The media helper refuses a stock/mismatched
+arbitrary filename text in GStreamer's parser. The helper requires the default-absent,
+root-owned `/etc/lumenos/media/enable-player-prototype` marker; generic images reject
+that marker, and missing/untrusted marker refuses before session/clip access.
+The media helper also refuses a stock/mismatched
 profile. It is not a Qt video embedding solution and does not change kiosk-shell framing.
 The known nonfatal fullscreen startup assertion in the qualified command remains an explicit
 launcher/runtime follow-up, not a claim that the trial was warning-free.

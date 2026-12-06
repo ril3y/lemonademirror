@@ -32,6 +32,26 @@ class ManagedMedia(unittest.TestCase):
         self.assertIn('max-size-buffers=3',command)
         for name in ('decodebin','videoconvert','glupload','glvideoflip'):self.assertNotIn(name,command)
 
+    def test_prototype_marker_absence_and_untrusted_marker_refuse(self):
+        with tempfile.TemporaryDirectory()as tmp:
+            root=Path(tmp);marker=root/'enable-player-prototype'
+            with self.assertRaisesRegex(ValueError,'absent'):
+                MEDIA.require_prototype(marker,os.geteuid(),root)
+            marker.write_text('');marker.chmod(0o644)
+            MEDIA.require_prototype(marker,os.geteuid(),root)
+            marker.chmod(0o666)
+            with self.assertRaises(ValueError):MEDIA.require_prototype(marker,os.geteuid(),root)
+            marker.unlink();marker.symlink_to(root/'elsewhere')
+            with self.assertRaises(ValueError):MEDIA.require_prototype(marker,os.geteuid(),root)
+
+    def test_disabled_prototype_refuses_before_control_queries(self):
+        with patch.object(MEDIA.os,'geteuid',return_value=1000),\
+                patch.object(MEDIA,'require_prototype',side_effect=ValueError('absent')),\
+                patch.object(MEDIA.subprocess,'run')as run,\
+                patch.object(sys,'argv',['media','--clip','/unused.mp4']):
+            with self.assertRaisesRegex(ValueError,'absent'):MEDIA.main()
+        run.assert_not_called()
+
     def test_candidate_environment_after_cleanup(self):
         poison={'LD_AUDIT':'evil','ETNA_MESA_DEBUG':'evil','DRI_PRIME':'1',
                 'GST_PLUGIN_PATH':'evil','WAYLAND_DISPLAY':'wrong'}
@@ -54,6 +74,7 @@ class ManagedMedia(unittest.TestCase):
             clip=Path(tmp)/'a ! unusual name.mp4';clip.write_bytes(b'fixture')
             replies=[SimpleNamespace(stdout=json.dumps(self.health)),SimpleNamespace(stdout=json.dumps(self.selected))]
             with patch.object(MEDIA.os,'geteuid',return_value=1000),\
+                    patch.object(MEDIA,'require_prototype'),\
                     patch.object(MEDIA.subprocess,'run',side_effect=replies)as run,\
                     patch.object(MEDIA,'environment',return_value={'SAFE':'1'}),\
                     patch.object(MEDIA.Path,'lstat',side_effect=[self.runtime,clip.stat()]),\
