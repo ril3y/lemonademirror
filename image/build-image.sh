@@ -6,20 +6,49 @@
 # at flash time (flash-mirror.sh) or extracted by the mirror itself on first boot.
 #
 # Needs root, debootstrap, qemu-user-static, dosfstools, e2fsprogs, xz-utils, internet.
-# Usage: sudo image/build-image.sh [work-dir]   (default: ./image-build)
+# Usage: sudo image/build-image.sh [work-dir] --kernel-dist PATH
+# Legacy prebuilt inputs require an explicit --legacy-prebuilt opt-in.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-WORK="$(realpath -m "${1:-image-build}")"
+WORK_ARG=image-build
+if [[ ${1:-} != --* && $# -gt 0 ]]; then WORK_ARG=$1; shift; fi
+KERNEL_DIST=
+LEGACY=0
+while (( $# )); do
+    case "$1" in
+        --kernel-dist) KERNEL_DIST="$(realpath -e "${2:?missing kernel dist}")"; shift 2 ;;
+        --legacy-prebuilt) LEGACY=1; shift ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+WORK="$(realpath -m "$WORK_ARG")"
 ROOT="$WORK/rootfs"
 OUT="$WORK/dist"
-KVER=6.18.60-dirty
 ROOT_MIB=3500
 BOOT_MIB=64
-MIRROR=http://deb.debian.org/debian
+[[ "$WORK" != / && "$WORK" != "$REPO" && "$REPO" != "$WORK"/* ]] || { echo "unsafe work directory" >&2; exit 2; }
+if [[ -n "$KERNEL_DIST" ]]; then
+    (( LEGACY == 0 )) || { echo "choose source kernel or legacy, not both" >&2; exit 2; }
+    [[ "$KERNEL_DIST" != "$WORK" && "$KERNEL_DIST" != "$WORK"/* ]] || { echo "kernel dist must be outside image work" >&2; exit 2; }
+    KERNEL_PROFILE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["profile"])' "$KERNEL_DIST/kernel-build.json")"
+    python3 "$REPO/scripts/check-kernel-build.py" --directory "$KERNEL_DIST" --profile "$KERNEL_PROFILE"
+    KVER="$(cat "$KERNEL_DIST/kernelrelease")"
+    KERNEL_IMAGE="$KERNEL_DIST/Image"
+    KERNEL_DTB="$KERNEL_DIST/imx8mm-mirror.dtb"
+else
+    (( LEGACY == 1 )) || { echo "source kernel required: --kernel-dist PATH (or explicitly --legacy-prebuilt)" >&2; exit 2; }
+    KVER=6.18.60-dirty
+    KERNEL_IMAGE="$REPO/prebuilt/Image"
+    KERNEL_DTB="$REPO/prebuilt/imx8mm-mirror.dtb"
+fi
+mapfile -t LOCKED_BUILD < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["debian_mirror"]); print(d["security_mirror"]); print(d["source_date_epoch"])' "$REPO/build/locks/userspace.json")
+MIRROR=${LOCKED_BUILD[0]}
+SECURITY_MIRROR=${LOCKED_BUILD[1]}
+export SOURCE_DATE_EPOCH=${LOCKED_BUILD[2]} TZ=UTC LC_ALL=C
 
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
-for tool in debootstrap qemu-aarch64-static mkfs.ext4 mkfs.vfat xz python3; do
+for tool in debootstrap qemu-aarch64-static mkfs.ext4 mkfs.vfat mcopy xz python3; do
     command -v "$tool" >/dev/null || { echo "missing tool: $tool"; exit 1; }
 done
 
@@ -33,11 +62,13 @@ cleanup() {
 trap cleanup EXIT
 
 in_root() { chroot "$ROOT" /usr/bin/env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin \
-    DEBIAN_FRONTEND=noninteractive LC_ALL=C "$@"; }
+    DEBIAN_FRONTEND=noninteractive LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" "$@"; }
 
 echo "== 1/7 Debian base"
 rm -rf "$WORK"; mkdir -p "$ROOT" "$OUT"
-debootstrap --arch=arm64 --foreign --variant=minbase trixie "$ROOT" "$MIRROR"
+python3 "$REPO/scripts/prepare-userspace.py" --directory "$WORK/locked-inputs"
+cp "$WORK/locked-inputs/userspace-inputs.json" "$OUT/"
+debootstrap --arch=arm64 --foreign --variant=minbase --include=ca-certificates trixie "$ROOT" "$MIRROR"
 install -m 755 "$(command -v qemu-aarch64-static)" "$ROOT/usr/bin/qemu-aarch64-static"
 chroot "$ROOT" /debootstrap/debootstrap --second-stage
 mount -t proc proc "$ROOT/proc"; mount -t sysfs sys "$ROOT/sys"
@@ -47,9 +78,9 @@ printf '#!/bin/sh\nexit 101\n' > "$ROOT/usr/sbin/policy-rc.d"; chmod 755 "$ROOT/
 
 echo "== 2/7 packages"
 cat > "$ROOT/etc/apt/sources.list" <<LIST
-deb $MIRROR trixie main non-free-firmware
-deb $MIRROR trixie-updates main non-free-firmware
-deb http://security.debian.org/debian-security trixie-security main non-free-firmware
+deb [check-valid-until=no] $MIRROR trixie main non-free-firmware
+deb [check-valid-until=no] $MIRROR trixie-updates main non-free-firmware
+deb [check-valid-until=no] $SECURITY_MIRROR trixie-security main non-free-firmware
 LIST
 in_root apt-get update
 # Reference-only packages may be skipped, but the compositor profile is mandatory.
@@ -62,6 +93,7 @@ mapfile -t INSTALL_PACKAGES < "$WORK/install.txt"
 in_root apt-get install -y --no-install-recommends "${INSTALL_PACKAGES[@]}"
 in_root dpkg-query -W -f='${binary:Package}\t${db:Status-Abbrev}\t${Version}\t${Architecture}\n' \
     > "$WORK/installed-packages.tsv"
+cp "$WORK/installed-packages.tsv" "$OUT/installed-packages.tsv"
 python3 "$REPO/image/check-image-packages.py" verify \
     --required "$REPO/image/required-gpu-packages.txt" \
     --installed "$WORK/installed-packages.tsv" \
@@ -69,7 +101,12 @@ python3 "$REPO/image/check-image-packages.py" verify \
 
 echo "== 3/7 kernel modules"
 mkdir -p "$ROOT/lib/modules"
-tar xzf "$REPO/prebuilt/modules-$KVER.tar.gz" -C "$ROOT/lib/modules"
+if [[ -n "$KERNEL_DIST" ]]; then
+    cp -a --no-preserve=ownership "$KERNEL_DIST/modules/lib/modules/." "$ROOT/lib/modules/"
+    cp "$KERNEL_DIST/kernel-build.json" "$KERNEL_DIST/kernel-checks.json" "$OUT/"
+else
+    tar xzf "$REPO/prebuilt/modules-$KVER.tar.gz" -C "$ROOT/lib/modules"
+fi
 rm -f "$ROOT/lib/modules/$KVER/build" "$ROOT/lib/modules/$KVER/source"
 in_root depmod -a "$KVER"
 
@@ -77,6 +114,12 @@ echo "== 4/7 LemonadeMirror files and services"
 # System files must not inherit the checkout user's UID (mirror is normally
 # UID1000 in the image). In particular the compositor has privileged VT hooks.
 cp -a --no-preserve=ownership "$REPO/rootfs/overlay/." "$ROOT/"
+if [[ -n "$KERNEL_DIST" ]]; then
+    # Replace the legacy overlay binary and ABI-bound reboot module as a set.
+    install -m 755 "$KERNEL_DIST/mirror-buttond" "$ROOT/usr/local/sbin/mirror-buttond"
+    install -m 644 "$KERNEL_DIST/modules/lib/modules/$KVER/extra/mirror_reset_now.ko" \
+        "$ROOT/usr/local/lib/mirror-reboot/mirror_reset_now.ko"
+fi
 chmod 755 "$ROOT" "$ROOT/usr" "$ROOT/usr/local" "$ROOT/usr/local/sbin" \
     "$ROOT/etc" "$ROOT/etc/systemd" "$ROOT/etc/systemd/system" \
     "$ROOT/etc/xdg" "$ROOT/etc/xdg/weston"
@@ -114,42 +157,62 @@ in_root systemctl mask systemd-backlight@backlight:backlight.service getty@ttymx
 
 echo "== 5/7 OpenCV environment"
 in_root python3 -m venv /opt/mirror-cv
-in_root /opt/mirror-cv/bin/pip install --no-cache-dir numpy==2.5.4 opencv-python-headless==5.0.0.93
+mkdir -p "$ROOT/opt/locked-wheels"
+cp "$WORK/locked-inputs/wheels/"* "$ROOT/opt/locked-wheels/"
+in_root /opt/mirror-cv/bin/pip install --no-cache-dir --no-index --no-compile \
+    --only-binary=:all: --require-hashes --find-links=/opt/locked-wheels \
+    -r /opt/locked-wheels/requirements.txt
+in_root /opt/mirror-cv/bin/pip check
+rm -rf "$ROOT/opt/locked-wheels"
 
 echo "== 6/7 scrub"
 in_root apt-get clean
 rm -rf "$ROOT"/var/lib/apt/lists/* "$ROOT"/var/log/* "$ROOT"/tmp/* "$ROOT"/var/tmp/* \
     "$ROOT"/root/.cache "$ROOT"/root/.bash_history "$ROOT"/usr/sbin/policy-rc.d \
     "$ROOT"/etc/ssh/ssh_host_* "$ROOT"/usr/bin/qemu-aarch64-static "$ROOT"/debootstrap
+rm -f "$ROOT/var/cache/ldconfig/aux-cache"
+rm -rf "$ROOT"/var/cache/fontconfig/* "$ROOT"/var/cache/man/*
+if [[ -d "$ROOT/usr/share/fonts" ]]; then find "$ROOT/usr/share/fonts" -name .uuid -type f -delete; fi
 find "$ROOT/opt/mirror-cv" -name __pycache__ -type d -prune -exec rm -rf {} +
 : > "$ROOT/etc/machine-id"
+rm -f "$ROOT/var/lib/systemd/random-seed"
 rm -f "$ROOT/var/lib/dbus/machine-id" "$ROOT/etc/resolv.conf"
 ln -s /run/NetworkManager/resolv.conf "$ROOT/etc/resolv.conf"
 cleanup
 
 echo "== 7/7 images"
+python3 "$REPO/scripts/normalize-image-metadata.py" --root "$ROOT" --epoch "$SOURCE_DATE_EPOCH"
 python3 "$REPO/image/check-image-profile.py" root --root "$ROOT" \
     --kernel-release "$KVER" --packages "$OUT/image-gpu-packages.json" \
-    --image "$REPO/prebuilt/Image" --dtb "$REPO/prebuilt/imx8mm-mirror.dtb" \
+    --image "$KERNEL_IMAGE" --dtb "$KERNEL_DTB" \
     --manifest "$OUT/build-components.json"
 truncate -s ${ROOT_MIB}M "$OUT/mirror-rootfs.img"
-mkfs.ext4 -q -F -L MIRRORROOT -b 4096 -d "$ROOT" "$OUT/mirror-rootfs.img"
+find "$ROOT" -xdev -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+E2FSPROGS_FAKE_TIME="$SOURCE_DATE_EPOCH" mkfs.ext4 -q -F -L MIRRORROOT -b 4096 \
+    -U 18ed1782-12a9-4599-a86d-18315bec25f8 \
+    -E lazy_itable_init=0,lazy_journal_init=0,hash_seed=18ed1782-12a9-4599-a86d-18315bec25f8 \
+    -d "$ROOT" "$OUT/mirror-rootfs.img"
 e2fsck -fn "$OUT/mirror-rootfs.img"
 
 truncate -s ${BOOT_MIB}M "$OUT/mirror-boot.img"
-mkfs.vfat -F 16 -n MIRRORBOOT "$OUT/mirror-boot.img" >/dev/null
+mkfs.vfat --invariant -F 16 -n MIRRORBOOT "$OUT/mirror-boot.img" >/dev/null
 mkdir -p "$WORK/bootmnt"
-mount -o loop "$OUT/mirror-boot.img" "$WORK/bootmnt"
 # Reserved slots: the flash tool overwrites these bytes in place with the unit's values.
 python3 -c "import sys;sys.stdout.buffer.write(b'@@MIRROR_BOOTSCR_SLOT@@'.ljust(2048,b'\n'))" > "$WORK/bootmnt/boot.scr"
 python3 -c "import sys;sys.stdout.buffer.write(b'@@MIRROR_CONFIG_SLOT@@'.ljust(4096,b'\n'))" > "$WORK/bootmnt/mirror-config.txt"
-cp "$REPO/prebuilt/imx8mm-mirror.dtb" "$REPO/prebuilt/Image" "$WORK/bootmnt/"
-umount "$WORK/bootmnt"
+cp "$KERNEL_DTB" "$KERNEL_IMAGE" "$WORK/bootmnt/"
+touch -d "@$SOURCE_DATE_EPOCH" "$WORK/bootmnt/"*
+mcopy -m -i "$OUT/mirror-boot.img" "$WORK/bootmnt/boot.scr" \
+    "$WORK/bootmnt/mirror-config.txt" "$WORK/bootmnt/imx8mm-mirror.dtb" \
+    "$WORK/bootmnt/Image" ::/
+python3 "$REPO/scripts/normalize-image-metadata.py" --boot-image "$OUT/mirror-boot.img" --epoch "$SOURCE_DATE_EPOCH"
 
 ( cd "$OUT"; sha256sum mirror-rootfs.img mirror-boot.img > SHA256SUMS.raw
-  xz -T0 -6 mirror-rootfs.img )
+  xz -T1 -6 mirror-rootfs.img )
 python3 "$REPO/image/check-image-profile.py" artifacts --directory "$OUT"
 ( cd "$OUT"; sha256sum mirror-rootfs.img.xz mirror-boot.img \
-    build-components.json image-gpu-packages.json artifact-manifest.json > SHA256SUMS.files )
+    build-components.json image-gpu-packages.json artifact-manifest.json \
+    userspace-inputs.json installed-packages.tsv > SHA256SUMS.files
+  if [[ -n "$KERNEL_DIST" ]]; then sha256sum kernel-build.json kernel-checks.json >> SHA256SUMS.files; fi )
 du -h "$OUT"/*
 echo "image ready: $OUT"

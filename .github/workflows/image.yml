@@ -1,0 +1,52 @@
+name: Source-built LumenOS artifacts
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Kernel CMA profile (both require source-build qualification)
+        type: choice
+        options: [mirror-cma256, mirror-cma128]
+        default: mirror-cma256
+      reproduce:
+        description: Build twice and require byte-identical bundles (large disk/time)
+        type: boolean
+        default: false
+      runner_label:
+        description: Native ARM64 runner label with at least 60 GiB free workspace
+        type: string
+        default: ubuntu-24.04-arm
+permissions:
+  contents: read
+jobs:
+  image:
+    # Native ARM64 rootfs chroots need no host-global binfmt registration.
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check native architecture and build workspace
+        run: |
+          [[ "$(uname -m)" == aarch64 ]] || { echo 'Image job requires native ARM64'; exit 1; }
+          python3 -c 'import shutil; free=shutil.disk_usage(".").free; assert free >= 60*1024**3, "Need >=60 GiB free workspace; select a larger ARM64 runner"'
+      - name: Build kernel, modules, rootfs and generic install bundle
+        env:
+          BUILD_PROFILE: ${{ inputs.profile }}
+          REPRODUCE: ${{ inputs.reproduce }}
+        run: |
+          mode=image
+          if [[ "$REPRODUCE" == true ]]; then mode=reproducibility; fi
+          bash scripts/build-in-container.sh "$mode" --profile "$BUILD_PROFILE"
+      - name: Retain generic artifacts and comparison evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lumenos-${{ inputs.profile }}
+          path: |
+            build/out/system/dist/
+            build/out/system/first/dist/
+            build/out/system/second/dist/
+            build/out/system/reproducibility.json
+          if-no-files-found: warn
+          retention-days: 14

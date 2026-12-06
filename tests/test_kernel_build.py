@@ -38,6 +38,22 @@ def nodes():
 
 
 class KernelContracts(unittest.TestCase):
+    def test_config_diff_includes_removed_and_new_symbols(self):
+        self.assertEqual(builder.config_diff('CONFIG_OLD=y\nCONFIG_SAME=m\n',
+                                            'CONFIG_NEW=y\nCONFIG_SAME=m\n'),
+                         {'CONFIG_NEW': [None, 'y'], 'CONFIG_OLD': ['y', None]})
+
+    def test_patch_directory_isolated_from_parent_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp); source = parent / 'source'; source.mkdir()
+            (parent / 'file').write_text('parent stays unchanged\n')
+            (source / 'file').write_text('before\n')
+            patch = parent / 'change.patch'
+            patch.write_text('--- a/file\n+++ b/file\n@@ -1 +1 @@\n-before\n+after\n')
+            builder.apply_patch(source, patch)
+            self.assertEqual((source / 'file').read_text(), 'after\n')
+            self.assertEqual((parent / 'file').read_text(), 'parent stays unchanged\n')
+
     def test_locked_inputs_and_order(self):
         lock = json.loads((REPO / 'build/locks/kernel-sources.json').read_text())
         self.assertEqual(len(builder.verify_inputs(REPO, lock)), 8)

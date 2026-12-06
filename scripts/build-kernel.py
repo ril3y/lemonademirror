@@ -75,12 +75,27 @@ def unpack(archive, destination):
     return children[0]
 
 
+def apply_patch(source, patch):
+    # patch operates relative to this exact tree even when WORK is inside the
+    # outer project checkout; git apply could discover that parent repository.
+    base = ['patch', '--directory', source, '--batch', '--forward', '--fuzz=0',
+            '--no-backup-if-mismatch', '-p1', '-i', patch]
+    run([*base, '--dry-run'])
+    run(base)
+
+
 def configure_text(base, required, profile):
     values = checks.config_values(base)
     values.update(checks.config_values(required))
     values.update(CONFIG_LOCALVERSION=json.dumps(profile['localversion']),
                   CONFIG_CMA_SIZE_MBYTES=str(profile['cma_mib']))
     return ''.join(f'# {k} is not set\n' if v == 'n' else f'{k}={v}\n' for k, v in sorted(values.items()))
+
+
+def config_diff(before_text, after_text):
+    before, after = checks.config_values(before_text), checks.config_values(after_text)
+    return {key: [before.get(key), after.get(key)] for key in sorted(before.keys() | after.keys())
+            if before.get(key) != after.get(key)}
 
 
 def apply_profile(dts, profile):
@@ -152,8 +167,7 @@ def main():
     loop = unpack(fetch(lock['v4l2loopback'], cache, args.offline), work / 'loopback-source')
     for patch in series:
         path = REPO / 'kernel/patches' / patch
-        run(['git', '-C', source, 'apply', '--check', path])
-        run(['git', '-C', source, 'apply', path])
+        apply_patch(source, path)
     board = source / 'arch/arm64/boot/dts/freescale/imx8mm-mirror.dts'
     checks.require(board.read_bytes() == (REPO / 'kernel/imx8mm-mirror.dts').read_bytes(),
                    'patched DTS differs from canonical repo DTS; reconcile explicitly')
@@ -161,8 +175,7 @@ def main():
     checks.require((source / '.config').is_file(), 'historical patch config missing')
     (source / '.config').unlink()
     apply_profile(board, profile)
-    run(['git', '-C', loop, 'apply', '--check', REPO / 'kernel/v4l2loopback-0.13.2-mirror.patch'])
-    run(['git', '-C', loop, 'apply', REPO / 'kernel/v4l2loopback-0.13.2-mirror.patch'])
+    apply_patch(loop, REPO / 'kernel/v4l2loopback-0.13.2-mirror.patch')
     out = work / 'obj'; out.mkdir()
     wanted = configure_text((REPO / 'kernel/kernel.config').read_text(),
                             (REPO / 'kernel/config/mirror-required.config').read_text(), profile)
@@ -219,9 +232,7 @@ def main():
     shutil.copy2(dtb, stage / 'imx8mm-mirror.dtb')
     shutil.copy2(out / '.config', stage / 'config')
     (stage / 'kernelrelease').write_text(release + '\n')
-    (stage / 'config-diff.json').write_text(json.dumps({k: [checks.config_values(wanted).get(k), v]
-        for k, v in checks.config_values((out / '.config').read_text()).items()
-        if checks.config_values(wanted).get(k) != v}, indent=2, sort_keys=True) + '\n')
+    write_json(stage / 'config-diff.json', config_diff(wanted, (out / '.config').read_text()))
     run([prefix + 'gcc', '-O2', '-Wall', '-Wextra', mapped, '-o', stage / 'mirror-buttond',
          REPO / 'tools/mirror-buttond/mirror-buttond.c'], env)
     run([sys.executable, REPO / 'scripts/check-kernel-build.py', '--directory', stage,

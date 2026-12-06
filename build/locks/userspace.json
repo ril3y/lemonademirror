@@ -1,0 +1,31 @@
+{
+  "architecture": "arm64",
+  "builder_base": "debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+  "debian_mirror": "https://snapshot.debian.org/archive/debian/20261204T000000Z/",
+  "inrelease_sha256": {
+    "https://snapshot.debian.org/archive/debian-security/20261204T000000Z/dists/trixie-security/InRelease": "9fe537f5c4ddda1a7b1786b93d502d1da4309ec31398c2761b05a6224c6e221d",
+    "https://snapshot.debian.org/archive/debian/20261204T000000Z/dists/trixie-updates/InRelease": "8040a214430f46148af1c03327c7c3ee924c36dc23321e7735ae003ce30c6ed1",
+    "https://snapshot.debian.org/archive/debian/20261204T000000Z/dists/trixie/InRelease": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870"
+  },
+  "python_abi": "cp313",
+  "schema": 1,
+  "security_mirror": "https://snapshot.debian.org/archive/debian-security/20261204T000000Z/",
+  "source_date_epoch": 1793365601,
+  "suite": "trixie",
+  "wheels": [
+    {
+      "filename": "numpy-2.5.4-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+      "name": "numpy",
+      "sha256": "1c2e71b04c6cad90026e544501bbe0ab9290fa8a4d845e7e8c0d124fb429c988",
+      "url": "https://files.pythonhosted.org/packages/db/b6/135bb0953b61dc21c6cafa14b424ae666944e4899cf140e00c2b322a1a45/numpy-2.5.4-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+      "version": "2.5.4"
+    },
+    {
+      "filename": "opencv_python_headless-5.0.0.93-cp37-abi3-manylinux_2_28_aarch64.whl",
+      "name": "opencv-python-headless",
+      "sha256": "840bd717c21e5c11cadadc022a823315ea417f961213d06b4df010e019eb16f4",
+      "url": "https://files.pythonhosted.org/packages/3a/98/1a28a7101e31801042b3098871a74b76c61581d328ef40774ff4edb53a56/opencv_python_headless-5.0.0.93-cp37-abi3-manylinux_2_28_aarch64.whl",
+      "version": "5.0.0.93"
+    }
+  ]
+}

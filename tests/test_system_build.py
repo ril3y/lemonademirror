@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Source/image orchestration contracts; regular files only, no root/build/device."""
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import struct
+import unittest
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), REPO / 'scripts' / (name + '.py'))
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module
+
+
+cmp = load('compare-builds')
+pkg = load('package-system')
+inputs = load('prepare-userspace')
+metadata = load('normalize-image-metadata')
+
+
+class SystemContracts(unittest.TestCase):
+    def test_fat_metadata_does_not_change_slot_or_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'boot.img'; data = bytearray(4096)
+            struct.pack_into('<H', data, 11, 512); struct.pack_into('<H', data, 14, 1)
+            data[16] = 1; struct.pack_into('<H', data, 17, 16); struct.pack_into('<H', data, 22, 1)
+            data[510:512] = b'\x55\xaa'; data[1024:1035] = b'BOOT    SCR'
+            data[1024 + 11] = 0x20; struct.pack_into('<HI', data, 1024 + 26, 2, 10)
+            data[1536:1546] = b'boot bytes'; path.write_bytes(data)
+            metadata.fat16_dates(path, 1793365601)
+            changed = path.read_bytes(); self.assertEqual(changed[:1024], data[:1024])
+            self.assertEqual(changed[1536:], data[1536:])
+            self.assertEqual(changed[1024:1037], data[1024:1037])
+            self.assertEqual(changed[1050:1056], data[1050:1056])
+            self.assertNotEqual(changed[1038:1044], data[1038:1044])
+
+    def test_shadow_epoch_preserves_locked_password(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); (root / 'etc').mkdir(); path = root / 'etc/shadow'
+            path.write_text('mirror:!:999:0:99999:7:::\n')
+            metadata.shadow_dates(root, 1793365601)
+            self.assertEqual(path.read_text(), f'mirror:!:{1793365601 // 86400}:0:99999:7:::\n')
+
+    def test_exact_byte_comparison_and_missing_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / 'one', Path(tmp) / 'two'; a.mkdir(); b.mkdir()
+            (a / 'image').write_bytes(b'abc'); (b / 'image').write_bytes(b'abc')
+            self.assertTrue(cmp.compare(a, b)['byte_identical'])
+            (b / 'image').write_bytes(b'abd')
+            self.assertFalse(cmp.compare(a, b)['byte_identical'])
+            (b / 'extra').write_bytes(b'extra')
+            self.assertIn('extra', cmp.compare(a, b)['differences'])
+
+    def test_comparison_refuses_empty_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / 'one', Path(tmp) / 'two'; a.mkdir(); b.mkdir()
+            with self.assertRaisesRegex(ValueError, 'empty'): cmp.compare(a, b)
+            (a / 'escape').symlink_to(b)
+            with self.assertRaisesRegex(ValueError, 'symlink'): cmp.compare(a, b)
+
+    def test_locked_fetch_offline_and_corruption(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'wheel'
+            with self.assertRaisesRegex(ValueError, 'missing'):
+                inputs.fetch('https://unused.invalid/file', path, '0' * 64, offline=True)
+            path.write_bytes(b'wheel')
+            sha = hashlib.sha256(b'wheel').hexdigest()
+            inputs.fetch('https://unused.invalid/file', path, sha, offline=True)
+            path.write_bytes(b'tampered')
+            with self.assertRaisesRegex(ValueError, 'mismatch'):
+                inputs.fetch('https://unused.invalid/file', path, sha, offline=True)
+
+    def test_locked_fetch_refuses_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); (root / 'other').write_bytes(b'bytes'); (root / 'file').symlink_to(root / 'other')
+            with self.assertRaisesRegex(ValueError, 'mismatch'):
+                inputs.fetch('https://unused.invalid/file', root / 'file', hashlib.sha256(b'bytes').hexdigest(), True)
+
+    def test_builder_snapshot_and_base_match_lock(self):
+        lock = json.loads((REPO / 'build/locks/userspace.json').read_text())
+        recipe = (REPO / 'build/containers/system.Containerfile').read_text()
+        self.assertIn(lock['builder_base'], recipe)
+        self.assertIn(lock['debian_mirror'].replace('https:', 'http:'), recipe)
+        self.assertEqual(len(lock['inrelease_sha256']), 3)
+        self.assertEqual({w['name'] for w in lock['wheels']}, {'numpy', 'opencv-python-headless'})
+        for wheel in lock['wheels']:
+            self.assertTrue(wheel['filename'].endswith('aarch64.whl'))
+            self.assertEqual(len(wheel['sha256']), 64)
+            self.assertNotIn('musllinux', wheel['filename'])
+
+    def fixture(self, root):
+        kernel, image = root / 'kernel', root / 'image'; kernel.mkdir(); image.mkdir()
+        release = '6.18.60-lumenos-cma256'
+        for name in ('Image', 'imx8mm-mirror.dtb', 'config', 'modules-' + release + '.tar.gz', 'COPYING'):
+            (kernel / name).write_bytes(name.encode())
+        (kernel / 'LICENSES').mkdir(); (kernel / 'LICENSES/GPL-2.0').write_text('license fixture')
+        kman = {'state': 'compiled-and-offline-checked', 'profile': 'mirror-cma256', 'kernelrelease': release,
+                'artifacts': {str(p.relative_to(kernel)): pkg.digest(p) for p in kernel.rglob('*') if p.is_file()}}
+        (kernel / 'kernel-build.json').write_text(json.dumps(kman))
+        component = {'kernel_release': release, 'boot_components': [
+            {'name': name, 'sha256': pkg.digest(kernel / name)} for name in ('Image', 'imx8mm-mirror.dtb')]}
+        (image / 'build-components.json').write_text(json.dumps(component))
+        (image / 'mirror-rootfs.img.xz').write_bytes(b'generic compressed image fixture')
+        (image / 'mirror-boot.img').write_bytes(b'generic base boot fixture')
+        (image / 'image-gpu-packages.json').write_text('{}')
+        (image / 'artifact-manifest.json').write_text(json.dumps({'artifacts': [
+            {'name': p.name, 'sha256': pkg.digest(p)} for p in image.iterdir()]}))
+        return kernel, image
+
+    def test_generic_bundle_contains_source_receipts_and_no_prebuilt_or_captures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); kernel, image = self.fixture(root)
+            result = pkg.package(kernel, image, root / 'dist')
+            self.assertIn('kernel/Image', result['files'])
+            self.assertIn('source/kernel/config/profiles.json', result['files'])
+            self.assertFalse(result['per_unit_firmware_shipped'])
+            self.assertFalse(any('prebuilt/' in p or p.endswith('boot_a-snapshot.img') for p in result['files']))
+
+    def test_bundle_refuses_stale_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); kernel, image = self.fixture(root)
+            data = json.loads((image / 'build-components.json').read_text()); data['kernel_release'] = 'old'
+            (image / 'build-components.json').write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, 'release mismatch'): pkg.package(kernel, image, root / 'dist')
+            self.assertFalse((root / 'dist').exists())
+
+    def test_bundle_refuses_kernel_module_archive_changed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); kernel, image = self.fixture(root)
+            next(kernel.glob('modules-*.tar.gz')).write_bytes(b'wrong module set')
+            with self.assertRaisesRegex(ValueError, 'kernel artifact mismatch'): pkg.package(kernel, image, root / 'dist')
+
+    def test_bundle_refuses_changed_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); kernel, image = self.fixture(root)
+            (image / 'mirror-boot.img').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'artifact hash'): pkg.package(kernel, image, root / 'dist')
+
+
+if __name__ == '__main__':
+    unittest.main()

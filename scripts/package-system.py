@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Assemble a generic source-built installer bundle. No device-specific data."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def package(kernel, image, output):
+    kman = json.loads((kernel / 'kernel-build.json').read_text())
+    components = json.loads((image / 'build-components.json').read_text())
+    if kman.get('state') != 'compiled-and-offline-checked' or components.get('kernel_release') != kman.get('kernelrelease'):
+        raise ValueError('source kernel/image release mismatch')
+    if not kman.get('artifacts'):
+        raise ValueError('missing source kernel artifact evidence')
+    for name, want in kman['artifacts'].items():
+        path = kernel / name
+        if Path(name).is_absolute() or '..' in Path(name).parts or path.is_symlink() or not path.resolve().is_relative_to(kernel.resolve()) or digest(path) != want:
+            raise ValueError('source kernel artifact mismatch: ' + name)
+    boot = {p['name']: p['sha256'] for p in components['boot_components']}
+    for name in ('Image', 'imx8mm-mirror.dtb'):
+        if boot.get(name) != digest(kernel / name):
+            raise ValueError('image boot components differ from source kernel')
+    # Verify every declared generic image artifact, not only neighboring filenames.
+    declared = json.loads((image / 'artifact-manifest.json').read_text())['artifacts']
+    names = [entry['name'] for entry in declared]
+    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json'} <= set(names):
+        raise ValueError('missing/duplicate required image artifact records')
+    for entry in declared:
+        if Path(entry['name']).name != entry['name'] or (image / entry['name']).is_symlink() or digest(image / entry['name']) != entry['sha256']:
+            raise ValueError('image artifact hash/name mismatch')
+    output.mkdir(parents=True, exist_ok=False)
+    for source, subdir in ((kernel, 'kernel'), (image, 'image')):
+        dest = output / subdir; dest.mkdir()
+        for path in sorted(source.iterdir()):
+            if path.is_file() and not path.is_symlink():
+                shutil.copy2(path, dest / path.name)
+        if source == kernel:
+            shutil.copytree(kernel / 'LICENSES', dest / 'LICENSES')
+    # Public source/install tools only. Never include SDP/stock signed binaries,
+    # real captures, extracted payloads, .git, prebuilt/ or operator work dirs.
+    tools = output / 'tools'; tools.mkdir()
+    for name in ('image/flash-mirror.py', 'image/flash-mirror.sh', 'scripts/amp/install-amp-firmware.py',
+                 'scripts/amp/extract-amp-profile.py', 'scripts/amp/vendor/vmlinux_to_elf_kallsyms.py',
+                 'scripts/amp/vendor/PROVENANCE.txt', 'profiles/mirror-v1.1-tas5806.json'):
+        dest = tools / name; dest.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(REPO / name, dest)
+    source = output / 'source'; source.mkdir()
+    source_lock = json.loads((REPO / 'build/locks/kernel-sources.json').read_text())
+    # Explicit known source inputs, never an operator's untracked directory tree.
+    for name in [*source_lock['inputs'], 'build/locks/kernel-sources.json',
+                 'build/locks/userspace.json', 'LICENSE', 'NOTICE']:
+        dest = source / name; dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / name, dest)
+    builder_inventory = Path('/usr/share/lumenos-builder-packages.tsv')
+    if builder_inventory.is_file():
+        shutil.copyfile(builder_inventory, output / 'builder-packages.tsv')
+    manifest = {'schema': 1, 'profile': kman['profile'], 'kernelrelease': kman['kernelrelease'],
+                'scope': 'generic source-built inputs; boot image requires actual GPT/settings personalization',
+                'per_unit_firmware_shipped': False, 'hardware_qualified': False,
+                'byte_reproducibility': 'requires successful two-clean-build comparison',
+                'files': {str(p.relative_to(output)): digest(p) for p in sorted(output.rglob('*')) if p.is_file()}}
+    (output / 'release-manifest.json').write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n')
+    (output / 'SHA256SUMS').write_text(''.join(f'{digest(p)}  {p.relative_to(output)}\n'
+        for p in sorted(output.rglob('*')) if p.is_file() and p.name != 'SHA256SUMS'))
+    return manifest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('kernel', 'image', 'output'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    args = parser.parse_args()
+    package(args.kernel, args.image, args.output)
+    print('PASS generic release bundle assembled; personalization/hardware qualification still required')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, KeyError) as error:
+        raise SystemExit('REFUSED: ' + str(error))

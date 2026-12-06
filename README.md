@@ -13,6 +13,11 @@ camera — a blank canvas for a DIY "magic mirror", a photo frame, a home dashbo
 UI, whatever you want. Everything here was done on a real unit; the drivers, device tree, kernel
 patches and step-by-step process are all in this repo.
 
+The automated LumenOS [source-to-image build and CI](docs/system-build-ci.md)
+builds the kernel/DTB/modules and generic installer images from locked inputs.
+The new 256 MiB CMA source-build profile is a qualification candidate; it is
+separate from the historical prebuilt binaries and their hardware results.
+
 > For hardware you own. Reflashing replaces the stock firmware and voids the warranty; take the full
 > eMMC backup in step 2 first so you can always restore it.
 

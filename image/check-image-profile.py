@@ -177,7 +177,9 @@ def main(argv=None):
             Path(args.manifest).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
         else:
             directory = Path(args.directory)
-            names = ("mirror-rootfs.img.xz", "mirror-boot.img", "build-components.json", "image-gpu-packages.json")
+            names = ["mirror-rootfs.img.xz", "mirror-boot.img", "build-components.json", "image-gpu-packages.json"]
+            names.extend(n for n in ("userspace-inputs.json", "installed-packages.tsv",
+                                      "kernel-build.json", "kernel-checks.json") if (directory / n).is_file())
             data = {"schema_version": 1, "scope": "generic input artifacts, not personalized boot or per-unit firmware",
                     "artifacts": [{"name": n, "bytes": (directory / n).stat().st_size,
                                    "sha256": digest(directory / n)} for n in names]}

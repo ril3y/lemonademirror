@@ -7,3 +7,9 @@ An optional one-script install on top of the [kernel package](../README.md#the-k
 | `flash-mirror.sh`, `flash-mirror.py` | Burn the image onto a Mirror V1.1 in U-Boot USB mode |
 | `uart-check.py` | Optional board check before flashing |
 | `build-image.sh`, `packages.txt` | Build the image from scratch |
+
+For the LumenOS source-built pipeline, use [system-build-ci.md](../docs/system-build-ci.md).
+The lower-level builder now takes `--kernel-dist PATH` for the generated kernel,
+DTB/modules/helpers; historical prebuilt input requires explicit
+`--legacy-prebuilt`. The generic CI boot image still requires per-unit GPT and
+settings personalization before installation.

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Public source -> kernel -> generic rootfs -> install resource bundle entrypoint.
+set -euo pipefail
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+MODE=image
+WORK="$REPO/build/out/system"
+PROFILE=mirror-cma256
+while (( $# )); do
+    case "$1" in
+        --mode) MODE=${2:?}; shift 2 ;;
+        --work) WORK="$(realpath -m "${2:?}")"; shift 2 ;;
+        --profile) PROFILE=${2:?}; shift 2 ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+case "$MODE" in image|kernel|reproducibility|checks) ;; *) echo "unknown mode" >&2; exit 2 ;; esac
+cd "$REPO"
+[[ "$WORK" != / && "$WORK" != "$REPO" && "$REPO" != "$WORK"/* ]] || { echo "unsafe build work directory" >&2; exit 2; }
+if [[ "$MODE" == checks ]]; then
+    mkdir -p "$REPO/build/out/test-tmp"
+    export TMPDIR="$REPO/build/out/test-tmp"
+    for suite in test_image_packages.py test_image_profile.py test_compositor_gate.py test_amp_installer.py test_kernel_build.py test_system_build.py; do
+        python3 -I -m unittest discover -s tests -p "$suite"
+    done
+    bash -n image/build-image.sh scripts/build-kernel.sh scripts/build-system.sh scripts/build-in-container.sh
+    exit
+fi
+if [[ "$MODE" == reproducibility ]]; then
+    # Never turn a build or file-list match into a bit-reproducibility claim.
+    bash "$0" --mode image --work "$WORK/first" --profile "$PROFILE"
+    # Final dist is self-contained; keep no first-pass build tree during pass2.
+    rm -rf "$WORK/first/kernel" "$WORK/first/image"
+    bash "$0" --mode image --work "$WORK/second" --profile "$PROFILE"
+    python3 -I "$REPO/scripts/compare-builds.py" "$WORK/first/dist" "$WORK/second/dist" \
+        --report "$WORK/reproducibility.json"
+    exit
+fi
+[[ ! -e "$WORK" ]] || { echo "work directory must be fresh: $WORK" >&2; exit 2; }
+mkdir -p "$WORK"
+python3 -I scripts/build-kernel.py --work "$WORK/kernel" --profile "$PROFILE"
+if [[ "$MODE" == kernel ]]; then exit; fi
+bash image/build-image.sh "$WORK/image" --kernel-dist "$WORK/kernel/dist"
+python3 -I scripts/package-system.py --kernel "$WORK/kernel/dist" --image "$WORK/image/dist" \
+    --output "$WORK/dist"
