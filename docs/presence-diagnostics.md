@@ -39,6 +39,20 @@ comparison, not a silent capture fallback or a claim those paths are equal.
 Capture needs Python GI namespaces Gst/GstVideo; they are not available on the
 host used for pure tests, so this GI path is **prepared, not target-tested**.
 
+On the booted Debian unit, the diagnostic-only dependencies are `python3-gi`,
+`gir1.2-gstreamer-1.0` and `gir1.2-gst-plugins-base-1.0` from its configured distro
+repositories. Installing them does not run this capture tool or activate a source.
+Preflight without a pipeline/device operation:
+
+```sh
+sudo apt-get install --no-install-recommends python3-gi gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
+python3 -I -c 'import gi; gi.require_version("Gst","1.0"); gi.require_version("GstVideo","1.0"); from gi.repository import Gst,GstVideo; print(Gst.version_string())'
+```
+
+These are not a reason to fall back to an unframed byte reader, switch devices,
+change the browser sandbox or enable the provisional source. Capture still needs
+the separately agreed user-present session.
+
 In the user-present/tone-first session, no other characterization reader active:
 
 ```sh
