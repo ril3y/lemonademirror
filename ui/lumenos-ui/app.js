@@ -96,8 +96,17 @@ function applyScene(name) {
   dot.setAttribute("cy", y);
 }
 
+let wasAwake = true, greetTimer = null;
 function setAwake(awake) {
   screen.classList.toggle("asleep", !awake);
+  if (awake && !wasAwake) greetWordmark();   // show the wordmark briefly on wake
+  wasAwake = awake;
+}
+function greetWordmark() {
+  if ((readSettings().wordmark || "onwake") !== "onwake") return;
+  root.classList.add("greet");
+  clearTimeout(greetTimer);
+  greetTimer = setTimeout(() => root.classList.remove("greet"), 3500);
 }
 
 /* ---------- manual override (preview / at-mirror) ---------- */
@@ -140,7 +149,9 @@ async function pollState() {
   const q = quietState();
   if (q.active) awake = false;                               // downtime beats presence
   document.body.classList.toggle("quiet-dark", q.active && !q.nightClock);
-  root.setAttribute("data-layout", readSettings().displayStyle || "mirror");  // mirror (sparse/transparent) vs immersive
+  const set = readSettings();
+  root.setAttribute("data-layout", set.displayStyle || "mirror");  // mirror (sparse/transparent) vs immersive
+  root.setAttribute("data-wordmark", set.wordmark || "onwake");
   setAwake(awake);
   updateChip(st, q);
 }
@@ -164,6 +175,8 @@ function boot() {
     document.body.classList.add("kiosk");
   tick(); setInterval(tick, 1000);
   applyScene(timeOfDayScene());
+  root.setAttribute("data-wordmark", readSettings().wordmark || "onwake");
+  greetWordmark();                       // one greeting on boot
   pollState(); setInterval(pollState, 2000);
   pollConditions(); setInterval(pollConditions, 60_000);
 }

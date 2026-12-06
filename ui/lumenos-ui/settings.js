@@ -14,6 +14,7 @@ const DEFAULTS = {
   quietHours: { enabled: false, start: "22:00", end: "06:30", allowManualWake: false, nightClock: false },
   sceneMode: "auto",      // auto | day | sunset | night
   displayStyle: "mirror", // mirror (sparse widgets on black, max reflection) | immersive (full scene)
+  wordmark: "onwake",     // onwake (brief greeting) | always | never
   idleSleepSec: 60,
   units: "F",             // F | C
   gesture: true,

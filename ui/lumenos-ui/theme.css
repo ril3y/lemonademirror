@@ -120,4 +120,10 @@ body {
 [data-layout="mirror"] .clock,
 [data-layout="mirror"] .weather,
 [data-layout="mirror"] .tide { text-shadow: 0 1px 10px rgb(0 0 0 / .6); }
-[data-layout="mirror"] .logo { opacity: .8; }
+/* The LumenOS wordmark is NOT permanent furniture on a mirror. Default: a brief
+   greeting on wake, then it fades out. Settings can force Always or Never. */
+.logo { transition: opacity 700ms ease; }
+[data-wordmark="onwake"] .logo,
+[data-wordmark="never"] .logo { opacity: 0; }
+[data-wordmark="always"] .logo { opacity: .85; }
+.greet[data-wordmark="onwake"] .logo { opacity: .85; }
