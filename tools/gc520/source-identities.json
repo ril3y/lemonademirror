@@ -1,0 +1,80 @@
+{
+  "scope": "offline source copies; not proof of live-kernel binary identity",
+  "files": [
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/include/uapi/drm/etnaviv_drm.h",
+      "sha256": "63226644e8c128a5738b53629a7d33382423c9a759018acfe04c0828c411e860",
+      "bytes": 11993
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_hwdb.c",
+      "sha256": "07ce1619564a1f4e77d44c52187fd55e3af074c64c22715e9f2490901ac1867a",
+      "bytes": 7802
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/common.xml.h",
+      "sha256": "791aa69959409b207a399e2ee92ee5730ad3f06f13063d2cb05c2ab036535283",
+      "bytes": 25711
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_gpu.c",
+      "sha256": "104ad375261a2791ed02349a5194eed8a4a61865bba4e2f5fc32cb3d8ea580cb",
+      "bytes": 54746
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_drv.c",
+      "sha256": "e0f8c3b9b718f77753280e92adf2630f71b3f0f9cf75a880ba3b28ee29da215a",
+      "bytes": 18304
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_buffer.c",
+      "sha256": "90aee497e423552d9e4bc23614f5c7408d8b369da37fbd9341834e102225f72e",
+      "bytes": 16022
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_gem_submit.c",
+      "sha256": "a29e829ce07c85f1354c08b493c1c5a431750db36ccab46fa374d1f76f05539b",
+      "bytes": 15369
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_gem_prime.c",
+      "sha256": "9c3f1409828a100cf51ff0d249817a694a1a55e28ccdf084ceb09f0f973f9d37",
+      "bytes": 3585
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_cmd_parser.c",
+      "sha256": "4cc0936916e9c4e100c9cdd2a0e6937ace36c355c17e15442840e079ed824d90",
+      "bytes": 4725
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_perfmon.c",
+      "sha256": "c1a1217018336290dfa5952a353511adaaa53c639be5ddb26b0df91b4ec0d638",
+      "bytes": 13409
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_sched.c",
+      "sha256": "c0ed3e80d4b647d01f271add179aa96ec6cfc8ed7513a5ea936d382896b23d1f",
+      "bytes": 4392
+    },
+    {
+      "path": "/fast-pool/build/arm64-trixie/work/build-r5/mesa-26.3.1/src/etnaviv/drm/etnaviv_cmd_stream.c",
+      "sha256": "b7c4ed29817615d7e778edb989055ec1758543e274379005e1835b1c01f458f6",
+      "bytes": 8763
+    },
+    {
+      "path": "/fast-pool/build/arm64-trixie/work/build-r5/mesa-26.3.1/src/etnaviv/drm/etnaviv_bo.c",
+      "sha256": "d99aee6c548e90dd3337bf282e8248b86d32be2393533073087cdc78c32d7ff2",
+      "bytes": 10323
+    },
+    {
+      "path": "/fast-pool/build/arm64-trixie/work/build-r5/mesa-26.3.1/src/gallium/winsys/etnaviv/drm/etnaviv_drm_winsys.c",
+      "sha256": "549b6d7912c1f2f82bdb49602ae12ca58bb18c88236d5f70577c40f723fc704b",
+      "bytes": 2806
+    },
+    {
+      "path": "/fast-pool/build/arm64-trixie/work/build-r5/mesa-26.3.1/src/gallium/drivers/etnaviv/etnaviv_screen.c",
+      "sha256": "57a8abc4e3f5d21e58c44a27dc96ed16fa79c68b57a68f546218f411543f3f19",
+      "bytes": 43208
+    }
+  ]
+}

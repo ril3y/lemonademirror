@@ -1,0 +1,19 @@
+{
+  "units": "decimal bytes per second; modeled data only; not measured DDR",
+  "native_640x360_pip_30fps": {
+    "gc600_yuyv_intermediate_and_sampling": 38016000.0,
+    "gc520_rgba_intermediate_and_gc600_sampling": 65664000.0,
+    "extra_bytes_second": 27648000
+  },
+  "additional_full_rgb_rotation": {
+    "30fps": 497664000,
+    "60fps": 995328000
+  },
+  "argb_source_over_320x160_60hz": 36864000,
+  "xrgb_scanout_1080x1920_60hz": 497664000,
+  "limitations": [
+    "excludes padding/cache/compression and producer reference traffic",
+    "PiP excludes common decode/final-target/scanout traffic",
+    "not applicable unmodified to downscaling a larger source"
+  ]
+}

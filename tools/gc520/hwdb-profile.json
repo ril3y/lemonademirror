@@ -1,0 +1,235 @@
+{
+  "decoded": {
+    "chipFeatures_BYTE_WRITE_2D": {
+      "mask": "0x00080000",
+      "set": true
+    },
+    "chipFeatures_FAST_SCALER": {
+      "mask": "0x00000800",
+      "set": true
+    },
+    "chipFeatures_NO_SCALER": {
+      "mask": "0x00100000",
+      "set": false
+    },
+    "chipFeatures_PIPE_2D": {
+      "mask": "0x00000200",
+      "set": true
+    },
+    "chipFeatures_PIPE_3D": {
+      "mask": "0x00000004",
+      "set": false
+    },
+    "chipFeatures_PIPE_VG": {
+      "mask": "0x04000000",
+      "set": false
+    },
+    "chipFeatures_RS_YUV_TARGET": {
+      "mask": "0x40000000",
+      "set": true
+    },
+    "chipFeatures_YUV420_SCALER": {
+      "mask": "0x00000040",
+      "set": true
+    },
+    "chipFeatures_YUV420_TILER": {
+      "mask": "0x00002000",
+      "set": true
+    },
+    "chipMinorFeatures0_2DPE20": {
+      "mask": "0x00000080",
+      "set": true
+    },
+    "chipMinorFeatures0_2D_A8_TARGET": {
+      "mask": "0x20000000",
+      "set": true
+    },
+    "chipMinorFeatures1_2D_DITHER": {
+      "mask": "0x00010000",
+      "set": true
+    },
+    "chipMinorFeatures1_NEW_2D": {
+      "mask": "0x00040000",
+      "set": true
+    },
+    "chipMinorFeatures2_2D_420_L2CACHE": {
+      "mask": "0x04000000",
+      "set": true
+    },
+    "chipMinorFeatures2_2D_MULTI_SOURCE_BLIT": {
+      "mask": "0x00200000",
+      "set": false
+    },
+    "chipMinorFeatures2_2D_NO_INDEX8_BRUSH": {
+      "mask": "0x10000000",
+      "set": false
+    },
+    "chipMinorFeatures2_2D_TILING": {
+      "mask": "0x00020000",
+      "set": true
+    },
+    "chipMinorFeatures2_FLUSH_FIXED_2D": {
+      "mask": "0x00800000",
+      "set": true
+    },
+    "chipMinorFeatures2_FULL_DIRECTFB": {
+      "mask": "0x00010000",
+      "set": true
+    },
+    "chipMinorFeatures2_TX__YUV_ASSEMBLER": {
+      "mask": "0x00002000",
+      "set": false
+    },
+    "chipMinorFeatures2_YUV_CONVERSION": {
+      "mask": "0x00400000",
+      "set": true
+    },
+    "chipMinorFeatures2_YUV_STANDARD": {
+      "mask": "0x00100000",
+      "set": true
+    },
+    "chipMinorFeatures3_2D_FC_SOURCE": {
+      "mask": "0x00800000",
+      "set": true
+    },
+    "chipMinorFeatures3_2D_MULTI_SOURCE_BLT_EX": {
+      "mask": "0x00000004",
+      "set": true
+    },
+    "chipMinorFeatures3_ROTATION_STALL_FIX": {
+      "mask": "0x00000001",
+      "set": true
+    },
+    "chipMinorFeatures4_2D_COLOR_SPACE_CONVERSION": {
+      "mask": "0x00001000",
+      "set": false
+    },
+    "chipMinorFeatures4_2D_COMPRESSION": {
+      "mask": "0x04000000",
+      "set": false
+    },
+    "chipMinorFeatures4_2D_GAMMA": {
+      "mask": "0x00000020",
+      "set": false
+    },
+    "chipMinorFeatures4_2D_MIRROR_EXTENSION": {
+      "mask": "0x00020000",
+      "set": false
+    },
+    "chipMinorFeatures4_2D_MULTI_SOURCE_BLT_EX2": {
+      "mask": "0x00400000",
+      "set": false
+    },
+    "chipMinorFeatures4_2D_OPF_YUV_OUTPUT": {
+      "mask": "0x00200000",
+      "set": false
+    },
+    "chipMinorFeatures4_2D_SUPER_TILE_VERSION": {
+      "mask": "0x20000000",
+      "set": true
+    },
+    "chipMinorFeatures5_2D_ONE_PASS_FILTER_TAP": {
+      "mask": "0x00000800",
+      "set": true
+    },
+    "chipMinorFeatures5_MULTI_SRC_V15": {
+      "mask": "0x00000080",
+      "set": true
+    },
+    "chipMinorFeatures5_MULTI_SRC_V2_STR_QUAD": {
+      "mask": "0x00001000",
+      "set": false
+    },
+    "chipMinorFeatures6_MULTI_SRC_BLT_1_5_ENHANCEMENT": {
+      "mask": "0x00000800",
+      "set": false
+    },
+    "chipMinorFeatures6_MULTI_SRC_BLT_BILINEAR_FILTER": {
+      "mask": "0x00001000",
+      "set": false
+    },
+    "chipMinorFeatures6_PE2D_MAJOR_SUPER_TILE": {
+      "mask": "0x00010000",
+      "set": false
+    },
+    "chipMinorFeatures7_PE_8BPP_DUALPIPE_FIX": {
+      "mask": "0x00000008",
+      "set": false
+    },
+    "chipMinorFeatures7_TX_YUV_ASSEMBLER_10BIT": {
+      "mask": "0x00040000",
+      "set": false
+    },
+    "chipMinorFeatures8_PE2D_SEPARATE_CACHE": {
+      "mask": "0x01000000",
+      "set": false
+    },
+    "chipMinorFeatures8_VG_AYUV_INPUT_OUTPUT": {
+      "mask": "0x02000000",
+      "set": false
+    },
+    "chipMinorFeatures8_VG_IM_YUV_PACKET": {
+      "mask": "0x40000000",
+      "set": false
+    },
+    "chipMinorFeatures8_VG_IM_YUV_PLANAR": {
+      "mask": "0x80000000",
+      "set": false
+    },
+    "chipMinorFeatures9_DC_SOURCE_ROTATION": {
+      "mask": "0x20000000",
+      "set": false
+    },
+    "chipMinorFeatures9_DC_YUV_L1": {
+      "mask": "0x80000000",
+      "set": false
+    },
+    "chipMinorFeatures9_G2D_3RD_PARTY_COMPRESSION_1_1": {
+      "mask": "0x00200000",
+      "set": false
+    },
+    "chipMinorFeatures9_G2D_DEC400": {
+      "mask": "0x01000000",
+      "set": false
+    },
+    "chipMinorFeatures9_PE2D_LINEAR_YUV420_10BIT": {
+      "mask": "0x00000100",
+      "set": false
+    },
+    "chipMinorFeatures9_PE2D_LINEAR_YUV420_OUTPUT": {
+      "mask": "0x00000080",
+      "set": false
+    },
+    "chipMinorFeatures9_SH_GPIPE_ACCESS_FULLTEMPS": {
+      "mask": "0x00020000",
+      "set": false
+    },
+    "chipMinorFeatures9_VG_PE_YUV_PACKET": {
+      "mask": "0x00000001",
+      "set": false
+    }
+  },
+  "full_identity_required": {
+    "customer_id": "0x204",
+    "eco_id": "0x0",
+    "model": "0x520",
+    "product_id": "0x5202",
+    "revision": "0x5341"
+  },
+  "status": "conditional source-database entry; not live target approval",
+  "words": {
+    "chipFeatures": "0xe02c7eca",
+    "chipMinorFeatures0": "0xe9399eff",
+    "chipMinorFeatures1": "0xfe1fb2db",
+    "chipMinorFeatures10": "0x0",
+    "chipMinorFeatures11": "0x0",
+    "chipMinorFeatures2": "0xcedf0080",
+    "chipMinorFeatures3": "0x10800005",
+    "chipMinorFeatures4": "0x20000000",
+    "chipMinorFeatures5": "0x20880",
+    "chipMinorFeatures6": "0x0",
+    "chipMinorFeatures7": "0x1000",
+    "chipMinorFeatures8": "0x0",
+    "chipMinorFeatures9": "0x0"
+  }
+}
