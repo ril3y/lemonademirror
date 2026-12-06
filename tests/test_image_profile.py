@@ -95,6 +95,22 @@ class ImageProfile(unittest.TestCase):
         for name in ('mesa.json',prefix+'component.json'):
             self.put(name,json.dumps(state).encode())
         self.assertEqual(self.inspect(mesa_component=self.root/'mesa.json')['mesa']['id'],state['id'])
+        spec=importlib.util.spec_from_file_location('profile_dependency_fixture',REPO/'image/audit-mesa-dependencies.py')
+        policy=importlib.util.module_from_spec(spec);spec.loader.exec_module(policy)
+        report={'schema':1,'status':'static-dependency-version-pass','target_ELF_executed':False,
+                'DRM_or_GPU_opened':False,'dynamic_symbol_resolution_checked':False,
+                'loader_cache_and_hwcaps_modeled':False,'mesa_receipt_sha256':policy.receipt_digest(state),
+                'objects':[{'path':prefix+n,**records[n],'providers':{},'required_versions':{}}for n in names]}
+        dep=self.put('usr/lib/dependency.so',ELF)
+        report['objects'].append({'path':'usr/lib/dependency.so','bytes':len(ELF),'sha256':PROFILE.digest(dep),
+                                  'providers':{},'required_versions':{}})
+        report['objects'][0]['providers']={'dependency.so':'usr/lib/dependency.so'}
+        self.put('dependency.json',json.dumps(report).encode())
+        args={'mesa_component':self.root/'mesa.json','mesa_dependencies':self.root/'dependency.json'}
+        self.assertEqual(self.inspect(**args)['mesa_static_dependencies']['status'],'static-dependency-version-pass')
+        dep.write_bytes(ELF+b'changed')
+        with self.assertRaisesRegex(ValueError,'differs from actual image'):self.inspect(**args)
+        dep.write_bytes(ELF)
         (self.root/prefix/names[0]).write_bytes(b'changed')
         with self.assertRaises(ValueError):self.inspect(mesa_component=self.root/'mesa.json')
         state['files']={};self.put('mesa.json',json.dumps(state).encode())

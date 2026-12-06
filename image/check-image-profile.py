@@ -129,7 +129,8 @@ def file_record(root, name, elf=False):
 
 
 def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
-                 ui_component=None, ui_packages=None, mesa_component=None, dim_component=None):
+                 ui_component=None, ui_packages=None, mesa_component=None, dim_component=None,
+                 mesa_dependencies=None):
     root = Path(root).resolve(strict=True)
     # Refuse known per-unit data in generic output. Test lexically too: dangling
     # links at these paths are not acceptable substitutes for absent firmware.
@@ -281,8 +282,20 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
             text=image_path(root,'etc/systemd/system/'+unit+'.service').read_text()
             if 'ConditionPathExists=/etc/lumenos/sensors/'+marker not in text or 'Restart=no' not in text:
                 raise ValueError('dim prototype service gate/restart policy differs')
+    dependencies = {'status': 'not-inspected'}
+    if mesa_dependencies is not None:
+        # Lazy import avoids a cycle: the audit reuses this module's rooted resolver.
+        spec = importlib.util.spec_from_file_location('image_dependency_policy', Path(__file__).with_name('audit-mesa-dependencies.py'))
+        policy = importlib.util.module_from_spec(spec); spec.loader.exec_module(policy)
+        dependencies = json.loads(Path(mesa_dependencies).read_text())
+        policy.validate_report(dependencies, mesa)
+        for item in dependencies['objects']:
+            got = file_record(root, item['path'], elf=True)
+            if any(got[k] != item[k] for k in ('bytes', 'sha256')):
+                raise ValueError('static dependency report differs from actual image bytes')
     return {"schema_version": 1, "scope": "offline staged files; runtime GPU/audio untested",
             "kernel_release": kernel_release, "packages": packages["packages"], "files": files, "ui": ui, "mesa":mesa, "dim":dim,
+            "mesa_static_dependencies": dependencies,
             "boot_components": [{"name": p.name, "bytes": p.stat().st_size, "sha256": digest(p)}
                                 for p in (Path(image), dtb)]}
 
@@ -296,6 +309,7 @@ def main(argv=None):
     root.add_argument("--ui-component")
     root.add_argument("--ui-packages")
     root.add_argument("--mesa-component")
+    root.add_argument("--mesa-dependencies")
     root.add_argument("--dim-component")
     artifacts = modes.add_parser("artifacts")
     artifacts.add_argument("--directory", required=True)
@@ -304,14 +318,16 @@ def main(argv=None):
         if args.mode == "root":
             data = inspect_root(args.root, args.kernel_release, args.packages, args.image, args.dtb,
                                 ui_component=args.ui_component, ui_packages=args.ui_packages,
-                                mesa_component=args.mesa_component,dim_component=args.dim_component)
+                                mesa_component=args.mesa_component,dim_component=args.dim_component,
+                                mesa_dependencies=args.mesa_dependencies)
             Path(args.manifest).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
         else:
             directory = Path(args.directory)
-            names = ["mirror-rootfs.img.xz", "mirror-boot.img", "build-components.json", "image-gpu-packages.json"]
+            names = ["mirror-rootfs.img.xz", "mirror-boot.img", "build-components.json", "image-gpu-packages.json",
+                     "mesa-component.json", "mesa-static-dependencies.json"]
             names.extend(n for n in ("userspace-inputs.json", "installed-packages.tsv",
                                       "kernel-build.json", "kernel-checks.json", "ui-component.json",
-                                      "image-ui-packages.json") if (directory / n).is_file())
+                                      "image-ui-packages.json", "dim-component.json") if (directory / n).is_file())
             data = {"schema_version": 1, "scope": "generic input artifacts, not personalized boot or per-unit firmware",
                     "artifacts": [{"name": n, "bytes": (directory / n).stat().st_size,
                                    "sha256": digest(directory / n)} for n in names]}

@@ -116,6 +116,31 @@ configured backlight through the same helper. This remains a prototype: physical
 motion sensitivity, frame freshness/stride/ownership, wake/stop/failure behavior
 need user-watched qualification before enabling it by default.
 
+## Static final-root dependency check
+
+After all packages, overlays and Mesa data are installed and temporary mounts are
+removed, `build-image.sh` runs `image/audit-mesa-dependencies.py` before mkfs.
+Only host `readelf` executes. The checker follows the four private AArch64 DSOs'
+`DT_NEEDED` closure within the staged root, checks exact GNU version names against
+each named provider, and refuses unsupported RPATH/RUNPATH or missing providers.
+It never uses host libraries or executes target ELF, ldd, constructors or GPU APIs.
+
+`mesa-static-dependencies.json` is bound to the approved component receipt and
+records image-relative paths and byte hashes. Root-image validation rechecks all
+reported object bytes; `build-components.json`, artifact hashes and release
+packaging require the same report. An old image cannot acquire a new audit claim
+just by sitting beside a newer Mesa lock. Both the Mesa component and static
+report are required artifact-list entries; optional dim/UI receipts are included
+when present.
+
+PASS means **static dependency/version checks only**. The report explicitly says
+dynamic symbol resolution and loader cache/hwcaps are not modeled. It does not
+prove unversioned/lazy symbols, IFUNC, plugin behavior or target runtime readiness.
+Final-image loader/RTLD_NOW evidence and the relocated-prefix on-glass checks
+remain separate gates. The local 16-object tool preview uses pinned Mesa bytes
+plus copied libraries from an **older** staged root; it is not a new final-image
+qualification or a replacement for generating the report in each actual build.
+
 ## Next on-unit checks (Claude runs; user present)
 
 The opt-in `lumenos-media-play --clip FILE` additionally requires the explicit

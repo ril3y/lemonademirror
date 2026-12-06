@@ -61,6 +61,9 @@ export SOURCE_DATE_EPOCH=${LOCKED_BUILD[2]} TZ=UTC LC_ALL=C
 for tool in debootstrap qemu-aarch64-static mkfs.ext4 mkfs.vfat mcopy xz python3; do
     command -v "$tool" >/dev/null || { echo "missing tool: $tool"; exit 1; }
 done
+command -v readelf >/dev/null || command -v aarch64-linux-gnu-readelf >/dev/null || {
+    echo 'missing host readelf (native or cross binutils)' >&2; exit 1;
+}
 
 cleanup() {
     for m in dev/pts dev proc sys; do
@@ -219,12 +222,15 @@ ln -s /run/NetworkManager/resolv.conf "$ROOT/etc/resolv.conf"
 cleanup
 
 echo "== 7/7 images"
+python3 -I "$REPO/image/audit-mesa-dependencies.py" --root "$ROOT" \
+    --report "$OUT/mesa-static-dependencies.json"
 python3 "$REPO/scripts/normalize-image-metadata.py" --root "$ROOT" --epoch "$SOURCE_DATE_EPOCH"
 python3 "$REPO/image/check-image-profile.py" root --root "$ROOT" \
     --kernel-release "$KVER" --packages "$OUT/image-gpu-packages.json" \
     --image "$KERNEL_IMAGE" --dtb "$KERNEL_DTB" \
     --ui-component "$OUT/ui-component.json" --ui-packages "$OUT/image-ui-packages.json" \
     --mesa-component "$OUT/mesa-component.json" \
+    --mesa-dependencies "$OUT/mesa-static-dependencies.json" \
     --dim-component "$OUT/dim-component.json" \
     --manifest "$OUT/build-components.json"
 truncate -s ${ROOT_MIB}M "$OUT/mirror-rootfs.img"
@@ -254,7 +260,8 @@ python3 "$REPO/image/check-image-profile.py" artifacts --directory "$OUT"
 ( cd "$OUT"; sha256sum mirror-rootfs.img.xz mirror-boot.img \
     build-components.json image-gpu-packages.json artifact-manifest.json \
     userspace-inputs.json installed-packages.tsv > SHA256SUMS.files
-  sha256sum ui-component.json image-ui-packages.json mesa-component.json dim-component.json >> SHA256SUMS.files
+  sha256sum ui-component.json image-ui-packages.json mesa-component.json \
+    mesa-static-dependencies.json dim-component.json >> SHA256SUMS.files
   if [[ -n "$KERNEL_DIST" ]]; then sha256sum kernel-build.json kernel-checks.json >> SHA256SUMS.files; fi )
 du -h "$OUT"/*
 echo "image ready: $OUT"

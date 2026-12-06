@@ -33,7 +33,7 @@ def package(kernel, image, output):
     # Verify every declared generic image artifact, not only neighboring filenames.
     declared = json.loads((image / 'artifact-manifest.json').read_text())['artifacts']
     names = [entry['name'] for entry in declared]
-    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json', 'mesa-component.json'} <= set(names):
+    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json', 'mesa-component.json', 'mesa-static-dependencies.json'} <= set(names):
         raise ValueError('missing/duplicate required image artifact records')
     for entry in declared:
         if Path(entry['name']).name != entry['name'] or (image / entry['name']).is_symlink() or digest(image / entry['name']) != entry['sha256']:
@@ -46,6 +46,12 @@ def package(kernel, image, output):
     if components.get('mesa') != component:
         raise ValueError('image Mesa receipt/producer policy mismatch')
     mesa.validate_receipt(component,lock)
+    spec = importlib.util.spec_from_file_location('release_dependency_policy', REPO / 'image/audit-mesa-dependencies.py')
+    dependency = importlib.util.module_from_spec(spec); spec.loader.exec_module(dependency)
+    report = json.loads((image / 'mesa-static-dependencies.json').read_text())
+    if components.get('mesa_static_dependencies') != report:
+        raise ValueError('image static dependency receipt mismatch')
+    dependency.validate_report(report, component)
     output.mkdir(parents=True, exist_ok=False)
     for source, subdir in ((kernel, 'kernel'), (image, 'image')):
         dest = output / subdir; dest.mkdir()

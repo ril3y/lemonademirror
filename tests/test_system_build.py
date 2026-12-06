@@ -21,6 +21,8 @@ cmp = load('compare-builds')
 pkg = load('package-system')
 inputs = load('prepare-userspace')
 metadata = load('normalize-image-metadata')
+spec = importlib.util.spec_from_file_location('system_dependency_policy', REPO/'image/audit-mesa-dependencies.py')
+dependencies = importlib.util.module_from_spec(spec);spec.loader.exec_module(dependencies)
 
 
 class SystemContracts(unittest.TestCase):
@@ -119,6 +121,14 @@ class SystemContracts(unittest.TestCase):
         import hashlib
         mesa['license_manifest_sha256']=hashlib.sha256(json.dumps(lock['license_files'],sort_keys=True,separators=(',',':')).encode()).hexdigest()
         component['mesa']=mesa
+        report={'schema':1,'status':'static-dependency-version-pass',
+                'target_ELF_executed':False,'DRM_or_GPU_opened':False,
+                'dynamic_symbol_resolution_checked':False,'loader_cache_and_hwcaps_modeled':False,
+                'mesa_receipt_sha256':dependencies.receipt_digest(mesa),
+                'objects':[{'path':mesa['prefix'].lstrip('/')+'/'+n,**mesa['files'][n],
+                            'providers':{},'required_versions':{}} for n in dependencies.PREP.LIBRARIES]}
+        component['mesa_static_dependencies']=report
+        (image/'mesa-static-dependencies.json').write_text(json.dumps(report))
         (image/'mesa-component.json').write_text(json.dumps(mesa))
         (image / 'build-components.json').write_text(json.dumps(component))
         (image / 'mirror-rootfs.img.xz').write_bytes(b'generic compressed image fixture')
@@ -175,6 +185,37 @@ class SystemContracts(unittest.TestCase):
             (image / 'build-components.json').write_text(json.dumps(data))
             with self.assertRaisesRegex(ValueError, 'release mismatch'): pkg.package(kernel, image, root / 'dist')
             self.assertFalse((root / 'dist').exists())
+
+    def test_artifact_generator_includes_required_mesa_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);kernel,image=self.fixture(root)
+            self.assertEqual(dependencies.PROFILE.main(['artifacts','--directory',str(image)]),0)
+            result=pkg.package(kernel,image,root/'dist')
+            self.assertIn('image/mesa-component.json',result['files'])
+            self.assertIn('image/mesa-static-dependencies.json',result['files'])
+
+    def test_bundle_refuses_missing_or_overclaimed_static_report_before_output(self):
+        for change in ('missing','mismatch','runtime-claim','wrong-seed'):
+            with self.subTest(change=change),tempfile.TemporaryDirectory()as tmp:
+                root=Path(tmp);kernel,image=self.fixture(root)
+                path=image/'mesa-static-dependencies.json'
+                if change=='missing':path.unlink()
+                else:
+                    report=json.loads(path.read_text())
+                    if change=='runtime-claim':report['dynamic_symbol_resolution_checked']=True
+                    elif change=='wrong-seed':report['objects'][0]['sha256']='1'*64
+                    else:report['mesa_receipt_sha256']='0'*64
+                    path.write_text(json.dumps(report))
+                    if change!='mismatch':
+                        components=json.loads((image/'build-components.json').read_text())
+                        components['mesa_static_dependencies']=report
+                        (image/'build-components.json').write_text(json.dumps(components))
+                manifest=json.loads((image/'artifact-manifest.json').read_text())
+                manifest['artifacts']=[x for x in manifest['artifacts']if (image/x['name']).exists()]
+                for entry in manifest['artifacts']:entry['sha256']=pkg.digest(image/entry['name'])
+                (image/'artifact-manifest.json').write_text(json.dumps(manifest))
+                with self.assertRaises(ValueError):pkg.package(kernel,image,root/'dist')
+                self.assertFalse((root/'dist').exists())
 
     def test_bundle_refuses_kernel_module_archive_changed(self):
         with tempfile.TemporaryDirectory() as tmp:
