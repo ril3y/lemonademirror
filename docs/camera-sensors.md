@@ -9,6 +9,24 @@ by default); neither starts another physical-camera stream or changes kernel
 configuration. They have no NetworkManager/SSH/firstboot ordering dependency.
 These are userspace sensor publishers, not backlight/compositor policy drivers.
 
+**Hard dependency:** concurrent loopback readers with repeated stream/REQBUFS
+teardown require `v4l2loopback0.13.2` **plus**
+`kernel/v4l2loopback-0.13.2-mirror.patch`. The unmodified reference module is
+unsupported for this pattern: the downstream patch removes the single-reader
+STREAMON rejection and avoids resetting the shared ring on each reader's
+REQBUFS/teardown. Camhub must remain the sole producer and format owner. Both
+samplers consume the loopback without changing its format; ALS separately writes
+physical-sensor exposure controls, which is why its ownership issue remains open.
+
+The source-built `6.18.60-lumenos-cma256` module is the patched build. Its source
+commit/archive/patch hashes are pinned in `build/locks/kernel-sources.json`, and
+`kernel-build.json` binds the compiled `extra/v4l2loopback.ko` digest to that
+invocation. Use the selected build's manifest when verifying a later artifact;
+a generic upstream version string or on-disk filename is not proof of what is
+loaded. Enabling the prototypes additionally requires loaded-module provenance
+and on-unit simultaneous-reader, reader stop/restart and producer-reconnect
+verification. Patch presence alone does not close the other sampler findings.
+
 The condition paths are `/etc/lumenos/sensors/enable-motion-prototype` and
 `/etc/lumenos/sensors/enable-als-windows-prototype`. Generic image validation
 refuses these markers. Their presence is an explicit operator opt-in, **not**
