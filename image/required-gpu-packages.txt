@@ -1,0 +1,13 @@
+# Mandatory Debian trixie arm64 compositor runtime; never silently omit these.
+# Installing these packages is not proof of hardware rendering on the Mirror.
+weston
+libweston-14-0
+libegl1
+libegl-mesa0
+libgbm1
+libgles2
+libgl1-mesa-dri
+mesa-libgallium
+libdrm2
+libdrm-etnaviv1
+libpam-systemd

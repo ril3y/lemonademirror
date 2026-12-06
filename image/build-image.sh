@@ -52,10 +52,20 @@ deb $MIRROR trixie-updates main non-free-firmware
 deb http://security.debian.org/debian-security trixie-security main non-free-firmware
 LIST
 in_root apt-get update
-# Every package name from the reference unit, skipping any Debian no longer carries.
+# Reference-only packages may be skipped, but the compositor profile is mandatory.
 in_root apt-cache pkgnames > "$WORK/available.txt"
-grep -Fxf "$WORK/available.txt" "$REPO/image/packages.txt" > "$WORK/install.txt"
-in_root apt-get install -y --no-install-recommends $(cat "$WORK/install.txt")
+python3 "$REPO/image/check-image-packages.py" plan \
+    --reference "$REPO/image/packages.txt" \
+    --required "$REPO/image/required-gpu-packages.txt" \
+    --available "$WORK/available.txt" --output "$WORK/install.txt"
+mapfile -t INSTALL_PACKAGES < "$WORK/install.txt"
+in_root apt-get install -y --no-install-recommends "${INSTALL_PACKAGES[@]}"
+in_root dpkg-query -W -f='${binary:Package}\t${db:Status-Abbrev}\t${Version}\t${Architecture}\n' \
+    > "$WORK/installed-packages.tsv"
+python3 "$REPO/image/check-image-packages.py" verify \
+    --required "$REPO/image/required-gpu-packages.txt" \
+    --installed "$WORK/installed-packages.tsv" \
+    --architecture arm64 --manifest "$OUT/image-gpu-packages.json"
 
 echo "== 3/7 kernel modules"
 mkdir -p "$ROOT/lib/modules"
@@ -111,6 +121,10 @@ ln -s /run/NetworkManager/resolv.conf "$ROOT/etc/resolv.conf"
 cleanup
 
 echo "== 7/7 images"
+python3 "$REPO/image/check-image-profile.py" root --root "$ROOT" \
+    --kernel-release "$KVER" --packages "$OUT/image-gpu-packages.json" \
+    --image "$REPO/prebuilt/Image" --dtb "$REPO/prebuilt/imx8mm-mirror.dtb" \
+    --manifest "$OUT/build-components.json"
 truncate -s ${ROOT_MIB}M "$OUT/mirror-rootfs.img"
 mkfs.ext4 -q -F -L MIRRORROOT -b 4096 -d "$ROOT" "$OUT/mirror-rootfs.img"
 e2fsck -fn "$OUT/mirror-rootfs.img"
@@ -126,7 +140,9 @@ cp "$REPO/prebuilt/imx8mm-mirror.dtb" "$REPO/prebuilt/Image" "$WORK/bootmnt/"
 umount "$WORK/bootmnt"
 
 ( cd "$OUT"; sha256sum mirror-rootfs.img mirror-boot.img > SHA256SUMS.raw
-  xz -T0 -6 mirror-rootfs.img
-  sha256sum mirror-rootfs.img.xz mirror-boot.img > SHA256SUMS.files )
+  xz -T0 -6 mirror-rootfs.img )
+python3 "$REPO/image/check-image-profile.py" artifacts --directory "$OUT"
+( cd "$OUT"; sha256sum mirror-rootfs.img.xz mirror-boot.img \
+    build-components.json image-gpu-packages.json artifact-manifest.json > SHA256SUMS.files )
 du -h "$OUT"/*
 echo "image ready: $OUT"
