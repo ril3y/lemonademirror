@@ -9,5 +9,10 @@ BASE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["builder
 TAG=lumenos-build:locked
 docker build --build-arg "BUILDER_BASE=$BASE" -f "$REPO/build/containers/system.Containerfile" -t "$TAG" "$REPO"
 DOCKER_FLAGS=(--rm --mount "type=bind,src=$REPO,dst=/workspace" --workdir /workspace)
+if [[ -n ${LUMENOS_MESA_ARCHIVE:-} ]]; then
+    MESA_INPUT="$(realpath -e "$LUMENOS_MESA_ARCHIVE")"
+    DOCKER_FLAGS+=(--mount "type=bind,src=$MESA_INPUT,dst=/inputs/mesa-candidate.tar.xz,readonly" \
+        --env LUMENOS_MESA_ARCHIVE=/inputs/mesa-candidate.tar.xz)
+fi
 if [[ "$MODE" == image || "$MODE" == reproducibility ]]; then DOCKER_FLAGS+=(--privileged); fi
 docker run "${DOCKER_FLAGS[@]}" "$TAG" bash scripts/build-system.sh --mode "$MODE" "$@"

@@ -1,15 +1,16 @@
 [Unit]
 Description=LumenOS backlight dimmer (dim when no motion; reduces persistence/power/heat)
 After=lumenos-presence-cam.service
+ConditionPathExists=/etc/lumenos/sensors/enable-dim-prototype
 
 [Service]
 Type=simple
 Environment=LUMENOS_DIM_CONF=/etc/lumenos/dim.conf
 ExecStart=/usr/bin/python3 /opt/lumenos/dim/lumenos-dim.py
 # Power the backlight back on + full on stop so a crash/stop never leaves it dark.
-ExecStopPost=/bin/sh -c 'b=$(ls -d /sys/class/backlight/* 2>/dev/null | head -1); [ -n "$b" ] && { echo 0 > "$b/bl_power" 2>/dev/null; cat "$b/max_brightness" > "$b/brightness" 2>/dev/null; }; true'
-Restart=on-failure
-RestartSec=3
+ExecStopPost=/usr/bin/python3 /opt/lumenos/dim/lumenos-dim.py --restore
+Restart=no
+TimeoutStopSec=5
 
 [Install]
 WantedBy=multi-user.target

@@ -153,10 +153,43 @@ def notify(message):
 
 def clean_environment(runtime):
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("MESA_", "LIBGL_", "GALLIUM_", "EGL_", "GBM_", "WESTON_"))
-           and k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "NOTIFY_SOCKET")}
+           if not k.startswith(("MESA_", "LIBGL_", "GALLIUM_", "EGL_", "__EGL_", "GBM_", "WESTON_"))
+           and k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "NOTIFY_SOCKET",
+                         "LD_LIBRARY_PATH", "LD_PRELOAD", "DRIRC_CONFIGDIR")}
     env["XDG_RUNTIME_DIR"] = str(runtime)
     return env
+
+
+def read_graphics_profile():
+    result = subprocess.run(['/usr/local/sbin/lumenos-graphics-profile'],
+                            check=True,capture_output=True,text=True,timeout=10)
+    selected=json.loads(result.stdout)
+    if selected.get('id') not in ('stock','mesa-26.3.1-nv12-r1'):
+        raise RuntimeError('unknown managed graphics profile')
+    return selected
+
+
+def mapped_libraries(pid, selected, proc=Path('/proc')):
+    """Fresh child evidence: all four selected Mesa DSOs, with live inode identity."""
+    expected=selected['mappings'];found={}
+    prefixes=('libEGL_mesa.so','libgbm.so','libgallium-','dri_gbm.so')
+    for line in (proc/str(pid)/'maps').read_text().splitlines():
+        parts=line.split(None,5)
+        if len(parts)!=6: continue
+        path=parts[5]
+        if not Path(path.removesuffix(' (deleted)')).name.startswith(prefixes): continue
+        if selected['id']=='stock':
+            if path.startswith('/opt/lumenos/mesa/'):
+                raise RuntimeError('stock profile mapped candidate Mesa')
+            continue
+        if path not in expected:
+            raise RuntimeError('mixed/unexpected Mesa mapping: '+path)
+        info=Path(path).stat()
+        major,minor=(int(v,16)for v in parts[3].split(':'))
+        if info.st_ino!=int(parts[4]) or info.st_dev!=os.makedev(major,minor):
+            raise RuntimeError('Mesa mapped inode differs from installed file')
+        found[path]=expected[path]
+    return found if set(found)==set(expected) else None
 
 
 def health(directory=STATE):
@@ -166,6 +199,9 @@ def health(directory=STATE):
     pid = int(record["pid"])
     if process_start(pid) != record["starttime"]:
         raise RuntimeError("compositor process generation changed")
+    selected=read_graphics_profile()
+    if selected['id']!=record.get('graphics_profile','stock') or mapped_libraries(pid,selected) is None:
+        raise RuntimeError('compositor graphics profile changed/not mapped')
     if Path(f"/proc/{pid}/exe").resolve(strict=True) != Path("/usr/bin/weston").resolve(strict=True):
         raise RuntimeError("recorded process is not Weston")
     kms, connector = select_lcdif()
@@ -206,8 +242,12 @@ def supervise(directory=STATE):
             raise RuntimeError("compositor socket already exists; refusing another/stale session")
         command = ["/usr/bin/weston", "--backend=drm", "--renderer=gl", "--shell=kiosk-shell.so",
                    "--config=" + CONFIG, "--drm-device=" + kms.name, "--socket=" + SOCKET]
+        selected=read_graphics_profile()
+        record['graphics_profile']=selected['id']
+        environment=clean_environment(runtime)
+        environment.update(selected['environment'])  # only AFTER override sanitization
         # No --log append file: capture only this child's output into a NEW private log.
-        child = subprocess.Popen(command, env=clean_environment(runtime), stdout=subprocess.PIPE,
+        child = subprocess.Popen(command, env=environment, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, bufsize=0)
         record.update(pid=child.pid, starttime=process_start(child.pid), kms=str(kms), socket=str(socket_path))
         write_status(directory, record)
@@ -250,10 +290,15 @@ def supervise(directory=STATE):
                     except FileNotFoundError:
                         socket_ready = False
                     if renderer and gpu and socket_ready and (connector / "enabled").read_text().strip() == "enabled":
+                        libraries=mapped_libraries(child.pid,selected)
+                        if libraries is None: continue
+                        if selected['id']!='stock' and not re.search(r'\bMesa 26\.3\.1(?:\s|$)',startup.decode(errors='replace')):
+                            raise RuntimeError('candidate Mesa version not proven by fresh child log')
                         validate_session(os.environ)
                         if child.poll() is not None:
                             raise RuntimeError("Weston exited before readiness")
-                        record.update(state="ready", renderer=renderer, etnaviv_fds=gpu)
+                        record.update(state="ready", renderer=renderer, etnaviv_fds=gpu,
+                                      mesa_mappings=libraries)
                         write_status(directory, record)
                         notify("READY=1\nSTATUS=Verified live etnaviv GC600 compositor; playback unqualified")
                         ready = True

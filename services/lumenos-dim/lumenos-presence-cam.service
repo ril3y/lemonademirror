@@ -1,18 +1,20 @@
 [Unit]
 Description=LumenOS presence motion source (PROVISIONAL camera feeder for lumenos-dim)
-After=multi-user.target
+After=camhub.service
+ConditionPathExists=/etc/lumenos/sensors/enable-presence-cam-prototype
 
 [Service]
 Type=simple
-# Owns /run/lumenos so lumenos-dim can read the presence file.
-RuntimeDirectory=lumenos
-RuntimeDirectoryMode=0755
+# Shared /run/lumenos belongs to tmpfiles; stopping this unit must not delete it.
 Environment=PRESENCE_FILE=/run/lumenos/presence
-Environment=DEVICE=/dev/video0
+Environment=SOURCE_HEARTBEAT_FILE=/run/lumenos/presence-health
+# Shared camera loopback (camhub output), NOT the raw sensor /dev/video0.
+Environment=DEVICE=/dev/video10
 Environment=THRESHOLD=8
 ExecStart=/usr/bin/python3 /opt/lumenos/dim/lumenos-presence-cam.py
-Restart=on-failure
-RestartSec=3
+Restart=no
+TimeoutStopSec=5
+KillMode=control-group
 Nice=5
 
 [Install]

@@ -1,0 +1,115 @@
+# Managed graphics and dim image integration
+
+The generic image includes the reviewed Mesa26.3.1 NV12 bundle under
+`/opt/lumenos/mesa/26.3.1-nv12-r1`. It preserves Debian system Mesa/GLVND and
+defaults `/etc/lumenos/graphics-profile` to `stock`. The candidate's original
+prefix passed a scoped display-runtime test; relocation and the new image have
+not yet been tested on the unit. No global loader/vendor configuration changes
+are made. Ordinary applications outside the managed session retain distro Mesa.
+
+## Inputs and build records
+
+`build/locks/mesa.json` pins archive bytes3853576 and SHA256
+`71de3e04dac44500128e1d004bad4f394394c05b18548c71cd9fe9ca5d0ae8ee`, source/patch
+identity and license texts. `mesa-candidate/` is the separately maintained source
+recipe; a rebuilt archive must match the pin or receive a new reviewed identity.
+Never substitute the newest archive from a cache or a floating build.
+
+Until an immutable public HTTPS artifact URL is published in the lock, builds
+require an explicit external input:
+
+```
+LUMENOS_MESA_ARCHIVE=/absolute/path/mesa-26.3.1-nv12-r1.arm64.tar.xz make image
+```
+
+The container wrapper bind-mounts that one file read-only. Direct image builds
+also accept `--mesa-archive PATH`. Keep the input outside the image work directory,
+which is recreated. Missing/bad input fails before debootstrap (and before kernel
+compilation through the system entrypoint); it never silently omits the candidate
+or falls back to an unpinned download. **Fresh-checkout CI still needs the artifact
+URL or an explicitly provisioned cache input. No CI/image job was dispatched.**
+
+The offline installer verifies the archive pin, bounded expansion, canonical
+member paths, nonescaping same-directory symlinks, AArch64 ELF DSOs and GLVND
+SONAME. It executes no archived code. It adds the pinned Mesa license texts and
+normalizes file/directory permissions independently of checkout ownership/umask.
+`mesa-component.json` and `dim-component.json` enter the component manifest and
+SHA256SUMS.files; the staged-image checker rechecks their actual installed bytes.
+Image hashes must come from a real completed image build; this integration did
+not rebuild a rootfs or claim new flashable-image hashes.
+
+## Explicit graphics session profile
+
+The root-owned graphics-profile file accepts only `stock` or
+`mesa-26.3.1-nv12-r1`. Changing it requires restarting the managed compositor/UI
+session in an agreed user-watched test; it does not hot-swap libraries in a
+running process. A profile mismatch invalidates compositor health.
+
+`lumenos-graphics-profile` checks trusted paths, the pinned component identity,
+actual four DSO hashes, data and symlinks. Candidate selection supplies ONLY this
+prefix's LD_LIBRARY_PATH, EGL vendor JSON, GBM backend directory and drirc data.
+The compositor and UI apply these AFTER stripping inherited Mesa/GL/GBM/EGL/LD
+overrides. The existing UI artifact lock remains explicitly unreleased; no sibling
+source build or simulated installed app is introduced.
+
+The compositor's bounded readiness gate still requires its own current-boot child,
+GC600 hardware renderer, active seat/VT, LCDIF and etnaviv FDs and live socket.
+Candidate readiness additionally requires a fresh Mesa26.3.1 version log plus
+all four candidate DSOs in THAT child's maps, with matching file inode/device:
+libEGL_mesa, libgbm, libgallium and dri_gbm. Mixed system/candidate internals or
+missing mappings refuse readiness. System GLVND dispatch libraries remain normal.
+No silent fallback is reported as candidate success. Process provenance is not a
+new NV12/video or Qt-client renderer qualification.
+
+## Dim packaging and prototype gates
+
+`services/lumenos-dim/` is the canonical source. The builder copies its two
+Python helpers into `/opt/lumenos/dim/`, config into `/etc/lumenos/dim.conf`, and
+both units into `/etc/systemd/system/`. Both units have boot links but are SKIPPED
+unless their explicit default-absent markers exist:
+
+- `/etc/lumenos/sensors/enable-dim-prototype`
+- `/etc/lumenos/sensors/enable-presence-cam-prototype`
+
+Generic-image checks reject those markers. This follows the existing sensor
+qualification boundary: packaging does not enable a provisional camera/backlight
+feature on an unattended new image. These units do not gate NM/SSH/firstboot.
+
+The provisional camera feeder consumes `/dev/video10` after camhub, never raw
+video0. It depends on the already source-pinned patched multi-reader loopback,
+but this new GRAY8 conversion path is still hardware-unqualified. GStreamer
+tools/base/good packages are mandatory, not a silent available-package intersection.
+Existing tmpfiles owns shared `/run/lumenos`; stopping the feeder does not remove
+other sensor state. Finite stop and no automatic restart avoid a camera restart
+loop. SIGTERM unwinds the GStreamer child with bounded cleanup.
+
+Config strips inline comments and validates finite numeric bounds. Motion retains
+its epoch timestamp contract; a separate `/run/lumenos/presence-health` monotonic
+heartbeat is refreshed on every complete frame, even while still. Missing,
+invalid, future or stale health means FULL brightness. This prevents a dead/hung
+feeder's old motion timestamp from leaving the panel dark. A replacement gesture
+or PIR source must adopt that liveness contract explicitly. Dim stop restores the
+configured backlight through the same helper. This remains a prototype: physical
+motion sensitivity, frame freshness/stride/ownership, wake/stop/failure behavior
+need user-watched qualification before enabling it by default.
+
+## Next on-unit checks (Claude runs; user present)
+
+1. Keep the live legacy/CMA128 baseline. Collect the already planned clock/CMA/
+   PMU/video measurements without a candidate-kernel prerequisite.
+2. Run the [exact edge protocol](display-edge-diagnosis.md), distinguishing source
+   cropping from physical clipping and native axes from rotated console axes.
+   No porch/bridge change has been made.
+3. In an agreed bounded session, select the packaged `/opt` candidate and verify
+   four mapped DSOs,26.3.1/GC600, normal RGB desktop, strict NV12 import/playback,
+   console rollback and stock-profile restoration. Repeat start/stop. Qualify a
+   real pinned Qt client separately when its release exists.
+4. Test dim alone first using regular-file liveness input and watched backlight;
+   verify missing/stale heartbeat and stop return FULL. Only then separately
+   qualify the loopback feeder concurrently with camhub, preserving other sensor
+   outputs on stop. Keep the markers absent until that qualification is accepted.
+
+Held lemonshatter restore.rs/lib.rs/sdp/main.rs are unchanged. Real device-write,
+privilege and player command registration is still outside this integration;
+frontend preview/unavailable states must remain honest until that engine work is
+approved. No new backend-auth or hash-pin mutation is authorized by these files.

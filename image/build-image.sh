@@ -14,11 +14,13 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK_ARG=image-build
 if [[ ${1:-} != --* && $# -gt 0 ]]; then WORK_ARG=$1; shift; fi
 KERNEL_DIST=
+MESA_ARCHIVE=${LUMENOS_MESA_ARCHIVE:-}
 LEGACY=0
 while (( $# )); do
     case "$1" in
         --kernel-dist) KERNEL_DIST="$(realpath -e "${2:?missing kernel dist}")"; shift 2 ;;
         --legacy-prebuilt) LEGACY=1; shift ;;
+        --mesa-archive) MESA_ARCHIVE="$(realpath -e "${2:?missing Mesa archive}")"; shift 2 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -28,6 +30,14 @@ OUT="$WORK/dist"
 ROOT_MIB=3500
 BOOT_MIB=64
 [[ "$WORK" != / && "$WORK" != "$REPO" && "$REPO" != "$WORK"/* ]] || { echo "unsafe work directory" >&2; exit 2; }
+MESA_INPUT=()
+if [[ -n "$MESA_ARCHIVE" ]]; then
+    MESA_ARCHIVE="$(realpath -e "$MESA_ARCHIVE")"
+    [[ "$MESA_ARCHIVE" != "$WORK"/* ]] || { echo "Mesa input must be outside destructive image work directory" >&2; exit 2; }
+    MESA_INPUT=(--archive "$MESA_ARCHIVE")
+fi
+# Fail before debootstrap/image mutation on a missing/unpinned candidate input.
+python3 "$REPO/image/prepare-mesa.py" "${MESA_INPUT[@]}" --verify-only
 if [[ -n "$KERNEL_DIST" ]]; then
     (( LEGACY == 0 )) || { echo "choose source kernel or legacy, not both" >&2; exit 2; }
     [[ "$KERNEL_DIST" != "$WORK" && "$KERNEL_DIST" != "$WORK"/* ]] || { echo "kernel dist must be outside image work" >&2; exit 2; }
@@ -89,6 +99,7 @@ python3 "$REPO/image/check-image-packages.py" plan \
     --reference "$REPO/image/packages.txt" \
     --required "$REPO/image/required-gpu-packages.txt" \
     --required "$REPO/image/required-ui-packages.txt" \
+    --required "$REPO/image/required-dim-packages.txt" \
     --available "$WORK/available.txt" --output "$WORK/install.txt"
 mapfile -t INSTALL_PACKAGES < "$WORK/install.txt"
 in_root apt-get install -y --no-install-recommends "${INSTALL_PACKAGES[@]}"
@@ -119,6 +130,8 @@ echo "== 4/7 LemonadeMirror files and services"
 # System files must not inherit the checkout user's UID (mirror is normally
 # UID1000 in the image). In particular the compositor has privileged VT hooks.
 cp -a --no-preserve=ownership "$REPO/rootfs/overlay/." "$ROOT/"
+python3 "$REPO/image/prepare-mesa.py" "${MESA_INPUT[@]}" --root "$ROOT" --receipt "$OUT/mesa-component.json"
+python3 "$REPO/image/prepare-dim.py" --root "$ROOT" --receipt "$OUT/dim-component.json"
 if [[ -n "$KERNEL_DIST" ]]; then
     # Replace the legacy overlay binary and ABI-bound reboot module as a set.
     install -m 755 "$KERNEL_DIST/mirror-buttond" "$ROOT/usr/local/sbin/mirror-buttond"
@@ -127,9 +140,11 @@ if [[ -n "$KERNEL_DIST" ]]; then
 fi
 chmod 755 "$ROOT" "$ROOT/usr" "$ROOT/usr/local" "$ROOT/usr/local/sbin" \
     "$ROOT/etc" "$ROOT/etc/systemd" "$ROOT/etc/systemd/system" \
+    "$ROOT/etc/lumenos" \
     "$ROOT/etc/xdg" "$ROOT/etc/xdg/weston" "$ROOT/etc/tmpfiles.d"
 chmod 755 "$ROOT"/usr/local/sbin/* "$ROOT"/usr/local/bin/*
 chmod 644 "$ROOT/etc/xdg/weston/weston.ini" \
+    "$ROOT/etc/lumenos/graphics-profile" \
     "$ROOT/etc/systemd/system/lumenos-compositor.service" \
     "$ROOT/etc/systemd/system/lumenos-lightsensor.service" \
     "$ROOT/etc/systemd/system/lumenos-motion.service" \
@@ -154,6 +169,7 @@ in_root passwd -l root
 # fbcon=rotate:3, consoleblank=0) is added at flash-time boot.scr personalization.
 in_root systemctl enable mirror-firstboot.service mirror-firstboot-optional.service \
     camhub.service lumenos-lightsensor.service lumenos-motion.service \
+    lumenos-dim.service lumenos-presence-cam.service \
     getty@tty1.service lumenos-compositor.service \
     mirror-buttond.service bluetooth.service ssh.service NetworkManager.service \
     systemd-timesyncd.service serial-getty@ttymxc1.service
@@ -207,6 +223,8 @@ python3 "$REPO/image/check-image-profile.py" root --root "$ROOT" \
     --kernel-release "$KVER" --packages "$OUT/image-gpu-packages.json" \
     --image "$KERNEL_IMAGE" --dtb "$KERNEL_DTB" \
     --ui-component "$OUT/ui-component.json" --ui-packages "$OUT/image-ui-packages.json" \
+    --mesa-component "$OUT/mesa-component.json" \
+    --dim-component "$OUT/dim-component.json" \
     --manifest "$OUT/build-components.json"
 truncate -s ${ROOT_MIB}M "$OUT/mirror-rootfs.img"
 find "$ROOT" -xdev -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
@@ -235,7 +253,7 @@ python3 "$REPO/image/check-image-profile.py" artifacts --directory "$OUT"
 ( cd "$OUT"; sha256sum mirror-rootfs.img.xz mirror-boot.img \
     build-components.json image-gpu-packages.json artifact-manifest.json \
     userspace-inputs.json installed-packages.tsv > SHA256SUMS.files
-  sha256sum ui-component.json image-ui-packages.json >> SHA256SUMS.files
+  sha256sum ui-component.json image-ui-packages.json mesa-component.json dim-component.json >> SHA256SUMS.files
   if [[ -n "$KERNEL_DIST" ]]; then sha256sum kernel-build.json kernel-checks.json >> SHA256SUMS.files; fi )
 du -h "$OUT"/*
 echo "image ready: $OUT"

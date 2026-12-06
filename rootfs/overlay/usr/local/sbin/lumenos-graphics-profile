@@ -1,0 +1,55 @@
+#!/usr/bin/python3
+"""Return a root-owned, explicit session graphics profile; never open DRM/display."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+
+ID='mesa-26.3.1-nv12-r1'
+PREFIX=Path('/opt/lumenos/mesa/26.3.1-nv12-r1')
+MAPPINGS=('lib/libEGL_mesa.so.0.0.0','lib/libgbm.so.1.0.0',
+          'lib/libgallium-26.3.1.so','lib/gbm/dri_gbm.so')
+
+
+def trusted(path,owner=0,boundary=Path('/')):
+    path=Path(path)
+    while True:
+        info=path.lstat()
+        if stat.S_ISLNK(info.st_mode) or info.st_uid!=owner or stat.S_IMODE(info.st_mode)&0o022:
+            raise ValueError('graphics path must be root-owned/non-writable and not a symlink')
+        if path==boundary: return
+        if path==path.parent: raise ValueError('graphics trust boundary not an ancestor')
+        path=path.parent
+
+
+def profile(config=Path('/etc/lumenos/graphics-profile'),prefix=PREFIX,owner=0,boundary=Path('/')):
+    trusted(config,owner,boundary)
+    selected=config.read_text().strip()
+    if selected=='stock': return {'id':'stock','environment':{},'mappings':{},'scope':'compositor only; playback unqualified'}
+    if selected!=ID: raise ValueError('unknown explicit graphics profile')
+    receipt=prefix/'component.json';trusted(receipt,owner,boundary)
+    record=json.loads(receipt.read_text())
+    if record.get('id')!=ID or record.get('prefix')!=str(PREFIX) or record.get('archive_sha256')!='71de3e04dac44500128e1d004bad4f394394c05b18548c71cd9fe9ca5d0ae8ee':
+        raise ValueError('Mesa component differs from reviewed archive')
+    mappings={}
+    # Hash actual four DSOs and selected data. Do not accept manifest strings alone.
+    for name in (*MAPPINGS,'share/glvnd/egl_vendor.d/50_mesa.json','share/drirc.d/00-mesa-defaults.conf'):
+        path=prefix/name;trusted(path,owner,boundary)
+        with path.open('rb') as stream: got=hashlib.file_digest(stream,'sha256').hexdigest()
+        if got!=record['files'][name]['sha256'] or path.stat().st_size!=record['files'][name]['bytes']:
+            raise ValueError('Mesa installed file changed: '+name)
+        if name in MAPPINGS: mappings[str(path)]=got
+    for name,target in record['symlinks'].items():
+        path=prefix/name
+        if not path.is_symlink() or os.readlink(path)!=target or not path.resolve(strict=True).is_relative_to(prefix):
+            raise ValueError('Mesa installed symlink changed')
+    return {'id':ID,'environment':{'LD_LIBRARY_PATH':str(prefix/'lib'),
+             '__EGL_VENDOR_LIBRARY_FILENAMES':str(prefix/'share/glvnd/egl_vendor.d/50_mesa.json'),
+             'GBM_BACKENDS_PATH':str(prefix/'lib/gbm'),'DRIRC_CONFIGDIR':str(prefix/'share/drirc.d')},
+            'mappings':mappings,'scope':'relocated Mesa process provenance; playback unqualified'}
+
+
+if __name__=='__main__':
+    try: print(json.dumps(profile(),sort_keys=True))
+    except (OSError,ValueError,KeyError) as error: raise SystemExit('graphics profile refused: '+str(error))

@@ -1,0 +1,142 @@
+"""Mesa data install, profile selection and process-map fixtures; no target code."""
+import copy
+import hashlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import lzma
+import os
+from pathlib import Path
+import struct
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+
+REPO=Path(__file__).resolve().parents[1]
+def load(name,path):
+    loader=importlib.machinery.SourceFileLoader(name,str(REPO/path))
+    spec=importlib.util.spec_from_loader(name,loader)
+    m=importlib.util.module_from_spec(spec);loader.exec_module(m);return m
+PREP=load('mesa_prepare','image/prepare-mesa.py')
+PROFILE=load('graphics_profile','rootfs/overlay/usr/local/sbin/lumenos-graphics-profile')
+GATE=load('graphics_gate','rootfs/overlay/usr/local/sbin/mirror-compositor')
+
+
+def fixture(extra=None):
+    elf=bytearray(64);elf[:6]=b'\x7fELF\x02\x01';struct.pack_into('<HH',elf,16,3,183)
+    files={n:bytes(elf)for n in PREP.LIBRARIES}
+    files.update({'share/glvnd/egl_vendor.d/50_mesa.json':b'{"ICD":{"library_path":"libEGL_mesa.so.0"}}',
+                  'share/drirc.d/00-mesa-defaults.conf':b'<driconf/>',
+                  'review/never-execute.sh':b'exit 77\n'})
+    links={'lib/libEGL_mesa.so.0':'libEGL_mesa.so.0.0.0','lib/libgbm.so.1':'libgbm.so.1.0.0'}
+    if extra:files.update(extra)
+    prefix='home/mirror/mesa-candidates/'+PREP.ID
+    stream=io.BytesIO()
+    with tarfile.open(fileobj=stream,mode='w:')as tar:
+        for n,d in files.items():
+            m=tarfile.TarInfo(prefix+'/'+n);m.size=len(d);m.mode=0o644;tar.addfile(m,io.BytesIO(d))
+        for n,target in links.items():
+            m=tarfile.TarInfo(prefix+'/'+n);m.type=tarfile.SYMTYPE;m.linkname=target;tar.addfile(m)
+    body=lzma.compress(stream.getvalue())
+    lock=json.loads((REPO/'build/locks/mesa.json').read_text())
+    lock.update(archive_bytes=len(body),archive_sha256=PREP.sha(body),license_files={})
+    return body,lock
+
+
+class MesaImage(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+
+    def install(self):
+        body,lock=fixture()
+        # Synthetic payloads do not pretend to have the real artifact digest.
+        with patch.object(PREP,'check_lock'):
+            receipt=PREP.install(self.root,lock,body)
+        # Runtime tests bind the fake tree to a trusted fixture, not to the real archive.
+        receipt['archive_sha256']='71de3e04dac44500128e1d004bad4f394394c05b18548c71cd9fe9ca5d0ae8ee'
+        prefix=self.root/PREP.PREFIX.lstrip('/')
+        (prefix/'component.json').write_text(json.dumps(receipt))
+        config=self.root/'etc/lumenos/graphics-profile';config.parent.mkdir(parents=True,mode=0o755)
+        config.parent.parent.chmod(0o755)
+        config.write_text(PREP.ID+'\n');config.chmod(0o644)
+        return prefix,config
+
+    def test_real_pin_rejects_changed_identity_and_missing_publication(self):
+        lock=json.loads((REPO/'build/locks/mesa.json').read_text())
+        PREP.check_lock(lock)
+        with patch.object(PREP.urllib.request,'urlopen')as fetch,self.assertRaisesRegex(ValueError,'not published'):
+            PREP.source_bytes(lock)
+        fetch.assert_not_called()
+        lock['archive_sha256']='0'*64
+        with self.assertRaises(ValueError):PREP.check_lock(lock)
+
+    def test_bad_archive_refused_before_unpack(self):
+        lock=json.loads((REPO/'build/locks/mesa.json').read_text());p=self.root/'bad';p.write_bytes(b'bad')
+        with self.assertRaisesRegex(ValueError,'SHA256'):PREP.source_bytes(lock,p)
+
+    def test_unpack_aarch64_and_paths(self):
+        body,lock=fixture();files,links=PREP.unpack(body,lock['archive_prefix'])
+        self.assertEqual(set(PREP.LIBRARIES)&set(files),set(PREP.LIBRARIES))
+        for bad in ('../escape','/escape','lib/../../escape','lib\\bad'):
+            body,lock=fixture({bad:b'x'})
+            with self.subTest(bad=bad),self.assertRaises(ValueError):PREP.unpack(body,lock['archive_prefix'])
+
+    def test_wrong_architecture_refused(self):
+        body,lock=fixture({PREP.LIBRARIES[0]:b'\x7fELF'+bytes(64)})
+        with self.assertRaisesRegex(ValueError,'AArch64'):PREP.unpack(body,lock['archive_prefix'])
+
+    def test_data_only_install_preserves_system_libraries_and_refuses_replacement(self):
+        system=self.root/'usr/lib';system.mkdir(parents=True);(system/'keep').write_bytes(b'stock')
+        prefix,config=self.install()
+        self.assertEqual((system/'keep').read_bytes(),b'stock')
+        self.assertEqual((prefix/'review/never-execute.sh').stat().st_mode&0o777,0o644)
+        body,lock=fixture()
+        with patch.object(PREP,'check_lock'),self.assertRaisesRegex(ValueError,'exists'):
+            PREP.install(self.root,lock,body)
+
+    def test_explicit_stock_has_no_candidate_environment_and_unknown_refuses(self):
+        config=self.root/'config';config.write_text('stock\n');config.chmod(0o644)
+        self.assertEqual(PROFILE.profile(config,owner=os.geteuid(),boundary=self.root)['environment'],{})
+        config.write_text('llvmpipe\n')
+        with self.assertRaisesRegex(ValueError,'unknown'):PROFILE.profile(config,owner=os.geteuid(),boundary=self.root)
+
+    def test_candidate_hashes_and_symlinks_verified_before_environment(self):
+        prefix,config=self.install()
+        result=PROFILE.profile(config,prefix,os.geteuid(),self.root)
+        self.assertEqual(len(result['mappings']),4)
+        self.assertEqual(result['environment']['LD_LIBRARY_PATH'],str(prefix/'lib'))
+        (prefix/PREP.LIBRARIES[0]).write_bytes(b'tamper')
+        with self.assertRaisesRegex(ValueError,'changed'):PROFILE.profile(config,prefix,os.geteuid(),self.root)
+
+    def test_writable_or_symlink_profile_refused(self):
+        config=self.root/'config';config.write_text('stock');config.chmod(0o666)
+        with self.assertRaises(ValueError):PROFILE.profile(config,owner=os.geteuid(),boundary=self.root)
+        config.unlink();other=self.root/'other';other.write_text('stock');config.symlink_to(other)
+        with self.assertRaises(ValueError):PROFILE.profile(config,owner=os.geteuid(),boundary=self.root)
+
+    def test_live_maps_require_all_four_matching_inodes_and_reject_mixed(self):
+        prefix,config=self.install();selected=PROFILE.profile(config,prefix,os.geteuid(),self.root)
+        proc=self.root/'proc/123';proc.mkdir(parents=True)
+        lines=[]
+        for path in selected['mappings']:
+            st=Path(path).stat()
+            lines.append(f'1000-2000 r-xp 0 {os.major(st.st_dev):x}:{os.minor(st.st_dev):x} {st.st_ino} {path}')
+        (proc/'maps').write_text('\n'.join(lines[:-1]))
+        self.assertIsNone(GATE.mapped_libraries(123,selected,self.root/'proc'))
+        (proc/'maps').write_text('\n'.join(lines))
+        self.assertEqual(GATE.mapped_libraries(123,selected,self.root/'proc'),selected['mappings'])
+        (proc/'maps').write_text('\n'.join(lines)+'\n1000-2000 r-xp 0 00:00 1 /usr/lib/libgbm.so.1.0.0')
+        with self.assertRaisesRegex(RuntimeError,'mixed'):GATE.mapped_libraries(123,selected,self.root/'proc')
+
+    def test_clean_environment_removes_global_loader_overrides(self):
+        with patch.dict(os.environ,{'LD_PRELOAD':'evil','LD_LIBRARY_PATH':'evil',
+                        '__EGL_VENDOR_LIBRARY_FILENAMES':'evil','DRIRC_CONFIGDIR':'evil'}):
+            env=GATE.clean_environment(self.root)
+        for key in ('LD_PRELOAD','LD_LIBRARY_PATH','__EGL_VENDOR_LIBRARY_FILENAMES','DRIRC_CONFIGDIR'):
+            self.assertNotIn(key,env)
+
+
+if __name__=='__main__':unittest.main()

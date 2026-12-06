@@ -20,6 +20,10 @@ GOOD = "Loading module '/usr/lib/aarch64-linux-gnu/libweston-14/gl-renderer.so'\
 
 class CompositorGate(unittest.TestCase):
     def setUp(self):
+        selected=patch.object(GATE,'read_graphics_profile',return_value={'id':'stock','environment':{},'mappings':{}})
+        selected.start();self.addCleanup(selected.stop)
+        mappings=patch.object(GATE,'mapped_libraries',return_value={})
+        mappings.start();self.addCleanup(mappings.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)

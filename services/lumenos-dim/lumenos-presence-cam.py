@@ -15,33 +15,44 @@ import sys
 import time
 import tempfile
 import subprocess
+import signal
 
-DEV = os.environ.get("DEVICE", "/dev/video0")
+# Default to the SHARED camera loopback (camhub's output), never the raw sensor
+# /dev/video0 — camhub is the sole producer of the sensor; opening video0 here
+# would seize it. Another node needs a separately qualified ownership profile.
+DEV = os.environ.get("DEVICE", "/dev/video10")
 W = int(os.environ.get("WIDTH", "48"))
 H = int(os.environ.get("HEIGHT", "36"))
 FPS = int(os.environ.get("FPS", "5"))
 THRESH = float(os.environ.get("THRESHOLD", "8"))        # mean abs per-pixel diff (0-255)
 PFILE = os.environ.get("PRESENCE_FILE", "/run/lumenos/presence")
+HFILE = os.environ.get("SOURCE_HEARTBEAT_FILE", "/run/lumenos/presence-health")
 WARMUP = int(os.environ.get("WARMUP_FRAMES", "8"))      # skip AE/AWB settling frames
 
 
-def write_presence(ts):
-    d = os.path.dirname(PFILE) or "."
+def write_presence(ts,path=PFILE):
+    d = os.path.dirname(path) or "."
+    tmp=None
     try:
         os.makedirs(d, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=d)
         with os.fdopen(fd, "w") as f:
             f.write(f"{ts:.3f}\n")
-        os.replace(tmp, PFILE)
+        os.replace(tmp, path)
     except Exception as e:
         print(f"[presence-cam] presence write failed: {e}", file=sys.stderr)
+    finally:
+        if tmp and os.path.exists(tmp):os.unlink(tmp)
 
 
 def main():
+    if DEV!='/dev/video10':raise ValueError('provisional feeder requires camhub loopback /dev/video10')
+    def stop(*_):raise SystemExit(0)
+    signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
     pipeline = [
         "gst-launch-1.0", "-q",
         "v4l2src", "device=" + DEV, "!",
-        "videoconvert", "!", "videoscale", "!",
+        "videoconvert", "!", "videoscale", "!", "videorate", "drop-only=true", "!",
         f"video/x-raw,format=GRAY8,width={W},height={H},framerate={FPS}/1", "!",
         "fdsink", "fd=1", "sync=false",
     ]
@@ -58,6 +69,7 @@ def main():
             if not buf or len(buf) < fsz:
                 print(f"[presence-cam] capture ended (gst rc={proc.poll()})", file=sys.stderr)
                 sys.exit(1)
+            write_presence(time.monotonic(),HFILE)
             n += 1
             if n <= WARMUP:
                 prev = buf
@@ -73,8 +85,11 @@ def main():
     finally:
         try:
             proc.terminate()
-        except Exception:
-            pass
+            try:proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=2)
+        finally:
+            try:os.unlink(HFILE)
+            except FileNotFoundError:pass
 
 
 if __name__ == "__main__":

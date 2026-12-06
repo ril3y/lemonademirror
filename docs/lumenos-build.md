@@ -568,3 +568,36 @@ code and requires the separate engine sign-off; these build changes do not relea
 - Path B: the block under "Path B" against a hash-verified `~/lemonademirror-release/`.
 - Flashing: [`06-flash-image.md`](06-flash-image.md) (upstream tool) or lemonshatter (ours).
 - Developer setup and services: [`developer-guide.md`](developer-guide.md).
+
+## Image/display integration — 2026-12-05
+
+The builder now includes the pinned Mesa26.3.1 NV12 artifact as a versioned `/opt`
+prefix, actual component/file hashes and license texts, preserving stock Debian
+Mesa and the stock default profile until relocation is qualified. Managed
+compositor/UI launchers select the same explicit root-owned profile after
+environment sanitization; candidate readiness proves fresh26.3.1/GC600 and all
+four actual child-process library mappings. The UI release remains unavailable
+until a real artifact is pinned. No target rendering occurs in the image build.
+
+The two canonical `services/lumenos-dim/` helpers/config/units are packaged into
+`/opt/lumenos/dim` and `/etc`, with default-absent prototype gates, loopback-only
+camera input, source heartbeat/fail-bright behavior, bounded stop and no restart
+loop. They never gate networking/login. New component receipts are revalidated
+against installed bytes and included in image build manifests/checksums.
+
+An immutable Mesa download URL is not yet published: supply the exact archive
+through `LUMENOS_MESA_ARCHIVE` (container builds) or `--mesa-archive` (direct image
+build). Missing/unpinned input fails before expensive build/publication, not a
+silent omission. No rootfs rebuild, new image hashes, CI dispatch or hardware
+qualification is claimed by the offline integration tests.
+
+The console offset remains **measurement pending**, with exact native/portrait
+edge rulers and a paired source/on-glass protocol. The bridge's nine-register
+override changes timing values after DTS derivation; rotated portrait-left need
+not be native-horizontal. No blind DTS/bridge porch patch was applied.
+
+See [managed graphics/dim integration and qualification steps](managed-graphics-image.md)
+and [console/panel edge diagnosis](display-edge-diagnosis.md). Kernel/DTS research
+is in [kernel/display optimization](lumenos-kernel-display-optimization.md) and
+[GC520 follow-up](lumenos-gc520-followup.md). Held lemonshatter SDP/restore files
+remain unchanged; no real GUI device-write commands are introduced here.

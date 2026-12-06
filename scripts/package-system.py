@@ -56,7 +56,7 @@ def package(kernel, image, output):
     source_lock = json.loads((REPO / 'build/locks/kernel-sources.json').read_text())
     # Explicit known source inputs, never an operator's untracked directory tree.
     for name in [*source_lock['inputs'], 'build/locks/kernel-sources.json',
-                 'build/locks/userspace.json', 'build/locks/lumenos-ui.json', 'LICENSE', 'NOTICE']:
+                 'build/locks/userspace.json', 'build/locks/lumenos-ui.json', 'build/locks/mesa.json', 'LICENSE', 'NOTICE']:
         dest = source / name; dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / name, dest)
     builder_inventory = Path('/usr/share/lumenos-builder-packages.tsv')

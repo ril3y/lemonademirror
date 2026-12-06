@@ -46,10 +46,27 @@ Set `PREDIM_LEAD=0` to cut straight to off with no dim cue. Defaults: off after
 
 ## Privacy
 
-The provisional feeder captures **48×36 grayscale** at 5 fps, diffs consecutive
-frames in RAM, and stores nothing. No images are written to disk.
+The provisional feeder reads the **shared camera loopback** (`/dev/video10`, fed by
+`camhub` — never the raw sensor `/dev/video0`, which `camhub` owns as sole producer),
+captures **48×36 grayscale** at 5 fps, diffs consecutive frames in RAM, and stores
+nothing. No images are written to disk. It stays gated/provisional until the
+`lumenos-gesture` service emits presence directly.
 
 ## Deploy (not auto-run; on-glass test is user-watched / tone-first)
+
+Image integration includes both units and sources, skipped unless the explicit
+`enable-dim-prototype` / `enable-presence-cam-prototype` files exist under
+`/etc/lumenos/sensors/`. These are absent in generic images. The feeder consumes
+camhub's patched loopback, and node/format/freshness/motion behavior still needs
+user-watched qualification. Do not enable it alongside another presence writer.
+
+The image version also requires `/run/lumenos/presence-health`: monotonic seconds
+refreshed on every complete frame, including still frames. Missing/stale/invalid
+heartbeat means FULL, distinguishing a dead feeder from stillness. A replacement
+gesture/PIR feeder must supply that heartbeat or adapt the contract; an epoch
+motion timestamp alone is insufficient. Config accepts inline comments. Stop
+restores the configured backlight through the same helper, without restart loops.
+Shared `/run/lumenos` is tmpfiles-owned and survives either service stopping.
 
 ```
 install -D -m0755 lumenos-dim.py            /opt/lumenos/dim/lumenos-dim.py

@@ -45,6 +45,10 @@ RUNTIME_FILES = (
     "usr/local/sbin/lumenos-lightsensor", "usr/local/sbin/lumenos-motion",
     "etc/tmpfiles.d/lumenos-sensors.conf",
     "etc/systemd/system/lumenos-ui.service", "usr/local/sbin/lumenos-ui-launch",
+    "etc/lumenos/graphics-profile", "usr/local/sbin/lumenos-graphics-profile",
+    "opt/lumenos/dim/lumenos-dim.py", "opt/lumenos/dim/lumenos-presence-cam.py",
+    "etc/lumenos/dim.conf", "etc/systemd/system/lumenos-dim.service",
+    "etc/systemd/system/lumenos-presence-cam.service",
 )
 UI_ELF_FILES = (
     "usr/lib/aarch64-linux-gnu/libQt6Core.so.6",
@@ -111,7 +115,7 @@ def file_record(root, name, elf=False):
 
 
 def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
-                 ui_component=None, ui_packages=None):
+                 ui_component=None, ui_packages=None, mesa_component=None, dim_component=None):
     root = Path(root).resolve(strict=True)
     # Refuse known per-unit data in generic output. Test lexically too: dangling
     # links at these paths are not acceptable substitutes for absent firmware.
@@ -211,8 +215,58 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
             files.append(file_record(root, "opt/lumenos-ui/release.json"))
         else:
             raise ValueError("unknown UI component state")
+    mesa={'state':'not-inspected'}
+    if mesa_component is not None:
+        mesa=json.loads(Path(mesa_component).read_text())
+        prefix='opt/lumenos/mesa/26.3.1-nv12-r1/'
+        if mesa.get('id')!='mesa-26.3.1-nv12-r1' or mesa.get('archive_sha256')!='71de3e04dac44500128e1d004bad4f394394c05b18548c71cd9fe9ca5d0ae8ee':
+            raise ValueError('Mesa image receipt differs from pinned input')
+        if mesa.get('prefix')!='/'+prefix.rstrip('/') or not {
+                'lib/libEGL_mesa.so.0.0.0','lib/libgbm.so.1.0.0',
+                'lib/libgallium-26.3.1.so','lib/gbm/dri_gbm.so'} <= set(mesa.get('files',{})):
+            raise ValueError('Mesa receipt lacks the four required DSOs/prefix')
+        if image_path(root,'etc/lumenos/graphics-profile').read_text().strip()!='stock':
+            raise ValueError('unqualified relocated Mesa must not be the generic default')
+        if json.loads(image_path(root,prefix+'component.json').read_text())!=mesa:
+            raise ValueError('Mesa image and build receipts disagree')
+        for name,record in mesa['files'].items():
+            if PurePosixPath(name).is_absolute() or '..' in PurePosixPath(name).parts:
+                raise ValueError('Mesa receipt path escapes prefix')
+            got=file_record(root,prefix+name,elf=name in (
+                'lib/libEGL_mesa.so.0.0.0','lib/libgbm.so.1.0.0',
+                'lib/libgallium-26.3.1.so','lib/gbm/dri_gbm.so'))
+            if got['sha256']!=record['sha256'] or got['bytes']!=record['bytes']:
+                raise ValueError('Mesa installed payload mismatch')
+            path=image_path(root,prefix+name)
+            while True:
+                info=path.stat()
+                if info.st_uid!=owner or stat.S_IMODE(info.st_mode)&0o022:
+                    raise ValueError('Mesa image path must be root-owned/non-writable')
+                if path==root:break
+                path=path.parent
+            files.append(got)
+        for name,target in mesa['symlinks'].items():
+            link=root/(prefix+name)
+            if not link.is_symlink() or os.readlink(link)!=target:
+                raise ValueError('Mesa installed symlink differs')
+            if not image_path(root,prefix+name).is_relative_to(root/prefix):
+                raise ValueError('Mesa symlink escapes prefix')
+        files.append(file_record(root,prefix+'component.json'))
+    dim={'state':'not-inspected'}
+    if dim_component is not None:
+        dim=json.loads(Path(dim_component).read_text())
+        if dim.get('state')!='installed-prototype-gated' or dim.get('default_activation')!='skipped-unless-prototype-marker':
+            raise ValueError('generic dim component must remain prototype gated')
+        for name,record in dim['files'].items():
+            got=file_record(root,name)
+            if got['sha256']!=record['sha256'] or got['bytes']!=record['bytes'] or stat.S_IMODE(image_path(root,name).stat().st_mode)!=record['mode']:
+                raise ValueError('dim component differs from source receipt')
+        for unit,marker in (('lumenos-dim','enable-dim-prototype'),('lumenos-presence-cam','enable-presence-cam-prototype')):
+            text=image_path(root,'etc/systemd/system/'+unit+'.service').read_text()
+            if 'ConditionPathExists=/etc/lumenos/sensors/'+marker not in text or 'Restart=no' not in text:
+                raise ValueError('dim prototype service gate/restart policy differs')
     return {"schema_version": 1, "scope": "offline staged files; runtime GPU/audio untested",
-            "kernel_release": kernel_release, "packages": packages["packages"], "files": files, "ui": ui,
+            "kernel_release": kernel_release, "packages": packages["packages"], "files": files, "ui": ui, "mesa":mesa, "dim":dim,
             "boot_components": [{"name": p.name, "bytes": p.stat().st_size, "sha256": digest(p)}
                                 for p in (Path(image), dtb)]}
 
@@ -225,13 +279,16 @@ def main(argv=None):
         root.add_argument("--" + name, required=True)
     root.add_argument("--ui-component")
     root.add_argument("--ui-packages")
+    root.add_argument("--mesa-component")
+    root.add_argument("--dim-component")
     artifacts = modes.add_parser("artifacts")
     artifacts.add_argument("--directory", required=True)
     args = parser.parse_args(argv)
     try:
         if args.mode == "root":
             data = inspect_root(args.root, args.kernel_release, args.packages, args.image, args.dtb,
-                                ui_component=args.ui_component, ui_packages=args.ui_packages)
+                                ui_component=args.ui_component, ui_packages=args.ui_packages,
+                                mesa_component=args.mesa_component,dim_component=args.dim_component)
             Path(args.manifest).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
         else:
             directory = Path(args.directory)

@@ -19,11 +19,15 @@ cd "$REPO"
 if [[ "$MODE" == checks ]]; then
     mkdir -p "$REPO/build/out/test-tmp"
     export TMPDIR="$REPO/build/out/test-tmp"
-    for suite in test_image_packages.py test_image_profile.py test_compositor_gate.py test_amp_installer.py test_kernel_build.py test_system_build.py test_camera_sensors.py test_ui_image.py; do
+    for suite in test_image_packages.py test_image_profile.py test_compositor_gate.py test_amp_installer.py test_kernel_build.py test_system_build.py test_camera_sensors.py test_ui_image.py test_mesa_image.py test_dim_image.py; do
         python3 -I -m unittest discover -s tests -p "$suite"
     done
     bash -n image/build-image.sh scripts/build-kernel.sh scripts/build-system.sh scripts/build-in-container.sh
     exit
+fi
+if [[ "$MODE" != kernel ]]; then
+    # Missing immutable Mesa input must fail before spending a kernel build.
+    python3 -I image/prepare-mesa.py --verify-only
 fi
 if [[ "$MODE" == reproducibility ]]; then
     # Never turn a build or file-list match into a bit-reproducibility claim.

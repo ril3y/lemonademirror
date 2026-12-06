@@ -1,0 +1,4 @@
+# Provisional loopback feeder; required at build time even though runtime gated.
+gstreamer1.0-tools
+gstreamer1.0-plugins-base
+gstreamer1.0-plugins-good

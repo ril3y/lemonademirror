@@ -21,6 +21,7 @@ import os
 import sys
 import time
 import signal
+import math
 
 FB_BLANK_UNBLANK = "0"
 FB_BLANK_POWERDOWN = "4"
@@ -34,6 +35,8 @@ DEFAULTS = {
     "PREDIM_LEAD": "10",                      # dim cue starts this many s BEFORE off (0 = no cue)
     "RAMP_MS": "600",
     "POLL_MS": "500",
+    "SOURCE_HEARTBEAT_FILE": "/run/lumenos/presence-health",
+    "SOURCE_MAX_AGE": "5",
 }
 
 
@@ -46,12 +49,20 @@ def load_conf(path):
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 k, v = line.split("=", 1)
-                cfg[k.strip()] = v.strip()
+                cfg[k.strip()] = v.split("#", 1)[0].strip()   # tolerate inline comments
     except FileNotFoundError:
         pass
     for k in list(cfg):                        # env overrides conf
         if k in os.environ:
             cfg[k] = os.environ[k]
+    for key in ('FULL_PCT','PREDIM_PCT','IDLE_TIMEOUT','PREDIM_LEAD','RAMP_MS','POLL_MS','SOURCE_MAX_AGE'):
+        value=float(cfg[key])
+        if not math.isfinite(value) or value<0:
+            raise ValueError('invalid dim configuration: '+key)
+    if not 0<float(cfg['FULL_PCT'])<=100 or float(cfg['PREDIM_PCT'])>float(cfg['FULL_PCT']):
+        raise ValueError('invalid dim brightness bounds')
+    if min(float(cfg[k])for k in ('IDLE_TIMEOUT','POLL_MS','SOURCE_MAX_AGE'))<=0:
+        raise ValueError('dim timeout/poll bounds must be positive')
     return cfg
 
 
@@ -63,7 +74,23 @@ def find_backlight(path):
         entries = sorted(os.listdir(base))
     except FileNotFoundError:
         return None
-    return os.path.join(base, entries[0]) if entries else None
+    return os.path.join(base, entries[0]) if len(entries)==1 else None
+
+
+def presence_mode(cfg, now=None, monotonic=None):
+    """A live feeder heartbeat distinguishes stillness from a dead/stuck feeder."""
+    now=time.time() if now is None else now
+    monotonic=time.monotonic() if monotonic is None else monotonic
+    try:
+        with open(cfg['PRESENCE_FILE'])as f:last=float(f.read().strip())
+        with open(cfg['SOURCE_HEARTBEAT_FILE'])as f:heartbeat=float(f.read().strip())
+        if not all(math.isfinite(v)for v in (last,heartbeat)) or last>now+1:return 'full'
+        age=monotonic-heartbeat
+        if age<0 or age>float(cfg['SOURCE_MAX_AGE']):return 'full'
+    except (OSError,ValueError):return 'full'
+    idle=now-last;timeout=float(cfg['IDLE_TIMEOUT']);lead=float(cfg['PREDIM_LEAD'])
+    if idle>=timeout:return 'off'
+    return 'predim' if lead>0 and idle>=max(0,timeout-lead) else 'full'
 
 
 def read_int(p, default=None):
@@ -75,7 +102,14 @@ def read_int(p, default=None):
 
 
 def main():
-    cfg = load_conf(os.environ.get("LUMENOS_DIM_CONF", "/etc/lumenos/dim.conf"))
+    restoring=sys.argv[1:]==['--restore']
+    try:
+        cfg = load_conf(os.environ.get("LUMENOS_DIM_CONF", "/etc/lumenos/dim.conf"))
+    except ValueError:
+        if not restoring:raise
+        # Restore is best-effort even after an invalid edited config; only the
+        # unambiguous single-device default may be used as a fallback.
+        cfg=dict(DEFAULTS)
     bl = find_backlight(cfg["BACKLIGHT_PATH"])
     if not bl:
         print("[lumenos-dim] no backlight device found", file=sys.stderr)
@@ -125,6 +159,10 @@ def main():
         wfile(bright_path, FULL)
         sys.exit(0)
 
+    if restoring:
+        set_power(True);wfile(bright_path,FULL);return
+    if sys.argv[1:]:raise ValueError('unsupported dim argument')
+
     signal.signal(signal.SIGTERM, wake_full)
     signal.signal(signal.SIGINT, wake_full)
 
@@ -137,26 +175,7 @@ def main():
           f"off@{idle_to}s predim@{predim_at}s presence={pfile}", flush=True)
 
     while True:
-        now = time.time()
-        have_source = False
-        last = None
-        try:
-            with open(pfile) as f:
-                last = float(f.read().strip())
-                have_source = True
-        except Exception:
-            have_source = False
-
-        if not have_source:
-            mode = "full"                       # fail-safe: no feeder -> stay bright
-        else:
-            idle = now - last
-            if idle >= idle_to:
-                mode = "off"
-            elif lead > 0 and idle >= predim_at:
-                mode = "predim"
-            else:
-                mode = "full"
+        mode = presence_mode(cfg)
 
         if mode == "off":
             if powered:

@@ -54,7 +54,9 @@ class ImageProfile(unittest.TestCase):
         for name in ("etc/asound.conf", "var/lib/alsa/asound.state", "usr/local/sbin/mirror-firstboot"):
             self.put(name)
         for name in PROFILE.RUNTIME_FILES:
-            self.put(name, (REPO / "rootfs/overlay" / name).read_bytes())
+            source=REPO / 'rootfs/overlay' / name
+            if not source.exists():source=REPO/'services/lumenos-dim'/Path(name).name
+            self.put(name,source.read_bytes())
         self.put("packages.json", json.dumps({"target_architecture": "arm64", "packages": [{"package": "weston"}]}).encode())
         self.put("Image", b"kernel")
         self.put("dtb", bytes.fromhex("d00dfeed") + struct.pack(">I", 8))
@@ -68,6 +70,37 @@ class ImageProfile(unittest.TestCase):
         self.put("ui-packages.json", json.dumps({"target_architecture": "arm64", "packages": [
             {"package": "libqt6quick6", "version": "6.8.2+dfsg-7", "architecture": "arm64"}]}).encode())
         return {"ui_component": self.root / "ui.json", "ui_packages": self.root / "ui-packages.json"}
+
+    def test_mesa_component_requires_four_dsos_and_checks_actual_bytes(self):
+        self.complete()
+        prefix='opt/lumenos/mesa/26.3.1-nv12-r1/'
+        names=('lib/libEGL_mesa.so.0.0.0','lib/libgbm.so.1.0.0',
+               'lib/libgallium-26.3.1.so','lib/gbm/dri_gbm.so')
+        records={}
+        for name in names:
+            path=self.put(prefix+name,ELF)
+            records[name]={'bytes':len(ELF),'sha256':PROFILE.digest(path)}
+        state={'id':'mesa-26.3.1-nv12-r1','prefix':'/'+prefix.rstrip('/'),
+               'archive_sha256':'71de3e04dac44500128e1d004bad4f394394c05b18548c71cd9fe9ca5d0ae8ee',
+               'files':records,'symlinks':{}}
+        for name in ('mesa.json',prefix+'component.json'):
+            self.put(name,json.dumps(state).encode())
+        self.assertEqual(self.inspect(mesa_component=self.root/'mesa.json')['mesa']['id'],state['id'])
+        (self.root/prefix/names[0]).write_bytes(b'changed')
+        with self.assertRaises(ValueError):self.inspect(mesa_component=self.root/'mesa.json')
+        state['files']={};self.put('mesa.json',json.dumps(state).encode())
+        with self.assertRaisesRegex(ValueError,'four'):self.inspect(mesa_component=self.root/'mesa.json')
+
+    def test_dim_component_revalidates_source_bytes_and_rejects_enable_marker(self):
+        self.complete()
+        spec=importlib.util.spec_from_file_location('dim_packager',REPO/'image/prepare-dim.py')
+        dim=importlib.util.module_from_spec(spec);spec.loader.exec_module(dim)
+        receipt=dim.install(self.root)
+        self.put('dim.json',json.dumps(receipt).encode())
+        self.assertEqual(self.inspect(dim_component=self.root/'dim.json')['dim']['state'],'installed-prototype-gated')
+        self.put('etc/lumenos/sensors/enable-dim-prototype')
+        with self.assertRaisesRegex(ValueError,'provisioned state'):
+            self.inspect(dim_component=self.root/'dim.json')
 
     def test_unreleased_ui_is_unavailable_and_refuses_leftover_app(self):
         self.complete()
