@@ -93,7 +93,7 @@ def file_record(root, name, elf=False):
             "bytes": path.stat().st_size, "sha256": digest(path)}
 
 
-def inspect_root(root, kernel_release, package_manifest, image, dtb):
+def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0):
     root = Path(root).resolve(strict=True)
     # Refuse known per-unit data in generic output. Test lexically too: dangling
     # links at these paths are not acceptable substitutes for absent firmware.
@@ -134,6 +134,15 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb):
     for name in ("etc/asound.conf", "var/lib/alsa/asound.state", "usr/local/sbin/mirror-firstboot"):
         files.append(file_record(root, name))
     files.extend(file_record(root, name) for name in RUNTIME_FILES)
+    for name in RUNTIME_FILES:
+        path = image_path(root, name)
+        while True:
+            info = path.stat()
+            if info.st_uid != owner or stat.S_IMODE(info.st_mode) & 0o022:
+                raise ValueError(f"compositor path must be root-owned/non-writable by others: {name}")
+            if path == root:
+                break
+            path = path.parent
     config = configparser.ConfigParser(interpolation=None)
     config.read_string(image_path(root, RUNTIME_FILES[0]).read_text())
     for section, key, value in (("core", "backend", "drm"), ("core", "renderer", "gl"),

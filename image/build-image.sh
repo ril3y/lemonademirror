@@ -74,8 +74,15 @@ rm -f "$ROOT/lib/modules/$KVER/build" "$ROOT/lib/modules/$KVER/source"
 in_root depmod -a "$KVER"
 
 echo "== 4/7 LemonadeMirror files and services"
-cp -a "$REPO/rootfs/overlay/." "$ROOT/"
+# System files must not inherit the checkout user's UID (mirror is normally
+# UID1000 in the image). In particular the compositor has privileged VT hooks.
+cp -a --no-preserve=ownership "$REPO/rootfs/overlay/." "$ROOT/"
+chmod 755 "$ROOT" "$ROOT/usr" "$ROOT/usr/local" "$ROOT/usr/local/sbin" \
+    "$ROOT/etc" "$ROOT/etc/systemd" "$ROOT/etc/systemd/system" \
+    "$ROOT/etc/xdg" "$ROOT/etc/xdg/weston"
 chmod 755 "$ROOT"/usr/local/sbin/* "$ROOT"/usr/local/bin/*
+chmod 644 "$ROOT/etc/xdg/weston/weston.ini" \
+    "$ROOT/etc/systemd/system/lumenos-compositor.service"
 cat > "$ROOT/etc/fstab" <<FSTAB
 LABEL=MIRRORROOT  /     ext4   defaults,noatime  0 1
 tmpfs             /tmp  tmpfs  defaults,nosuid,nodev,mode=1777  0 0

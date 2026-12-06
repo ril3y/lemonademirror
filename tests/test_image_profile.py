@@ -23,6 +23,11 @@ class ImageProfile(unittest.TestCase):
         p = self.root / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
+        p.chmod(0o644)
+        parent = p.parent
+        while parent != self.root:
+            parent.chmod(0o755)
+            parent = parent.parent
         return p
 
     def test_absolute_symlink_uses_image_root(self):
@@ -55,7 +60,15 @@ class ImageProfile(unittest.TestCase):
         self.put("dtb", bytes.fromhex("d00dfeed") + struct.pack(">I", 8))
 
     def inspect(self):
-        return PROFILE.inspect_root(self.root, "test", self.root / "packages.json", self.root / "Image", self.root / "dtb")
+        import os
+        return PROFILE.inspect_root(self.root, "test", self.root / "packages.json", self.root / "Image", self.root / "dtb", owner=os.geteuid())
+
+    def test_privileged_helper_must_not_be_group_writable(self):
+        self.complete()
+        helper = self.root / "usr/local/sbin/mirror-compositor"
+        helper.chmod(0o775)
+        with self.assertRaisesRegex(ValueError, "non-writable"):
+            self.inspect()
 
     def test_complete_fixture_and_missing_transitive_module(self):
         self.complete()

@@ -12,6 +12,9 @@ do not certify live GPU rendering or byte-reproducibility across two builds.
 `lumenos-compositor.service` uses a local PAM/logind session as `mirror` on
 tty2. The image reserves tty2 for this service; tty1 and serial remain diagnostic
 consoles. Its narrowly scoped privileged pre/post helpers activate tty2/tty1.
+The builder installs system overlay files with root ownership and checks that
+the compositor helper/config/unit and their ancestors cannot be rewritten by
+the unprivileged user; do not preserve checkout-user ownership when staging them.
 The unit has no networking/SSH/critical-firstboot dependency and never restarts
 automatically. A failed graphical launch must not withhold network access.
 
