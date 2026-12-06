@@ -72,7 +72,7 @@ def client_environment(record, current, uid, runtime_info=None):
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700:
         raise ValueError('invalid compositor user runtime directory')
     # Configuration forces Wayland/OpenGL. It is not a runtime renderer receipt.
-    prefixes = ('QT_', 'QSG_', 'QML_', 'MESA_', 'LIBGL_', 'GALLIUM_', 'EGL_', '__EGL_', 'GBM_')
+    prefixes = ('LD_', 'ETNA_', 'DRI_', 'QT_', 'QSG_', 'QML_', 'MESA_', 'LIBGL_', 'GALLIUM_', 'EGL_', '__EGL_', 'GBM_')
     env = {k: v for k, v in current.items() if not k.startswith(prefixes)
            and k not in ('DISPLAY', 'WAYLAND_SOCKET', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'NOTIFY_SOCKET', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DRIRC_CONFIGDIR')}
     env.update(XDG_RUNTIME_DIR=str(runtime), WAYLAND_DISPLAY='wayland-lumenos',
@@ -85,12 +85,14 @@ def client_environment(record, current, uid, runtime_info=None):
 def main():
     installed_release()
     result = subprocess.run(['/usr/local/sbin/mirror-compositor', '--health'],
-                            check=True, capture_output=True, text=True, timeout=5)
+                            check=True, capture_output=True, text=True, timeout=5,
+                            env={"PATH":"/usr/bin:/bin","LANG":"C","LC_ALL":"C"})
     # --health independently checks current boot/process generation/devices/socket.
     health=json.loads(result.stdout)
     env = client_environment(health, os.environ, os.geteuid())
     selected=json.loads(subprocess.run(['/usr/local/sbin/lumenos-graphics-profile'],
-                        check=True,capture_output=True,text=True,timeout=10).stdout)
+                        check=True,capture_output=True,text=True,timeout=10,
+                        env={"PATH":"/usr/bin:/bin","LANG":"C","LC_ALL":"C"}).stdout)
     if selected['id']!=health.get('graphics_profile','stock'):
         raise ValueError('UI/compositor graphics profiles disagree; restart session')
     env.update(selected['environment'])

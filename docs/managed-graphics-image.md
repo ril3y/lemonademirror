@@ -38,6 +38,11 @@ SHA256SUMS.files; the staged-image checker rechecks their actual installed bytes
 Image hashes must come from a real completed image build; this integration did
 not rebuild a rootfs or claim new flashable-image hashes.
 
+Local archives must be regular files: nonblocking/no-follow open, held-fd fstat,
+exact size and change checks precede/guard the bounded read. FIFOs/directories/
+symlinks refuse promptly. Recursive installed directories are normalized0755,
+including under umask002; this is covered by an explicit regression fixture.
+
 ## Explicit graphics session profile
 
 The root-owned graphics-profile file accepts only `stock` or
@@ -51,6 +56,12 @@ prefix's LD_LIBRARY_PATH, EGL vendor JSON, GBM backend directory and drirc data.
 The compositor and UI apply these AFTER stripping inherited Mesa/GL/GBM/EGL/LD
 overrides. The existing UI artifact lock remains explicitly unreleased; no sibling
 source build or simulated installed app is introduced.
+
+Sanitization strips **all LD_ and ETNA_ variables**, DRI_ selectors (including
+DRI_PRIME), and the existing Mesa/EGL/GBM overrides. Profile/health/loginctl
+control subprocesses get a minimal PATH/LANG/LC_ALL environment too: stripping
+only the eventual renderer environment would still leave helper processes
+exposed to inherited loader hooks such as LD_AUDIT.
 
 The compositor's bounded readiness gate still requires its own current-boot child,
 GC600 hardware renderer, active seat/VT, LCDIF and etnaviv FDs and live socket.

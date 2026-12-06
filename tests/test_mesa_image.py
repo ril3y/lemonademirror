@@ -9,10 +9,13 @@ import lzma
 import os
 from pathlib import Path
 import struct
+import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 REPO=Path(__file__).resolve().parents[1]
 def load(name,path):
@@ -22,6 +25,7 @@ def load(name,path):
 PREP=load('mesa_prepare','image/prepare-mesa.py')
 PROFILE=load('graphics_profile','rootfs/overlay/usr/local/sbin/lumenos-graphics-profile')
 GATE=load('graphics_gate','rootfs/overlay/usr/local/sbin/mirror-compositor')
+UI=load('graphics_ui','rootfs/overlay/usr/local/sbin/lumenos-ui-launch')
 
 
 def fixture(extra=None):
@@ -76,6 +80,26 @@ class MesaImage(unittest.TestCase):
     def test_bad_archive_refused_before_unpack(self):
         lock=json.loads((REPO/'build/locks/mesa.json').read_text());p=self.root/'bad';p.write_bytes(b'bad')
         with self.assertRaisesRegex(ValueError,'SHA256'):PREP.source_bytes(lock,p)
+
+    def test_fifo_directory_and_symlink_sources_refuse_without_blocking(self):
+        fifo=self.root/'fifo';os.mkfifo(fifo)
+        regular=self.root/'regular';regular.write_bytes(b'x')
+        link=self.root/'link';link.symlink_to(regular)
+        for path in (fifo,self.root,link):
+            with self.subTest(path=path):
+                run=subprocess.run([sys.executable,'-I',str(REPO/'image/prepare-mesa.py'),
+                    '--archive',str(path),'--verify-only'],capture_output=True,text=True,timeout=2)
+                self.assertNotEqual(run.returncode,0)
+                self.assertIn('REFUSED:',run.stderr)
+
+    def test_umask002_does_not_leave_group_writable_intermediate_directories(self):
+        previous=os.umask(0o002)
+        try:prefix,config=self.install()
+        finally:os.umask(previous)
+        for path in prefix.rglob('*'):
+            if path.is_dir() and not path.is_symlink():
+                self.assertEqual(path.stat().st_mode&0o777,0o755,str(path))
+        self.assertEqual(len(PROFILE.profile(config,prefix,os.geteuid(),self.root)['mappings']),4)
 
     def test_unpack_aarch64_and_paths(self):
         body,lock=fixture();files,links=PREP.unpack(body,lock['archive_prefix'])
@@ -133,10 +157,26 @@ class MesaImage(unittest.TestCase):
 
     def test_clean_environment_removes_global_loader_overrides(self):
         with patch.dict(os.environ,{'LD_PRELOAD':'evil','LD_LIBRARY_PATH':'evil',
+                        'LD_AUDIT':'evil','LD_DEBUG':'all','ETNA_MESA_DEBUG':'evil','DRI_PRIME':'1',
                         '__EGL_VENDOR_LIBRARY_FILENAMES':'evil','DRIRC_CONFIGDIR':'evil'}):
             env=GATE.clean_environment(self.root)
-        for key in ('LD_PRELOAD','LD_LIBRARY_PATH','__EGL_VENDOR_LIBRARY_FILENAMES','DRIRC_CONFIGDIR'):
+        for key in ('LD_PRELOAD','LD_LIBRARY_PATH','LD_AUDIT','LD_DEBUG','ETNA_MESA_DEBUG','DRI_PRIME',
+                    '__EGL_VENDOR_LIBRARY_FILENAMES','DRIRC_CONFIGDIR'):
             self.assertNotIn(key,env)
+
+    def test_control_helpers_do_not_inherit_loader_or_feature_overrides(self):
+        selected={'id':'stock','environment':{},'mappings':{}}
+        environment={'LD_AUDIT':'evil','ETNA_MESA_DEBUG':'evil','DRI_PRIME':'1'}
+        with patch.dict(os.environ,environment),patch.object(GATE.subprocess,'run',return_value=SimpleNamespace(stdout=json.dumps(selected)))as run:
+            self.assertEqual(GATE.read_graphics_profile()['id'],'stock')
+            self.assertEqual(set(run.call_args.kwargs['env']),{'PATH','LANG','LC_ALL'})
+        replies=[SimpleNamespace(stdout='{"graphics_profile":"stock"}'),SimpleNamespace(stdout=json.dumps(selected))]
+        with patch.dict(os.environ,environment),patch.object(UI,'installed_release'),\
+                patch.object(UI,'client_environment',return_value={}),patch.object(UI.os,'execve'),\
+                patch.object(UI.subprocess,'run',side_effect=replies)as run:
+            UI.main()
+            for call in run.call_args_list:
+                self.assertEqual(set(call.kwargs['env']),{'PATH','LANG','LC_ALL'})
 
 
 if __name__=='__main__':unittest.main()

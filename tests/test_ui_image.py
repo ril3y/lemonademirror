@@ -128,11 +128,13 @@ class UiContracts(unittest.TestCase):
         ready = {'uid': uid, 'state': 'ready', 'socket': '/run/user/1234/wayland-lumenos'}
         info = SimpleNamespace(st_uid=uid, st_mode=stat.S_IFDIR | 0o700)
         env = LAUNCH.client_environment(ready, {'QT_QUICK_BACKEND': 'software', 'LIBGL_ALWAYS_SOFTWARE': '1',
+                                               'LD_AUDIT':'bad','LD_DEBUG':'all','ETNA_MESA_DEBUG':'bad','DRI_PRIME':'1',
                                                'DISPLAY': ':0', 'HOME': '/home/mirror'}, uid, info)
         self.assertEqual(env['XDG_RUNTIME_DIR'], '/run/user/1234')
         self.assertEqual(env['WAYLAND_DISPLAY'], 'wayland-lumenos')
         self.assertEqual(env['QSG_RHI_BACKEND'], 'opengl')
         self.assertNotIn('QT_QUICK_BACKEND', env); self.assertNotIn('LIBGL_ALWAYS_SOFTWARE', env)
+        for key in ('LD_AUDIT','LD_DEBUG','ETNA_MESA_DEBUG','DRI_PRIME'):self.assertNotIn(key,env)
         for bad in [{**ready, 'uid': 1}, {**ready, 'state': 'failed'}, {**ready, 'socket': '/run/user/1000/wayland-0'}]:
             with self.assertRaises(ValueError): LAUNCH.client_environment(bad, {}, uid, info)
 

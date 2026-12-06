@@ -71,7 +71,8 @@ def validate_session(environment, run=subprocess.run, uid=None):
         raise RuntimeError("missing local PAM/logind session")
     props = ("Active", "Remote", "Seat", "TTY", "User")
     proc = run(["loginctl", "show-session", session] + ["--property=" + p for p in props],
-               check=True, capture_output=True, text=True, timeout=5)
+               check=True, capture_output=True, text=True, timeout=5,
+               env={"PATH":"/usr/bin:/bin","LANG":"C","LC_ALL":"C"})
     values = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
     expected = {"Active": "yes", "Remote": "no", "Seat": "seat0", "TTY": "tty2", "User": str(uid)}
     if any(values.get(k) != v for k, v in expected.items()):
@@ -153,7 +154,7 @@ def notify(message):
 
 def clean_environment(runtime):
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("MESA_", "LIBGL_", "GALLIUM_", "EGL_", "__EGL_", "GBM_", "WESTON_"))
+           if not k.startswith(("LD_", "ETNA_", "DRI_", "MESA_", "LIBGL_", "GALLIUM_", "EGL_", "__EGL_", "GBM_", "WESTON_"))
            and k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "NOTIFY_SOCKET",
                          "LD_LIBRARY_PATH", "LD_PRELOAD", "DRIRC_CONFIGDIR")}
     env["XDG_RUNTIME_DIR"] = str(runtime)
@@ -162,7 +163,8 @@ def clean_environment(runtime):
 
 def read_graphics_profile():
     result = subprocess.run(['/usr/local/sbin/lumenos-graphics-profile'],
-                            check=True,capture_output=True,text=True,timeout=10)
+                            check=True,capture_output=True,text=True,timeout=10,
+                            env={"PATH":"/usr/bin:/bin","LANG":"C","LC_ALL":"C"})
     selected=json.loads(result.stdout)
     if selected.get('id') not in ('stock','mesa-26.3.1-nv12-r1'):
         raise RuntimeError('unknown managed graphics profile')

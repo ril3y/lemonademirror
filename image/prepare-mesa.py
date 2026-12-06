@@ -8,6 +8,7 @@ import lzma
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import stat
 import struct
 import tarfile
 import tempfile
@@ -39,8 +40,24 @@ def check_lock(lock):
 def source_bytes(lock, archive=None):
     check_lock(lock)
     if archive is not None:
-        with Path(archive).open('rb') as stream:
-            body = stream.read(lock['archive_bytes'] + 1)
+        # O_NONBLOCK prevents a FIFO from blocking open; fstat rejects every
+        # non-regular object BEFORE reading. Retain this exact fd throughout.
+        fd=os.open(archive,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK)
+        try:
+            before=os.fstat(fd)
+            if not stat.S_ISREG(before.st_mode):raise ValueError('Mesa archive must be a regular file')
+            if before.st_size!=lock['archive_bytes']:raise ValueError('Mesa archive size/SHA256 mismatch')
+            body=bytearray()
+            while len(body)<=lock['archive_bytes']:
+                chunk=os.read(fd,min(1024**2,lock['archive_bytes']+1-len(body)))
+                if not chunk:break
+                body.extend(chunk)
+            after=os.fstat(fd)
+            fields=('st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns')
+            if any(getattr(before,key)!=getattr(after,key)for key in fields):
+                raise ValueError('Mesa archive changed during retained-fd read')
+            body=bytes(body)
+        finally:os.close(fd)
     else:
         url = urlsplit(lock.get('url') or '')
         if url.scheme != 'https' or not url.hostname or url.username or url.password or url.query or url.fragment:
