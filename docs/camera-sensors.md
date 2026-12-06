@@ -27,6 +27,15 @@ loaded. Enabling the prototypes additionally requires loaded-module provenance
 and on-unit simultaneous-reader, reader stop/restart and producer-reconnect
 verification. Patch presence alone does not close the other sampler findings.
 
+On 2026-12-05, Claude reported a user-present test on the live unit (agent-mail
+`20261205T212239-58beb3cc`): two simultaneous `v4l2-ctl --stream-mmap` readers
+of `/dev/video10` both returned rc0 at30.00fps, with no reported busy/STREAMON/
+not-negotiated/invalid errors, while camhub remained active. This closes the
+basic simultaneous-reader unknown for that running instance. It does not by
+itself establish reader stop/restart or producer-reconnect behavior, the loaded
+binary's identity versus the new source-build artifact, or the sampler control/
+format/freshness findings. No service gate was removed on the strength of it.
+
 The condition paths are `/etc/lumenos/sensors/enable-motion-prototype` and
 `/etc/lumenos/sensors/enable-als-windows-prototype`. Generic image validation
 refuses these markers. Their presence is an explicit operator opt-in, **not**
@@ -79,5 +88,5 @@ RAM placement and complete-length checks do not resolve those findings.
 Unconditional ALS must wait for a camhub-owned control policy with bounded
 windows/recovery and affected-frame tagging. Do not treat the partial lifecycle
 fixes or prototype markers as closure of that design. The built kernel
-does contain the pinned v4l2loopback0.13.2 + mirror patch; the actual loaded
-module and concurrent-reader behavior still need target verification.
+does contain the pinned v4l2loopback0.13.2 + mirror patch; loaded-artifact identity
+and the remaining reader lifecycle cases still need target verification.
