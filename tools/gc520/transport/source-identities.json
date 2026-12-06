@@ -1,0 +1,60 @@
+{
+  "scope": "staged6.18.60 UAPI/source; target6.18.60-dirty source equality unproven",
+  "base_revision": "8a22f43509ef0ec6bcbde035f5c3a4eba92156f5",
+  "kernel_inputs": [
+    {
+      "path": "include/uapi/drm/drm.h",
+      "sha256": "9adac9567a18a234770d98a31c6c505a18e2db02fb0eca596730314d86a46549"
+    },
+    {
+      "path": "include/uapi/drm/drm_mode.h",
+      "sha256": "40b502fee0f74fe46366afd7a744e7e125580d55a86167dca3592a7cef009754"
+    },
+    {
+      "path": "include/uapi/drm/etnaviv_drm.h",
+      "sha256": "63226644e8c128a5738b53629a7d33382423c9a759018acfe04c0828c411e860"
+    },
+    {
+      "path": "include/uapi/linux/sync_file.h",
+      "sha256": "1efa644060a2f3f504bcb1e7559d7728ee989fb3412d7b18e437f3c2b7ed6f50"
+    },
+    {
+      "path": "drivers/gpu/drm/etnaviv/etnaviv_gem_submit.c",
+      "sha256": "a29e829ce07c85f1354c08b493c1c5a431750db36ccab46fa374d1f76f05539b"
+    },
+    {
+      "path": "drivers/gpu/drm/etnaviv/etnaviv_gem.c",
+      "sha256": "22368ca5d3173ab8a9f4ac9ad11996876b2eaeedf7d4a03e1ab579fdc69b1522"
+    },
+    {
+      "path": "drivers/gpu/drm/etnaviv/etnaviv_buffer.c",
+      "sha256": "90aee497e423552d9e4bc23614f5c7408d8b369da37fbd9341834e102225f72e"
+    },
+    {
+      "path": "drivers/gpu/drm/etnaviv/common.xml.h",
+      "sha256": "791aa69959409b207a399e2ee92ee5730ad3f06f13063d2cb05c2ab036535283"
+    }
+  ],
+  "target_abi_evidence_sha256": "93a8205d9cba7e1b74de0ec039df7816293618dd946149b1a1f8798f075594fc",
+  "target_libdrm": "2.4.124-2",
+  "libdrm_linked": false,
+  "device_execution": false,
+  "m0_inputs": [
+    {
+      "path": "include/lumenos_etna2d.h",
+      "sha256": "4256c0214d7124b764684b69ce2f4804efa872322714f6737dfd95586ca162bf"
+    },
+    {
+      "path": "src/etna2d.c",
+      "sha256": "e67bbc15f62dfffa63016be1bc17cb9faf185b83b4750088bffb5ea4bd8ac377"
+    },
+    {
+      "path": "src/reference.c",
+      "sha256": "1db5c058dee210379fa1366914ccf98ed321bdce1d8396bdc1bd2cec2cf8994d"
+    },
+    {
+      "path": "tests/mock.c",
+      "sha256": "7c17282e96d5e68cc851b98f26d9a99060a40d329f2697d3cb0af880ef3efd8d"
+    }
+  ]
+}

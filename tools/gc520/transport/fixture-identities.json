@@ -1,0 +1,33 @@
+{
+  "bo_bytes": 4096,
+  "fixtures": [
+    {
+      "case": 1,
+      "expected_crc32": 2404842511,
+      "expected_sha256": "b381b21db910a4995499903a9d46a369f5df3e308c1413aed91e09c798aa8021",
+      "initial_crc32": 3713501591,
+      "initial_sha256": "be4261a1d2267b7413aaf22e0e0128b46ced89cb7bf3de987642b66ba5f49f1f",
+      "source_crc32": 2044969099,
+      "source_sha256": "e336a9b450a4190d626a3736a586dc12580797d727a8bdac26b515e3ebc5a38d"
+    },
+    {
+      "case": 2,
+      "expected_crc32": 442182194,
+      "expected_sha256": "5189ec51c650d18d97d6d24a84bed8cb0a85a0f0823cc4a1b58df238d8ef5e96",
+      "initial_crc32": 3713501591,
+      "initial_sha256": "be4261a1d2267b7413aaf22e0e0128b46ced89cb7bf3de987642b66ba5f49f1f",
+      "source_crc32": 2044969099,
+      "source_sha256": "e336a9b450a4190d626a3736a586dc12580797d727a8bdac26b515e3ebc5a38d"
+    },
+    {
+      "case": 3,
+      "expected_crc32": 895132253,
+      "expected_sha256": "24530599d5b0b9dbf8865b17af1f2a9dfd1d3b28d48b9ee2b48a7f72af88f013",
+      "initial_crc32": 3713501591,
+      "initial_sha256": "be4261a1d2267b7413aaf22e0e0128b46ced89cb7bf3de987642b66ba5f49f1f",
+      "source_crc32": 2044969099,
+      "source_sha256": "e336a9b450a4190d626a3736a586dc12580797d727a8bdac26b515e3ebc5a38d"
+    }
+  ],
+  "scope": "host fixture identities, not GPU proof"
+}
