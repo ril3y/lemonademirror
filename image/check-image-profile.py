@@ -49,6 +49,16 @@ RUNTIME_FILES = (
     "opt/lumenos/dim/lumenos-dim.py", "opt/lumenos/dim/lumenos-presence-cam.py",
     "etc/lumenos/dim.conf", "etc/systemd/system/lumenos-dim.service",
     "etc/systemd/system/lumenos-presence-cam.service",
+    "usr/local/sbin/lumenos-media-play",
+)
+# File presence/ELF checks only: these do not prove VPU registration or playback.
+MEDIA_ELF_FILES = (
+    "usr/bin/gst-launch-1.0", "usr/bin/gst-inspect-1.0",
+    "usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstv4l2codecs.so",
+    "usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstwaylandsink.so",
+    "usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstvideoparsersbad.so",
+    "usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstisomp4.so",
+    "usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstdebugutilsbad.so",
 )
 UI_ELF_FILES = (
     "usr/lib/aarch64-linux-gnu/libQt6Core.so.6",
@@ -135,7 +145,7 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
     packages = json.loads(Path(package_manifest).read_text())
     if packages.get("target_architecture") != "arm64" or not packages.get("packages"):
         raise ValueError("missing arm64 installed-package evidence")
-    files = [file_record(root, name, elf=True) for name in GPU_FILES + UI_ELF_FILES]
+    files = [file_record(root, name, elf=True) for name in GPU_FILES + UI_ELF_FILES + MEDIA_ELF_FILES]
     module_base = f"lib/modules/{kernel_release}/"
     deps = {}
     for line in image_path(root, module_base + "modules.dep").read_text().splitlines():

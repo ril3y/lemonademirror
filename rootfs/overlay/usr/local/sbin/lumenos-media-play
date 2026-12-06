@@ -1,0 +1,77 @@
+#!/usr/bin/python3
+"""Opt-in fixed Hantro/DMA-BUF file player for the managed compositor session.
+
+No automatic service, new compositor, profile switch, converter or decoder fallback.
+The renderer/codec/presentation result still needs actual runtime qualification.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+
+
+def playback_command(fd):
+    # Pass an inherited numeric fd, not arbitrary filename text in Gst grammar.
+    return ['/usr/bin/gst-launch-1.0', '-m', '-v', 'filesrc', f'location=/proc/self/fd/{int(fd)}',
+            '!', 'qtdemux', '!', 'h264parse', '!', 'v4l2slh264dec', '!',
+            'video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format=NV12', '!',
+            'queue', 'max-size-buffers=3', 'max-size-bytes=0', 'max-size-time=0', '!',
+            'fpsdisplaysink', 'text-overlay=false', 'video-sink=waylandsink fullscreen=true', 'sync=true']
+
+
+def environment(health, selected, current, uid, info):
+    if uid == 0 or health.get('state') != 'ready' or health.get('uid') != uid:
+        raise ValueError('media requires the unprivileged ready compositor user')
+    runtime = Path('/run/user') / str(uid)
+    if health.get('socket') != str(runtime / 'wayland-lumenos'):
+        raise ValueError('media socket differs from managed compositor')
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700:
+        raise ValueError('media runtime directory is not private')
+    if selected.get('id') != 'mesa-26.3.1-nv12-r1' or health.get('graphics_profile') != selected['id']:
+        raise ValueError('strict NV12 media requires the explicitly selected candidate session')
+    prefixes = ('LD_', 'ETNA_', 'DRI_', 'MESA_', 'LIBGL_', 'GALLIUM_', 'EGL_', '__EGL_',
+                'GBM_', 'GST_', 'QT_', 'QSG_', 'QML_')
+    removed = {'DISPLAY', 'WAYLAND_DISPLAY', 'WAYLAND_SOCKET', 'WAYLAND_DEBUG',
+               'XDG_RUNTIME_DIR', 'NOTIFY_SOCKET', 'DRI_PRIME', 'DRIRC_CONFIGDIR'}
+    env = {k: v for k, v in current.items() if not k.startswith(prefixes) and k not in removed}
+    env.update(selected['environment'])  # Root-owned selector, only after cleanup.
+    env.update(XDG_RUNTIME_DIR=str(runtime), WAYLAND_DISPLAY='wayland-lumenos',
+               XDG_SESSION_TYPE='wayland',
+               GST_DEBUG_NO_COLOR='1', GST_DEBUG='0')
+    return env
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--clip', type=Path, required=True)
+    args = parser.parse_args()
+    if os.geteuid() == 0:
+        raise ValueError('run media as the compositor user, not root')
+    def query(command):
+        return json.loads(subprocess.run(command, check=True, capture_output=True, text=True, timeout=10,
+                          env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C'}).stdout)
+    health = query(['/usr/local/sbin/mirror-compositor', '--health'])
+    selected = query(['/usr/local/sbin/lumenos-graphics-profile'])
+    runtime = Path('/run/user') / str(os.geteuid())
+    env = environment(health, selected, os.environ, os.geteuid(), runtime.lstat())
+    if not stat.S_ISREG(args.clip.lstat().st_mode):
+        raise ValueError('clip must be a regular non-symlink file')
+    fd = os.open(args.clip, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise ValueError('opened clip is not a regular file')
+    try:
+        os.set_inheritable(fd, True)
+        command = playback_command(fd)
+        os.execve(command[0], command, env)
+    finally:
+        os.close(fd)  # only runs if exec fails/returns; real exec inherits the fd
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        raise SystemExit('media playback refused: ' + str(error))

@@ -1,0 +1,5 @@
+# Fixed managed Hantro/DMA-BUF graph; never an optional package intersection.
+gstreamer1.0-tools
+gstreamer1.0-plugins-base
+gstreamer1.0-plugins-good
+gstreamer1.0-plugins-bad

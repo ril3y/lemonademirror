@@ -21,14 +21,14 @@ claim follows from matching a board model).
 
 ## Write / preserve set
 
-Install writes **exactly** three things; everything else is preserved byte-for-byte. LBAs are
+Install writes **#9 plus personalized #4**. A pristine provisioning may additionally require the separately reviewed final env transaction; an already provisioned unit preserves its verified working env byte-for-byte. Everything else stays preserved. LBAs are
 512 B, GPT numbering is the authority (`#4` = `mmc 2:4`; a Linux node name is not the target).
 
 | # | Name | First→Last LBA | Policy |
 |---|------|----------------|--------|
 | 1 | dtbo_a | 16384→24575 | **preserve** |
 | 2 | dtbo_b | 24576→32767 | **preserve** |
-| 3 | boot_a | 32768→163839 | **preserve** — firstboot extracts the **TAS5806/5805 amp DSP tables** from it |
+| 3 | boot_a | 32768→163839 | **preserve** — host-side per-unit provisioning derives the **TAS5806/5805 amp DSP tables** from it; firstboot does not install amp tables |
 | 4 | boot_b | 163840→294911 | **WRITE** — personalized FAT16 image |
 | 5 | misc | 294912→303103 | **preserve** — Android BCB/slot metadata; do not touch |
 | 6 | metadata | 303104→307199 | **preserve** |
@@ -87,7 +87,9 @@ WIFI_SSID/PASSWORD out of logs and shared manifests.
    hash of *that prefix*. On any failure, stop (do not advance).
 3. **C — write #4** personalized FAT16; durably complete + verify exact bytes and contents; confirm
    protected extents still equal the before-state.
-4. **D — publish persistence LAST.** Prior-art stock-UART path (shown, **not** executed):
+4. **D — persistence is conditional.** On a reflash, read/verify the existing complete 4096-byte env record and the reviewed guarded `bootcmd`, retain its before-hash, and **do not rewrite it**. Keep GPT GUIDs and the `/boot.scr` entry path stable; replace the personalized script inside #4. A fresh rootfs also needs valid firstboot settings in #4: a previous firstboot may already have consumed/wiped them. A root-only write is not a complete pristine re-provisioning recipe.
+
+   Only for a pristine/explicitly approved provisioning that needs a new entry, publish env **LAST**, after durable and independently verified #9/#4 receipts. Prior-art stock-UART path (illustrative, **not** the production guarded dispatcher):
    `setenv bootcmd 'mmc dev 2; fatload mmc 2:4 0x40800000 /boot.scr; source 0x40800000'` →
    `printenv` (verify exact) → `saveenv`. Env backend = MMC single-copy, 4096 B at HW0 `0x400000`
    (LBA `0x2000`), no redundancy; virgin record is all-zero/invalid-CRC. **Our RAM backup build is
@@ -99,11 +101,10 @@ WIFI_SSID/PASSWORD out of logs and shared manifests.
    acceptance test. Do raw byte-acceptance checks *before* letting Linux firstboot run (after which
    prefixes legitimately change).
 
-**Atomicity hazards remain:** neither `saveenv` nor a 4096 B write is a proven atomic transaction;
+**Atomicity hazards remain:** an offline record avoids reliance on the RAM build's env backend but does not make a 4096-byte eMMC write atomic. Neither `saveenv` nor an offline 4096 B write is a proven atomic transaction;
 readback doesn't remove the interruption window; a partially-installed unit may lose the Android
 fallback. The semicolon-sequenced `bootcmd` can run `source`/`booti` on stale RAM after a failed
-`fatload` — a production recipe should use a load-success-checked dispatcher, tested in the actual
-stock parser. Stable cross-power-loss recovery is exactly the open **G1** gate. The UMS
+`fatload` — the reviewed flow uses a load-success-checked outer dispatcher and a **single physical-line AND-list** inside `boot.scr`, tested in the stock parser. Newlines are not a substitute for `&&`: the stock script parser can continue after a failed load. Preserve the accepted existing guarded env on this unit; do not re-create it from a terse prose example. Stable cross-power-loss recovery is exactly the open **G1** gate. The UMS
 SYNCHRONIZE-CACHE/fsync stubs from the restore handoff must be fixed in the writable firmware.
 
 ## AVB / verity — what this path actually checks

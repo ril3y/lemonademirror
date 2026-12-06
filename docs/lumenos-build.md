@@ -601,3 +601,73 @@ and [console/panel edge diagnosis](display-edge-diagnosis.md). Kernel/DTS resear
 is in [kernel/display optimization](lumenos-kernel-display-optimization.md) and
 [GC520 follow-up](lumenos-gc520-followup.md). Held lemonshatter SDP/restore files
 remain unchanged; no real GUI device-write commands are introduced here.
+
+
+### Mesa / managed media integration review and remaining gates
+
+The Mesa candidate input is exactly `mesa-26.3.1-nv12-r1.arm64.tar.xz`, 3,853,576 bytes,
+SHA-256 `71de3e04dac44500128e1d004bad4f394394c05b18548c71cd9fe9ca5d0ae8ee`.
+The approved installer treats it only as data and relocates it to
+`/opt/lumenos/mesa/26.3.1-nv12-r1`. All four DSOs retain their original bytes and have no
+RPATH/RUNPATH in the audited artifact. Keep the complete associated Mesa data, particularly
+`share/drirc.d/00-mesa-defaults.conf`; set the trusted private `DRIRC_CONFIGDIR` along with
+`LD_LIBRARY_PATH`, `GBM_BACKENDS_PATH` and the private GLVND vendor JSON. System Debian Mesa,
+its loader cache and GLVND dispatcher remain intact. Installing both stacks is deliberate;
+do not overwrite a system `.so`, add a global library-path configuration, or export these
+settings to unrelated services.
+
+Managed compositor and UI clients remove inherited loader/feature/device overrides **before**
+selecting the root-owned profile. This includes all `LD_*`, `ETNA_*` (notably
+`ETNA_MESA_DEBUG`), and `DRI_PRIME`, as well as the existing Mesa/EGL/GBM overrides.
+Compositor readiness requires fresh child renderer evidence plus all four private DSOs mapped
+from the expected paths and matching installed inodes. A unit's timeout/parent PID is not
+Weston's PID. Missing/mixed mappings refuse readiness; they do not trigger silent fallback.
+
+The source tree now has an opt-in `/usr/local/sbin/lumenos-media-play --clip FILE` proposal
+for the same unprivileged managed session. It consumes an explicit regular H.264/MP4 file,
+uses the selected root-owned profile after its own cleanup, and runs the fixed graph:
+
+```
+filesrc -> qtdemux -> h264parse -> v4l2slh264dec
+  -> video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format=NV12
+  -> queue(max-size-buffers=3) -> fpsdisplaysink(text-overlay=false, waylandsink, sync=true)
+```
+
+There is no new autoplay service, compositor, profile switch, software decoder, `videoconvert`,
+`glupload` or `glvideoflip`. The supplied file is passed using an inherited fd rather than
+arbitrary filename text in GStreamer's parser. The media helper refuses a stock/mismatched
+profile. It is not a Qt video embedding solution and does not change kiosk-shell framing.
+The known nonfatal fullscreen startup assertion in the qualified command remains an explicit
+launcher/runtime follow-up, not a claim that the trial was warning-free.
+
+The graph's GStreamer packages must be **required**, not merely inherited from the optional
+reference-package intersection. Offline image checks include the player/inspection binaries
+and decoder, Wayland sink, parser, demux and FPS plugin ELFs. File presence establishes neither
+VPU factory registration nor successful decoding: re-check those in the actual managed target
+session. Qt `VideoOutput`/Multimedia is not automatically this verified Hantro path.
+
+The original `/home/mirror/mesa-candidates/...` display-runtime pass does **not** qualify the
+relocated `/opt` deployment or this new wrapper automatically. The generic stock profile remains
+explicit until a supervised `/opt` managed-session test confirms renderer/version, all four
+DSO mappings, live LINEAR NV12 advertisement/import, EOS/presentation intervals and kernel errors.
+After that result, promote the explicit default profile through the normal image review; do not
+call the stock-default image an already-qualified NV12 default. No profile is promoted by the
+offline unit tests. A staged-target link/symbol audit against the final image libraries should
+precede that panel test; it is still distinct from EGL/DRM runtime qualification.
+
+Keep the measured baseline on the running legacy CMA128 kernel first. More CMA is an allocation
+budget, not free GPU bandwidth. The earlier 30fps trial's **video viewport was 1080x607**, within
+a 1080x1920 window, so full-panel video plus Qt at 30/60Hz is still a separate measurement.
+Keep rotation owned by the compositor (it can be folded into a draw; actual pass count still
+needs measurement), and preserve the YUV-tiler RS_CONFIG fix; do not
+ship speculative clock, TS, LINEAR_PE, tiled-NV12 or separate-rotation-pass changes as optimizations.
+See `lumenos-gpu-optimization.md` for the ranked proposals and bandwidth-model limitations.
+
+Install policy remains **userdata #9 + personalized boot_b #4**, with a separate env-last
+transaction only when provisioning requires one. Preserve an accepted existing env during
+reflash. Preserve boot_a #3, super/vendor_a, vbmeta, misc, metadata, presistdata, fbmisc, dtbo,
+all GPT structures/GUIDs/gaps/tail, boot0/boot1/keyblob, RPMB, persistent MMC configuration and
+fuses. The source kernel Image/DTB/modules must remain a matched set; personalize the final
+boot script from the actual target's #9 GUID and hash the final FAT image. This remains a
+single ext4-root bootstrap, not immutable A/B OTA. The held lemonshatter restore/SDP/lib/main
+files were not changed by this integration review.

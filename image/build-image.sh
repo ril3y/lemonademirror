@@ -100,6 +100,7 @@ python3 "$REPO/image/check-image-packages.py" plan \
     --required "$REPO/image/required-gpu-packages.txt" \
     --required "$REPO/image/required-ui-packages.txt" \
     --required "$REPO/image/required-dim-packages.txt" \
+    --required "$REPO/image/required-media-packages.txt" \
     --available "$WORK/available.txt" --output "$WORK/install.txt"
 mapfile -t INSTALL_PACKAGES < "$WORK/install.txt"
 in_root apt-get install -y --no-install-recommends "${INSTALL_PACKAGES[@]}"

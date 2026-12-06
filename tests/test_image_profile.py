@@ -46,7 +46,7 @@ class ImageProfile(unittest.TestCase):
             PROFILE.file_record(self.root, "x86", True)
 
     def complete(self):
-        for name in PROFILE.GPU_FILES + PROFILE.UI_ELF_FILES:
+        for name in PROFILE.GPU_FILES + PROFILE.UI_ELF_FILES + PROFILE.MEDIA_ELF_FILES:
             self.put(name, ELF)
         for name in PROFILE.AUDIO_MODULES:
             self.put("lib/modules/test/" + name, ELF)
