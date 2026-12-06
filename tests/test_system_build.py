@@ -21,11 +21,23 @@ cmp = load('compare-builds')
 pkg = load('package-system')
 inputs = load('prepare-userspace')
 metadata = load('normalize-image-metadata')
+root_spec = importlib.util.spec_from_file_location('rootfs_receipt', REPO/'image/rootfs-receipt.py')
+root_receipt = importlib.util.module_from_spec(root_spec);root_spec.loader.exec_module(root_receipt)
 spec = importlib.util.spec_from_file_location('system_dependency_policy', REPO/'image/audit-mesa-dependencies.py')
 dependencies = importlib.util.module_from_spec(spec);spec.loader.exec_module(dependencies)
 
 
 class SystemContracts(unittest.TestCase):
+    def test_expanded_root_receipt_binds_ext4_length_and_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'root.img';data=bytearray(4096)
+            struct.pack_into('<I',data,1024+4,1);struct.pack_into('<I',data,1024+24,2)
+            data[1024+56:1024+58]=b'\x53\xef';path.write_bytes(data)
+            receipt=root_receipt.inspect(path)
+            self.assertEqual(receipt['bytes'],4096);self.assertEqual(receipt['sha256'],hashlib.sha256(data).hexdigest())
+            path.write_bytes(data+b'bad length')
+            with self.assertRaisesRegex(ValueError,'length'):root_receipt.inspect(path)
+
     def test_fat_metadata_does_not_change_slot_or_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'boot.img'; data = bytearray(4096)
@@ -142,6 +154,7 @@ class SystemContracts(unittest.TestCase):
             {'package':p,'architecture':'arm64','version':'fixture'} for p in sorted(required)]}
         (image/'web-component.json').write_text(json.dumps(web))
         (image/'image-web-packages.json').write_text(json.dumps(component['web_packages']))
+        (image/'rootfs-layout.json').write_text(json.dumps({'schema':1,'filesystem':'ext4','bytes':4096,'block_bytes':4096,'sha256':'a'*64}))
         (image / 'build-components.json').write_text(json.dumps(component))
         (image / 'mirror-rootfs.img.xz').write_bytes(b'generic compressed image fixture')
         (image / 'mirror-boot.img').write_bytes(b'generic base boot fixture')

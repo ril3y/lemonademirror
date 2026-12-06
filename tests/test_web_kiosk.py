@@ -175,6 +175,7 @@ class Http(unittest.TestCase):
                 with opener.open(base + '/ui/lumenos-ui/?kiosk=1') as response:
                     self.assertIn(b'LumenOS', response.read())
                     self.assertIn('camera=()', response.headers['Permissions-Policy'])
+                    self.assertTrue(response.url.endswith('?kiosk=1&input=native'))
                 with opener.open(base + '/ui/lumenos-ui/state.json') as response:
                     self.assertTrue(json.load(response)['awake'])
                 for path in ('/../../etc/passwd', '/ui/lumenos-ui/lumenos-brief.py', '/design/', '/ui/lumenos-ui/tests/browser.html'):

@@ -33,7 +33,7 @@ def package(kernel, image, output):
     # Verify every declared generic image artifact, not only neighboring filenames.
     declared = json.loads((image / 'artifact-manifest.json').read_text())['artifacts']
     names = [entry['name'] for entry in declared]
-    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json', 'mesa-component.json', 'mesa-static-dependencies.json', 'web-component.json', 'image-web-packages.json'} <= set(names):
+    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json', 'mesa-component.json', 'mesa-static-dependencies.json', 'web-component.json', 'image-web-packages.json', 'rootfs-layout.json'} <= set(names):
         raise ValueError('missing/duplicate required image artifact records')
     for entry in declared:
         if Path(entry['name']).name != entry['name'] or (image / entry['name']).is_symlink() or digest(image / entry['name']) != entry['sha256']:

@@ -350,7 +350,7 @@ def main(argv=None):
         else:
             directory = Path(args.directory)
             names = ["mirror-rootfs.img.xz", "mirror-boot.img", "build-components.json", "image-gpu-packages.json",
-                     "mesa-component.json", "mesa-static-dependencies.json", "web-component.json", "image-web-packages.json"]
+                     "mesa-component.json", "mesa-static-dependencies.json", "web-component.json", "image-web-packages.json", "rootfs-layout.json"]
             names.extend(n for n in ("userspace-inputs.json", "installed-packages.tsv",
                                       "kernel-build.json", "kernel-checks.json", "ui-component.json",
                                       "image-ui-packages.json", "dim-component.json") if (directory / n).is_file())

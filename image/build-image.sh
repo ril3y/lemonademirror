@@ -247,6 +247,7 @@ E2FSPROGS_FAKE_TIME="$SOURCE_DATE_EPOCH" mkfs.ext4 -q -F -L MIRRORROOT -b 4096 \
     -E lazy_itable_init=0,lazy_journal_init=0,hash_seed=18ed1782-12a9-4599-a86d-18315bec25f8 \
     -d "$ROOT" "$OUT/mirror-rootfs.img"
 e2fsck -fn "$OUT/mirror-rootfs.img"
+python3 -I "$REPO/image/rootfs-receipt.py" --image "$OUT/mirror-rootfs.img" --output "$OUT/rootfs-layout.json"
 
 truncate -s ${BOOT_MIB}M "$OUT/mirror-boot.img"
 mkfs.vfat --invariant -F 16 -n MIRRORBOOT "$OUT/mirror-boot.img" >/dev/null
@@ -268,7 +269,7 @@ python3 "$REPO/image/check-image-profile.py" artifacts --directory "$OUT"
     build-components.json image-gpu-packages.json artifact-manifest.json \
     userspace-inputs.json installed-packages.tsv > SHA256SUMS.files
   sha256sum ui-component.json image-ui-packages.json mesa-component.json \
-    mesa-static-dependencies.json dim-component.json web-component.json image-web-packages.json >> SHA256SUMS.files
+    mesa-static-dependencies.json dim-component.json web-component.json image-web-packages.json rootfs-layout.json >> SHA256SUMS.files
   if [[ -n "$KERNEL_DIST" ]]; then sha256sum kernel-build.json kernel-checks.json >> SHA256SUMS.files; fi )
 du -h "$OUT"/*
 echo "image ready: $OUT"
