@@ -1,0 +1,35 @@
+From 91675a984a60c361cf3a7dd63811b64d04287bea Mon Sep 17 00:00:00 2001
+From: Christian Gmeiner <cgmeiner@igalia.com>
+Date: Sun, 15 Nov 2026 12:17:58 +0100
+Subject: [PATCH] etnaviv/rs: Reset RS_CONFIG before YUV tiler kick
+
+The YUV tiler inherits RS_CONFIG from the previous resolve operation.
+When the previous operation is a stencil clear with S8 as the source
+format, the YUV tiler kick hangs the GPU.
+
+Reset RS_CONFIG to a known value before starting the YUV tiler.
+
+Fixes: 042138093f6 ("etnaviv: Add multi-planar YUV support")
+Signed-off-by: Christian Gmeiner <cgmeiner@igalia.com>
+Reviewed-by: Daniel Lang <dalang@gmx.at>
+Tested-by: Gert Wollny <gert.wollny@collabora.com>
+Part-of: <https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46318>
+---
+ src/gallium/drivers/etnaviv/etnaviv_rs.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/gallium/drivers/etnaviv/etnaviv_rs.c b/src/gallium/drivers/etnaviv/etnaviv_rs.c
+index 8baa8360c62c..2956cd7be379 100644
+--- a/src/gallium/drivers/etnaviv/etnaviv_rs.c
++++ b/src/gallium/drivers/etnaviv/etnaviv_rs.c
+@@ -1003,6 +1003,7 @@ etna_emit_yuv_tiler_state_rs(struct etna_context *ctx, struct etna_yuv_config *c
+    etna_yuv_emit_plane(ctx, config->dst, ETNA_PENDING_WRITE, VIVS_YUV_DEST_BASE, VIVS_YUV_DEST_STRIDE);
+ 
+    /* configure RS */
++   etna_set_state(stream, VIVS_RS_CONFIG, 0);
+    etna_set_state(stream, VIVS_RS_SOURCE_STRIDE, 0);
+    etna_set_state(stream, VIVS_RS_CLEAR_CONTROL, 0);
+ 
+-- 
+GitLab
+
