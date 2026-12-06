@@ -115,6 +115,9 @@ gesture/PIR feeder must supply that heartbeat or adapt the contract; an epoch
 motion timestamp alone is insufficient. Config accepts inline comments. Stop
 restores the configured backlight through the same helper, without restart loops.
 Shared `/run/lumenos` is tmpfiles-owned and survives either service stopping.
+It remains root-owned0755; the mirror worker writes only its mirror-owned0755
+`/run/lumenos/ui/` subdirectory. Private full camera captures remain root0700
+under `capture/`. Do not grant the browser ownership of the shared sensor root.
 
 ```
 install -D -m0755 lumenos-dim.py            /opt/lumenos/dim/lumenos-dim.py

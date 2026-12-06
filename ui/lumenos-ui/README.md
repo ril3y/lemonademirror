@@ -40,10 +40,13 @@ The native state bridge requires the matching installed
 quiet-hours settings as the root daemon. Missing/old policy or stale native
 heartbeat cannot leave the pixels asleep. A browser DOM presence event is not
 the native root input. The browser never gets sysfs permissions. Publish state
-under `/run/lumenos/ui-state.json` and expose it at the UI's relative `state.json`
+under `/run/lumenos/ui/state.json` and expose it at the UI's relative `state.json`
 URL (for example a served read-only symlink); do not use the simulated host
 preview worker on the real unit. Restart both policy consumers after updating
 the two Python files. See `services/lumenos-dim/README.md` for the shared contract.
+Keep `/run/lumenos` root-owned0755; only its `ui/` child is mirror-owned0755.
+The tmpfiles rule creates that separation on boot. Do not recursively chown the
+shared sensor/capture directory to make the UI worker writable.
 
 ## Preview (no mirror, no camera needed)
 

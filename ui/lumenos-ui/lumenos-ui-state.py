@@ -36,7 +36,7 @@ import tempfile
 import time
 
 LIGHT = os.environ.get("LIGHT_FILE", "/run/lumenos/light.json")
-OUT = os.environ.get("STATE_OUT", "/run/lumenos/ui-state.json")
+OUT = os.environ.get("STATE_OUT", "/run/lumenos/ui/state.json")
 PERIOD = float(os.environ.get("UI_STATE_PERIOD", "2.0"))
 DAY_AT = float(os.environ.get("DAY_AT", "0.45"))        # level >= this => day
 SUNSET_AT = float(os.environ.get("SUNSET_AT", "0.18"))  # level >= this => sunset, else night
