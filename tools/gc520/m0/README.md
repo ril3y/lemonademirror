@@ -72,6 +72,12 @@ fails rather than silently choosing a conversion or fallback. Initial recording
 requires LINEAR RGB,32-byte pitch alignment and64-byte plane offsets; these are
 conservative prototype restrictions, not measured maxima for every GC520 path.
 
+A repeated storage ID+generation must declare one consistent allocation size
+throughout a frame; different image views may still have different offsets and
+pitches. This is descriptor coherence, not proof that a future imported FD maps
+to the claimed storage. The real importer must validate actual BO identity and
+extent independently.
+
 The record has bounded words/relocations and zero address placeholders. Storage
 ID + generation and offset remain symbolic. Destination relocations carry
 READ|WRITE; source relocations READ. A future adapter must resolve owned BOs,
@@ -93,6 +99,13 @@ RAM operations honor visible crop, clip, pitches and plane offsets. Both named
 storage aliasing and overlapping RAM source/target ranges are rejected. Guards,
 padding and untouched pixels are compared in the clear/copy mock tests. The
 mock decoder first validates the complete record before modifying mock RAM.
+Its restricted clear/copy contract rejects relative/tiled/rotated/mirrored or
+different-format packet state, non-copy ROP/alpha state, malformed strides,
+insufficient target access, ambiguous bindings, overlapping RAM and a missing
+PE2D-flush record. These are checks on the draft format, not a proof of actual
+cache completion or GPU fences. The original mock omitted several such state
+checks; regression mutations now establish that it cannot silently interpret
+those unsupported packets as absolute RGB copies.
 
 ## Compositor boundary and the next phases
 

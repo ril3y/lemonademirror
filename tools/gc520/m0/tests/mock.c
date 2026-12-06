@@ -4,6 +4,11 @@
 #include <string.h>
 
 struct address {struct mock_storage *storage;uint64_t offset;};
+static int overlaps(const struct mock_storage *a,const struct mock_storage *b)
+{
+    uintptr_t x=(uintptr_t)a->data,y=(uintptr_t)b->data;
+    return x<=y ? y-x<a->size : x-y<b->size;
+}
 static int allowed(uint32_t reg)
 {
     static const uint32_t regs[]={0x1200,0x1204,0x1208,0x120c,0x1210,0x1214,0x1218,
@@ -22,7 +27,8 @@ static int resolve(const struct le2d_record *r,uint32_t word,uint32_t need,
         ++matches;
         if((p->access&need)!=need || p->access>3 || r->words[word]!=0)return -1;
         for(j=0;j<n;++j)if(s[j].id==p->storage_id && s[j].generation==p->generation)break;
-        if(j==n || !s[j].data || p->offset>=s[j].size)return -1;
+        if(j==n || !s[j].data || s[j].size>LE2D_MAX_STORAGE ||
+            p->offset>=s[j].size || p->offset%64)return -1;
         out->storage=&s[j];out->offset=p->offset;
     }
     return matches==1 ? 0:-1;
@@ -38,7 +44,7 @@ static int run(const struct le2d_record *r,struct mock_storage *s,size_t n,int w
             if((h&0x07ff0000u)!=0x00010000u || pos+2>r->word_count || !allowed(reg))return -1;
             value=r->words[pos+1];
             if(reg==0x1200 || reg==0x1228){
-                if(resolve(r,pos+1,reg==0x1200?LE2D_READ:LE2D_WRITE,s,n,reg==0x1200?&src:&dst))return -1;
+                if(resolve(r,pos+1,reg==0x1200?LE2D_READ:(LE2D_READ|LE2D_WRITE),s,n,reg==0x1200?&src:&dst))return -1;
                 ++seen_relocs;
             }
             state[reg/4]=value;pos+=2;
@@ -50,8 +56,23 @@ static int run(const struct le2d_record *r,struct mock_storage *s,size_t n,int w
             command=(state[0x1234/4]>>12)&15u;format=state[0x1234/4]&31u;
             if((command!=0 && command!=2) || (format!=5 && format!=6) || x1<=x0 || y1<=y0 ||
                 x1>LE2D_MAX_DIM || y1>LE2D_MAX_DIM ||
-                state[0x127c/4] || state[0x12bc/4] || state[0x12d8/4])return -1;
-            if(command==2 && !src.storage)return -1;
+                state[0x127c/4] || state[0x1280/4] || state[0x12bc/4] || state[0x12d8/4] ||
+                state[0x1208/4] || state[0x1230/4] || state[0x12b4/4] || state[0x12b8/4] ||
+                state[0x12d0/4] || state[0x12d4/4] || state[0x126c/4] ||
+                state[0x125c/4]!=0x0030ccccu ||
+                state[0x1234/4]!=(format|(command<<12)) ||
+                !state[0x122c/4] || state[0x122c/4]%32 || state[0x122c/4]>0x3ffffu ||
+                (uint64_t)x1*4u>state[0x122c/4])return -1;
+            if(dst.offset+(uint64_t)(y1-1)*state[0x122c/4]+(uint64_t)x1*4u>dst.storage->size)return -1;
+            if(command==2){
+                uint32_t ox=state[0x1210/4]&65535u,oy=state[0x1210/4]>>16;
+                if(!src.storage || overlaps(src.storage,dst.storage) ||
+                    state[0x120c/4]!=(format<<24) || !state[0x1204/4] ||
+                    state[0x1204/4]%32 || state[0x1204/4]>0x3ffffu ||
+                    ox+(x1-x0)>LE2D_MAX_DIM || oy+(y1-y0)>LE2D_MAX_DIM ||
+                    (uint64_t)(ox+x1-x0)*4u>state[0x1204/4] ||
+                    src.offset+(uint64_t)(oy+y1-y0-1)*state[0x1204/4]+(uint64_t)(ox+x1-x0)*4u>src.storage->size)return -1;
+            }
             for(y=y0;y<y1;++y)for(x=x0;x<x1;++x){
                 uint32_t tl=state[0x1260/4],br=state[0x1264/4],color=state[0x12c0/4];
                 uint64_t off;
@@ -80,8 +101,12 @@ static int run(const struct le2d_record *r,struct mock_storage *s,size_t n,int w
 int mock_execute(const struct le2d_record *r,struct mock_storage *s,size_t n)
 {
     uint32_t i,j;
-    if(!r || !s || r->abi!=LE2D_ABI || r->word_count>LE2D_MAX_WORDS ||
+    if(!r || !s || n>LE2D_MAX_RELOCS || r->abi!=LE2D_ABI || r->word_count>LE2D_MAX_WORDS ||
        r->reloc_count>LE2D_MAX_RELOCS)return -1;
+    if(r->word_count<2 || r->words[r->word_count-2]!=0x08010e03u ||
+        r->words[r->word_count-1]!=8u)return -1;
+    for(i=0;i<n;++i)for(j=0;j<i;++j)
+        if(s[i].id==s[j].id && s[i].generation==s[j].generation)return -1;
     for(i=0;i<r->reloc_count;++i){
         if(r->relocs[i].word_index>=r->word_count)return -1;
         for(j=0;j<i;++j)if(r->relocs[i].word_index==r->relocs[j].word_index)return -1;

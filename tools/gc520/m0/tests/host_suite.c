@@ -176,10 +176,58 @@ static int boundaries(void)
     CHECK(le2d_encode(&f,&a,&why)==LE2D_INVALID && !a.word_count);
     return 0;
 }
+static int mutate_register(struct le2d_record *r,uint32_t reg,uint32_t value)
+{
+    uint32_t i;
+    for(i=0;i+1<r->word_count;++i)if(r->words[i]==(0x08010000u|(reg>>2))){
+        r->words[i+1]=value;return 1;
+    }
+    return 0;
+}
+static int strict_record_contract(void)
+{
+    struct le2d_image dst=image(8,6,1,LE2D_AR24),src=image(8,6,2,LE2D_AR24);
+    struct le2d_frame f={0};struct le2d_record good,bad;struct le2d_decline why;
+    uint8_t target[1024],source[1024],before[1024];size_t i;
+    struct mock_storage objects[]={{1,1,target,sizeof(target)},{2,1,source,sizeof(source)}};
+    struct mock_storage duplicates[3];
+    const uint32_t changes[][2]={{0x120c,0x06000040u}, /* relative instead of absolute */
+        {0x120c,0x05000000u},{0x1234,0x2106u},{0x126c,1},{0x125c,0x00303333u},
+        {0x1280,1},{0x1230,0x10000u},{0x122c,0},{0x1204,0}};
+    memset(target,0xa5,sizeof(target));memset(source,0x5a,sizeof(source));memcpy(before,target,sizeof(target));
+    f.abi=LE2D_ABI;f.frame_id=1;f.scene_generation=1;f.target=dst;f.op_count=1;
+    f.ops[0]=op(LE2D_COPY,src,4,3);f.ops[0].src=(struct le2d_rect){0,0,4,3};
+    f.ops[0].dst=(struct le2d_rect){1,1,4,3};f.ops[0].clip=(struct le2d_rect){0,0,8,6};
+    CHECK(le2d_encode(&f,&good,&why)==LE2D_OK);
+    for(i=0;i<sizeof(changes)/sizeof(changes[0]);++i){
+        bad=good;CHECK(mutate_register(&bad,changes[i][0],changes[i][1]));
+        CHECK(mock_execute(&bad,objects,2)!=0);
+        CHECK(!memcmp(before,target,sizeof(target)));
+    }
+    bad=good;bad.word_count-=2;
+    CHECK(mock_execute(&bad,objects,2)!=0 && !memcmp(before,target,sizeof(target)));
+    bad=good;bad.words[bad.word_count-1]=0;
+    CHECK(mock_execute(&bad,objects,2)!=0);
+    bad=good;bad.relocs[1].access=LE2D_WRITE;
+    CHECK(mock_execute(&bad,objects,2)!=0);
+    bad=good;bad.relocs[0].generation++;
+    CHECK(mock_execute(&bad,objects,2)!=0);
+    memcpy(duplicates,objects,sizeof(objects));duplicates[2]=objects[0];
+    CHECK(mock_execute(&good,duplicates,3)!=0);
+    objects[1].data=target;
+    CHECK(mock_execute(&good,objects,2)!=0);
+    objects[1].data=source;
+    f.op_count=2;f.ops[1]=f.ops[0];
+    CHECK(le2d_encode(&f,&bad,&why)==LE2D_OK);
+    f.ops[1].source.planes[0].bytes++;
+    CHECK(le2d_encode(&f,&bad,&why)==LE2D_INVALID && why.op_index==1);
+    CHECK(bad.word_count==0 && bad.reloc_count==0);
+    return 0;
+}
 int host_suite(void)
 {
     checks=0;
-    if(packets()||rotations()||alpha_scale()||colors()||combinations()||boundaries())return 1;
+    if(packets()||rotations()||alpha_scale()||colors()||combinations()||boundaries()||strict_record_contract())return 1;
     printf("{\"host_checks\":%u,\"result\":\"pass\",\"device_transport\":false,\"gpu_qualified\":false}\n",checks);
     return 0;
 }

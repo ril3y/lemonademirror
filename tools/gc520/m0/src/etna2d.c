@@ -85,6 +85,7 @@ enum le2d_status le2d_validate(const struct le2d_frame *f, struct le2d_decline *
     if (f->target.planes[0].stride%32 || f->target.planes[0].offset%64) {s=LE2D_UNSUPPORTED;goto fail;}
     for (i=0;i<f->op_count;++i) {
         const struct le2d_op *op=&f->ops[i];
+        uint32_t j,p,q;
         s=le2d_op_check(&f->target,op);
         if (s!=LE2D_OK) goto fail;
         /* A reference oracle for a family is NOT evidence of its packet semantics. */
@@ -92,6 +93,16 @@ enum le2d_status le2d_validate(const struct le2d_frame *f, struct le2d_decline *
             op->opacity!=255 || op->color!=LE2D_RGB) {s=LE2D_UNSUPPORTED;goto fail;}
         if (op->kind==LE2D_COPY && (op->source.format!=f->target.format ||
             op->source.planes[0].stride%32 || op->source.planes[0].offset%64)) {s=LE2D_UNSUPPORTED;goto fail;}
+        if(op->kind==LE2D_COPY)for(j=0;j<i;++j){
+            const struct le2d_op *previous=&f->ops[j];
+            if(previous->kind==LE2D_CLEAR)continue;
+            for(p=0;p<op->source.plane_count;++p)for(q=0;q<previous->source.plane_count;++q){
+                const struct le2d_plane *a=&op->source.planes[p],*b=&previous->source.planes[q];
+                if(a->storage_id==b->storage_id && a->generation==b->generation && a->bytes!=b->bytes){
+                    s=LE2D_INVALID;goto fail;
+                }
+            }
+        }
     }
     return LE2D_OK;
 fail:
