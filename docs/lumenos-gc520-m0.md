@@ -16,7 +16,8 @@ DMA-BUF import, GPU submit, DRM master, modeset, clock change or query exists in
 this component. There is no target install/service/profile or image hook.
 
 Native strict-warning checks and the independent packet-to-RAM mock pass94
-assertions. Native AddressSanitizer/UBSan also pass; LeakSanitizer is disabled
+assertions in the first milestone; the descriptor/mock hardening extends this
+to131. Native AddressSanitizer/UBSan also pass; LeakSanitizer is disabled
 because the host sandbox cannot support its ptrace-based leak examination.
 AArch64 compilation and descriptor ABI assertions pass, but its executable
 was **not run**. The host runner verifies ELF architecture before execution and
