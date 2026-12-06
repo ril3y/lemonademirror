@@ -22,6 +22,9 @@ import sys
 import time
 import signal
 import math
+import datetime
+import json
+import stat
 
 FB_BLANK_UNBLANK = "0"
 FB_BLANK_POWERDOWN = "4"
@@ -37,6 +40,9 @@ DEFAULTS = {
     "POLL_MS": "500",
     "SOURCE_HEARTBEAT_FILE": "/run/lumenos/presence-health",
     "SOURCE_MAX_AGE": "5",
+    "SETTINGS_FILE": "/etc/lumenos/settings.json",
+    "MANUAL_WAKE_FILE": "/run/lumenos/manual-wake.json",
+    "MANUAL_WAKE_HOLD_SEC": "30",
 }
 
 
@@ -55,7 +61,7 @@ def load_conf(path):
     for k in list(cfg):                        # env overrides conf
         if k in os.environ:
             cfg[k] = os.environ[k]
-    for key in ('FULL_PCT','PREDIM_PCT','IDLE_TIMEOUT','PREDIM_LEAD','RAMP_MS','POLL_MS','SOURCE_MAX_AGE'):
+    for key in ('FULL_PCT','PREDIM_PCT','IDLE_TIMEOUT','PREDIM_LEAD','RAMP_MS','POLL_MS','SOURCE_MAX_AGE','MANUAL_WAKE_HOLD_SEC'):
         value=float(cfg[key])
         if not math.isfinite(value) or value<0:
             raise ValueError('invalid dim configuration: '+key)
@@ -64,6 +70,111 @@ def load_conf(path):
     if min(float(cfg[k])for k in ('IDLE_TIMEOUT','POLL_MS','SOURCE_MAX_AGE'))<=0:
         raise ValueError('dim timeout/poll bounds must be positive')
     return cfg
+
+
+def read_json_file(path, limit=16384, root_only=False):
+    """Bounded regular-file read; a bad/stale settings source never hangs polling."""
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError('not a bounded regular JSON file')
+        if root_only and (info.st_uid != 0 or info.st_mode & 0o022):
+            raise ValueError('manual wake must be root-owned and not writable by others')
+        data = os.read(fd, limit + 1)
+        if len(data) > limit:
+            raise ValueError('JSON file too large')
+        value = json.loads(data)
+        if not isinstance(value, dict):
+            raise ValueError('JSON object required')
+        return value
+    finally:
+        os.close(fd)
+
+
+def load_settings(path):
+    """Settings are re-read each poll, so changes take effect without a restart."""
+    try:
+        return read_json_file(path)
+    except (OSError, ValueError, UnicodeError):
+        return {}
+
+
+def quiet_window(settings, local_now):
+    """Return this active local-time window's start, else None. [start,end).
+
+    Equal endpoints disable the window. Missing/malformed configuration keeps the
+    normal presence fail-safe. Local civil time intentionally follows system TZ/DST.
+    """
+    quiet = settings.get('quietHours')
+    if not isinstance(quiet, dict) or quiet.get('enabled') is not True:
+        return None
+    def minute(value):
+        if not isinstance(value, str) or len(value) != 5 or value[2] != ':':
+            raise ValueError('invalid quiet-hours time')
+        h, m = value[:2], value[3:]
+        if not h.isascii() or not m.isascii() or not h.isdecimal() or not m.isdecimal():
+            raise ValueError('invalid quiet-hours time')
+        h, m = int(h), int(m)
+        if h > 23 or m > 59:
+            raise ValueError('invalid quiet-hours time')
+        return h * 60 + m
+    try:
+        start, end = minute(quiet.get('start')), minute(quiet.get('end'))
+    except ValueError:
+        return None
+    current = local_now.hour * 60 + local_now.minute
+    if start == end:
+        return None
+    if start < end:
+        if not start <= current < end:
+            return None
+        day = local_now.date()
+    else:
+        if end <= current < start:
+            return None
+        day = local_now.date() - datetime.timedelta(days=current < end)
+    return datetime.datetime.combine(day, datetime.time(start // 60, start % 60))
+
+
+def manual_wake_active(cfg, window_start, now, monotonic):
+    """Reserved trusted touch/tap bridge input; presence/gesture never creates it.
+
+    There is no producer shipped/enabled yet. An eventual privileged local input
+    bridge must bind events to this boot; arbitrary browser prefs cannot wake it.
+    """
+    try:
+        event = read_json_file(cfg['MANUAL_WAKE_FILE'], root_only=True)
+        with open('/proc/sys/kernel/random/boot_id') as f:
+            boot_id = f.read().strip()
+        if event.get('boot_id') != boot_id or event.get('type') not in ('tap', 'touch'):
+            return False
+        wall, mono = event['ts'], event['ts_mono']
+        if any(type(v) not in (int, float) or not math.isfinite(v) for v in (wall, mono)):
+            return False
+        age = monotonic - mono
+        return (window_start.timestamp() <= wall <= now and
+                0 <= now - wall <= float(cfg['MANUAL_WAKE_HOLD_SEC']) and
+                0 <= age < float(cfg['MANUAL_WAKE_HOLD_SEC']))
+    except (OSError, ValueError, UnicodeError, KeyError, TypeError, OverflowError):
+        return False
+
+
+def display_mode(cfg, now=None, monotonic=None, local_now=None):
+    now = time.time() if now is None else now
+    monotonic = time.monotonic() if monotonic is None else monotonic
+    local_now = datetime.datetime.fromtimestamp(now) if local_now is None else local_now
+    settings = load_settings(cfg['SETTINGS_FILE'])
+    window = quiet_window(settings, local_now)
+    if window is not None:
+        if settings['quietHours'].get('allowManualWake') is True:
+            if manual_wake_active(cfg, window, now, monotonic):
+                return 'full'
+        return 'off'  # quiet hours override motion AND a missing/dead feeder
+    idle = settings.get('idleSleepSec')
+    if type(idle) in (int, float) and math.isfinite(idle) and 1 <= idle <= 86400:
+        cfg = dict(cfg, IDLE_TIMEOUT=str(idle))
+    return presence_mode(cfg, now, monotonic)
 
 
 def find_backlight(path):
@@ -166,16 +277,20 @@ def main():
     signal.signal(signal.SIGTERM, wake_full)
     signal.signal(signal.SIGINT, wake_full)
 
-    # start: powered on, full
-    set_power(True)
-    wfile(bright_path, FULL)
-    cur = FULL
-    powered = True
+    # Apply the policy before initial illumination; no full-bright startup flash
+    # inside a quiet window. Administrative stop/--restore retains fail-bright.
+    initial = display_mode(cfg)
+    cur = 0 if initial == 'off' else (PREDIM if initial == 'predim' else FULL)
+    if initial == 'off':
+        wfile(bright_path, 0); set_power(False)
+    else:
+        set_power(True); wfile(bright_path, cur)
+    powered = initial != 'off'
     print(f"[lumenos-dim] bl={bl} max={maxb} FULL={FULL} PREDIM={PREDIM} "
           f"off@{idle_to}s predim@{predim_at}s presence={pfile}", flush=True)
 
     while True:
-        mode = presence_mode(cfg)
+        mode = display_mode(cfg)
 
         if mode == "off":
             if powered:

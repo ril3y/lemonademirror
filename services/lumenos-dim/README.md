@@ -44,6 +44,44 @@ motion again ............................ power on + ramp to FULL
 Set `PREDIM_LEAD=0` to cut straight to off with no dim cue. Defaults: off after
 60 s idle, 10 s dim cue before that.
 
+## Settings and quiet hours (offline implementation, target test pending)
+
+The daemon re-reads `/etc/lumenos/settings.json` every poll, so validated Settings
+changes need no daemon restart. A numeric `idleSleepSec` from 1 to 86400 overrides
+`IDLE_TIMEOUT`. Missing/invalid settings retain the configured presence behavior.
+The privileged settings writer/native web bridge is a separate integration; a
+browser preview preference does not change this file.
+
+```json
+{"quietHours":{"enabled":true,"start":"22:00","end":"06:30","allowManualWake":false},"idleSleepSec":60}
+```
+
+Quiet hours use the system's local timezone and clock, including DST changes.
+The start is inclusive, end exclusive, and overnight windows cross midnight;
+equal endpoints disable the window. During a valid active window the backlight
+stays OFF even on motion or a missing/dead presence source. The initial policy is
+applied before illumination, avoiding a full-bright startup flash in quiet hours.
+Outside it, the normal dead-source FULL fail-safe applies. Administrative stop,
+SIGTERM/SIGINT and `--restore` still restore FULL; this is a service policy, not an
+invariant against stopping the daemon. Clock/timezone correctness matters.
+
+`allowManualWake:true` reserves a **30-second** explicit tap/touch lease (configurable
+with `MANUAL_WAKE_HOLD_SEC`); it never treats presence, swipes or a scene preference
+as a manual tap. There is **no enabled event producer yet**. An eventual trusted
+local input bridge must atomically write `/run/lumenos/manual-wake.json`, a root-owned,
+non-symlink regular file not writable by group/others, in root-owned `/run/lumenos`:
+
+```json
+{"boot_id":"CURRENT_KERNEL_BOOT_ID","type":"tap","ts":1796533200.0,"ts_mono":1234.0}
+```
+
+`type` is `tap` or `touch`, `ts` is epoch seconds and `ts_mono` is monotonic seconds
+from this boot. Events must be within the current quiet window and fresh by both
+clocks; wrong-boot, future, stale or motion events cannot wake it. At expiry the
+backlight returns OFF even if motion continues. Until the producer is implemented
+and qualified, the UI must report manual wake unavailable. Offline tests use
+regular temporary files and mocked clocks/input; no backlight or service is run.
+
 ## Privacy
 
 The provisional feeder reads the **shared camera loopback** (`/dev/video10`, fed by

@@ -2,6 +2,7 @@
 import importlib.machinery
 import importlib.util
 import json
+import datetime
 import os
 from pathlib import Path
 import sys
@@ -25,7 +26,8 @@ class DimImage(unittest.TestCase):
         self.root=Path(self.temp.name)
         with patch.dict(os.environ,{},clear=True):
             self.cfg=DIM.load_conf(str(REPO/'services/lumenos-dim/dim.conf'))
-        self.cfg.update(PRESENCE_FILE=str(self.root/'presence'),SOURCE_HEARTBEAT_FILE=str(self.root/'health'))
+        self.cfg.update(PRESENCE_FILE=str(self.root/'presence'),SOURCE_HEARTBEAT_FILE=str(self.root/'health'),
+                        SETTINGS_FILE=str(self.root/'settings.json'),MANUAL_WAKE_FILE=str(self.root/'manual.json'))
 
     def test_real_config_inline_comments_are_numeric(self):
         self.assertEqual(float(self.cfg['FULL_PCT']),100)
@@ -48,6 +50,90 @@ class DimImage(unittest.TestCase):
         for timestamp,mode in ((999,'full'),(945,'predim'),(900,'off'),(1100,'full')):
             (self.root/'presence').write_text(str(timestamp))
             self.assertEqual(DIM.presence_mode(self.cfg,1000,100),mode)
+
+    def quiet(self, **changes):
+        value={'enabled':True,'start':'22:00','end':'06:30','allowManualWake':False}
+        value.update(changes)
+        return {'quietHours':value}
+
+    def test_quiet_hours_boundaries_midnight_and_same_day(self):
+        for start,end,values in (
+            ('22:00','06:30',{'21:59':False,'22:00':True,'23:59':True,'00:00':True,'06:29':True,'06:30':False}),
+            ('09:00','17:00',{'08:59':False,'09:00':True,'16:59':True,'17:00':False}),
+            ('22:00','22:00',{'22:00':False,'00:00':False}),
+        ):
+            for clock,want in values.items():
+                with self.subTest(start=start,end=end,clock=clock):
+                    date=datetime.datetime.fromisoformat('2026-12-06T'+clock)
+                    self.assertEqual(DIM.quiet_window(self.quiet(start=start,end=end),date) is not None,want)
+
+    def test_bad_quiet_hours_keep_normal_policy(self):
+        date=datetime.datetime(2026,12,6,23,0)
+        for settings in ({}, {'quietHours':None},self.quiet(enabled=False),self.quiet(enabled='true'),
+                         self.quiet(start='24:00'),self.quiet(end='6:30'),self.quiet(end='06:60'),
+                         self.quiet(start='xx:00'),self.quiet(end=7)):
+            with self.subTest(settings=settings):
+                self.assertIsNone(DIM.quiet_window(settings,date))
+
+    def test_quiet_hours_override_motion_and_dead_feeder_and_reload_live(self):
+        date=datetime.datetime(2026,12,6,23,0);now=date.timestamp()
+        settings=self.root/'settings.json'
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'full')
+        settings.write_text(json.dumps(self.quiet()))
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'off')
+        (self.root/'health').write_text('100');(self.root/'presence').write_text(str(now))
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'off')
+        settings.write_text(json.dumps(self.quiet(enabled=False)))
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'full')
+
+    def test_settings_faults_do_not_disable_fail_bright_or_block_on_fifo(self):
+        path=self.root/'settings.json'
+        for content in ('bad','[]','x'*16385):
+            path.write_text(content)
+            self.assertEqual(DIM.display_mode(self.cfg,1000,100),'full')
+        path.unlink();os.mkfifo(path)
+        self.assertEqual(DIM.display_mode(self.cfg,1000,100),'full')
+        path.unlink();path.symlink_to(self.root/'missing')
+        self.assertEqual(DIM.display_mode(self.cfg,1000,100),'full')
+
+    def test_idle_setting_changes_timeout_without_restart(self):
+        (self.root/'health').write_text('100');(self.root/'presence').write_text('970')
+        path=self.root/'settings.json'
+        for value,want in ((20,'off'),(60,'full'),(0,'full'),(True,'full'),('20','full')):
+            path.write_text(json.dumps({'idleSleepSec':value}))
+            self.assertEqual(DIM.display_mode(self.cfg,1000,100),want)
+
+    def test_manual_wake_requires_opt_in_and_explicit_trusted_event(self):
+        date=datetime.datetime(2026,12,6,23,0);now=date.timestamp()
+        path=self.root/'settings.json';path.write_text(json.dumps(self.quiet(allowManualWake=True)))
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'off')
+        with patch.object(DIM,'manual_wake_active',return_value=True):
+            self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'full')
+            path.write_text(json.dumps(self.quiet()))
+            self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'off')
+
+    def test_manual_wake_binds_boot_type_window_and_bounded_lease(self):
+        date=datetime.datetime(2026,12,6,23,0);now=date.timestamp()
+        with open('/proc/sys/kernel/random/boot_id') as f:boot=f.read().strip()
+        base={'boot_id':boot,'type':'tap','ts':now-1,'ts_mono':99}
+        window=DIM.quiet_window(self.quiet(),date)
+        cases=[({},True),({'type':'presence'},False),({'boot_id':'old'},False),
+               ({'ts_mono':70},False),({'ts_mono':101},False),({'ts':now+1},False),
+               ({'ts':now-3600},False),({'ts_mono':True},False)]
+        for changes,want in cases:
+            with patch.object(DIM,'read_json_file',return_value=dict(base,**changes)):
+                self.assertEqual(DIM.manual_wake_active(self.cfg,window,now,100),want)
+
+    def test_quiet_startup_never_flashes_full(self):
+        for name,value in (('max_brightness','100'),('brightness','37'),('bl_power','0')):
+            (self.root/name).write_text(value)
+        cfg=dict(self.cfg,BACKLIGHT_PATH=str(self.root))
+        with patch.object(DIM,'load_conf',return_value=cfg),patch.object(DIM,'display_mode',return_value='off'), \
+             patch.object(DIM.signal,'signal'),patch.object(DIM.time,'sleep',side_effect=KeyboardInterrupt), \
+             patch.object(sys,'argv',['dim']),self.assertRaises(KeyboardInterrupt):
+            DIM.main()
+        self.assertEqual((self.root/'brightness').read_text(),'0')
+        self.assertEqual((self.root/'bl_power').read_text(),'4')
 
     def test_restore_uses_configured_backlight_not_shell_first_entry(self):
         (self.root/'max_brightness').write_text('100');(self.root/'brightness').write_text('0')
