@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-scene="day" data-layout="mirror">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LumenOS app platform — synthetic offline fixtures</title>
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="../widgets.css">
+<link rel="stylesheet" href="../apps/platform.css">
+<body>
+<section class="screen">
+  <header><span class="clock">12:34</span><span class="weather" id="weather"></span></header>
+  <div class="tide" id="tides"></div>
+  <section class="platform-sheet" id="full" aria-label="Full app" hidden></section>
+  <output id="result" style="position:absolute;bottom:4px;font:12px system-ui">RUNNING · synthetic test data only</output>
+</section>
+<script type="module">
+import {createAppShell} from "../apps/shell.js";
+import {Toggle,Segmented,Button} from "../apps/components.js";
+const result=document.querySelector("#result");let count=0;
+function check(value,label){if(!value)throw Error(label);count++;}
+try{
+  let navigations=0,scene=0;
+  const shell=createAppShell({fullHost:document.querySelector("#full"),onSettings:()=>navigations++,onScene:(delta)=>scene+=delta});
+  shell.updateSettings({gesture:true,units:"C"});
+  shell.updateState({ts:Date.now()/1000,awake:true,scene:"day",light:.6});
+  shell.updateConditions({ts:Date.now()/1000,ok:true,weather:{temp:"68°",desc:"<img src=x onerror=alert(1)>"},tide:{text:"Rising",loc:"TEST STATION",phase:.3}});
+  const home={weather:document.querySelector("#weather"),tides:document.querySelector("#tides")};shell.mountHome(home);
+  check(home.weather.textContent.includes("20°C"),"Weather conversion");
+  check(home.weather.querySelector("img")===null,"Data text must not be interpreted as markup");
+  home.weather.click();check(!document.querySelector("#full").hidden&&document.querySelector("h1").textContent==="Weather","Home to full Weather");
+  document.querySelector(".back").click();check(document.querySelector("#full").hidden,"Back to home");
+  home.tides.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));
+  check(document.querySelector("h1").textContent==="Tides","Keyboard opens Tides");
+  const stop=shell.gestures.registerSource("browser-fixture");
+  shell.gestures.accept({v:1,producer:"browser-fixture",seq:1,type:"swipe",direction:"left",sentAt:Date.now()});
+  check(document.querySelector("h1").textContent==="Settings","Gesture navigates app registry");
+  document.querySelector("#full .panel button").click();check(navigations===1,"Settings page launch callback");
+  shell.close();shell.gestures.accept({v:1,producer:"browser-fixture",seq:2,type:"swipe",direction:"right",sentAt:Date.now()});
+  check(scene===-1,"Home gesture requests scene change");stop();
+  check(shell.open("weather","pip").ok===false,"No native PiP claim");
+  let changed=false;
+  const controls=document.createElement("div");document.body.append(controls);
+  const toggle=Toggle("Test",false,(value)=>changed=value);controls.append(toggle);toggle.querySelector("input").click();check(changed,"Toggle component");
+  let selected;
+  const segment=Segmented("Units",[["C","°C"],["F","°F"]],"C",(value)=>selected=value);controls.append(segment);segment.querySelectorAll("button")[1].click();check(selected==="F","Segmented control");controls.remove();
+  shell.open("weather");shell.updateState({ts:Date.now()/1000,awake:false,scene:"night",light:.1});
+  check(document.querySelector("#full").hidden,"Sleep closes app without device wake");
+  shell.dispose();check(home.weather.textContent===""&&!home.weather.hasAttribute("role"),"Unmount cleans home");
+  const button=Button("<unsafe>",()=>{});check(button.textContent==="<unsafe>"&&!button.querySelector("unsafe"),"Button text only");
+  result.textContent=`PASS ${count} DOM checks · synthetic test data only`;result.dataset.status="pass";
+  // Leave a representative view up for a human inspecting this fixture page.
+  const demo=createAppShell({fullHost:document.querySelector("#full")});demo.updateSettings({units:"C"});
+  demo.updateConditions({ts:Date.now()/1000,ok:true,weather:{temp:"68°",desc:"Clear · TEST DATA"}});demo.open("weather");
+}catch(error){result.textContent="FAIL "+error.message;result.dataset.status="fail";console.error(error);}
+</script>
+</body></html>

@@ -1,0 +1,11 @@
+/* Explicitly imported only when the app host is attached. No blur or animation
+   heartbeat; the existing scene/layout/wordmark rules remain owned by the shell. */
+.platform-sheet { position:absolute; inset:0; z-index:4; background:#000; color:var(--ink); display:flex; flex-direction:column; }
+.platform-sheet[hidden] { display:none; }
+.platform-button { min-height:44px; padding:10px 16px; border:1px solid var(--muted); border-radius:12px; color:var(--ink); background:transparent; cursor:pointer; }
+.platform-stat { display:flex; flex-direction:column; gap:8px; padding:18px 0; }
+.platform-sheet .platform-stat-value { font:300 clamp(32px,8vh,90px)/1 var(--font-clock); }
+.platform-sheet .panel svg { width:100%; max-height:90px; color:var(--accent); }
+.platform-sheet .row { flex-wrap:wrap; }
+.platform-sheet .sub { color:var(--muted); }
+[role="button"]:focus-visible { outline:2px solid var(--accent); outline-offset:6px; }
