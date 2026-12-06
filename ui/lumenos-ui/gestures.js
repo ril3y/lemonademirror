@@ -1,19 +1,26 @@
-/* LumenOS hand-swipe gestures + camera presence.
+/* LumenOS hand-swipe gestures + camera presence (browser side).
  *
- * The mirror has NO touch input, so on the device (kiosk) this auto-starts the
- * camera — no tap, no button. ONE getUserMedia stream drives two things, because
- * the camera is a single-consumer device and nothing else may open it:
+ * The mirror has NO touch, so on the device (kiosk) this auto-starts the camera
+ * (no tap). ONE getUserMedia stream drives two things, because the camera is a
+ * single-consumer device:
  *   1. hand gestures  — open palm, swipe left = next scene, right = previous
- *      (MediaPipe tasks-vision HandLandmarker);
- *   2. presence/motion — cheap 64x48 frame-differencing. Motion within the idle
- *      window => present; otherwise absent. Presence is published, never enforced
- *      here: it sets html[data-presence] (CSS stand-in dim) and fires a
- *      "lumenos:presence" event + window.lumenos.present for app.js / lumenos-dim
- *      to turn into real wake/sleep + backlight. This file owns the camera only.
+ *      (MediaPipe tasks-vision HandLandmarker; optional, needs the CDN);
+ *   2. presence/motion — cheap 64x48 frame-differencing.
  *
- * Requirements: a SECURE CONTEXT (localhost under cog qualifies; a plain-http LAN
- * IP does not), a camera, and internet to the MediaPipe CDN. In a desktop preview
- * (pointer present, not kiosk) it stays opt-in via the pill, unchanged.
+ * SCOPE / CONTRACT (per codex-mirror-2 proof of 8b61dc3):
+ *   - This is NOT the authoritative wake/backlight source. The real path is the
+ *     native camhub(/dev/video10) -> presence feeder -> shared dim policy that
+ *     owns UI awake + root lumenos-dim. This file only sets html[data-presence]
+ *     as a LOCAL CSS stand-in and emits a well-formed `lumenos:presence` event
+ *     {present, fresh, ts, source} for that policy to consume if it chooses.
+ *   - Fail-bright: on stale/unknown input we publish present=null and DROP the
+ *     dim attribute (never strand the panel dark from this stand-in).
+ *   - The motion threshold is PROVISIONAL and unqualified for exposure/noise/CSI.
+ *   - `window.lumenos.cameraPresence` is a read-only snapshot, not a wake input.
+ *
+ * Requirements: a secure context (localhost under cog qualifies), a camera, and
+ * (for swipe only) internet to the MediaPipe CDN. Desktop preview (has a pointer,
+ * not kiosk) keeps the opt-in pill unchanged.
  */
 "use strict";
 (function () {
@@ -28,6 +35,7 @@
 
   const visionBase = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304";
   const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+  const LIVENESS_MS = 2000;   // no fresh sample within this -> publish unknown (fail-bright)
 
   const readSettings = () => { try { return JSON.parse(localStorage.getItem("lumenos.settings") || "{}"); } catch { return {}; } };
   const gestureOn = () => readSettings().gesture !== false;
@@ -35,20 +43,25 @@
   const secure = window.isSecureContext && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 
   let tracker, stream, frame, origin, locked, absentSince, previousTime;
+  let gen = 0;   // lifecycle generation: bumped by stop()/pagehide to cancel in-flight start()
 
   /* ---------- presence (motion) from the same stream ---------- */
   const mcanvas = document.createElement("canvas"); mcanvas.width = 64; mcanvas.height = 48;
   const mctx = mcanvas.getContext("2d", { willReadFrequently: true });
-  let prevPixels = null, lastMotionAt = 0, present = null, motionCheckedAt = 0;
+  let prevPixels = null, lastMotionAt = 0, lastSampleAt = 0, present, fresh, motionCheckedAt = 0;
 
-  function publishPresence(p) {
-    if (p === present) return;
-    present = p;
-    root.setAttribute("data-presence", p ? "present" : "absent");
-    try { window.dispatchEvent(new CustomEvent("lumenos:presence", { detail: { present: p } })); } catch {}
+  // present: true | false | null(unknown). fresh: did we sample recently?
+  function publishPresence(p, isFresh) {
+    if (p === present && isFresh === fresh) return;
+    present = p; fresh = isFresh;
+    if (p === null || !isFresh) root.removeAttribute("data-presence");            // unknown/stale -> fail-bright (no dim)
+    else root.setAttribute("data-presence", p ? "present" : "absent");
+    const detail = { present: p, fresh: isFresh, ts: Date.now(), source: "browser-cam" };
+    if (window.lumenos) window.lumenos.cameraPresence = detail;                     // read-only snapshot, NOT a wake input
+    try { window.dispatchEvent(new CustomEvent("lumenos:presence", { detail })); } catch {}
   }
   function detectMotion(now) {
-    if (now - motionCheckedAt < 120) return;   // ~8 Hz is plenty for presence
+    if (now - motionCheckedAt < 120) return;   // ~8 Hz is plenty
     motionCheckedAt = now;
     try {
       mctx.drawImage(camera, 0, 0, mcanvas.width, mcanvas.height);
@@ -57,21 +70,24 @@
         let diff = 0;
         for (let i = 0; i < cur.length; i += 4)
           diff += Math.abs(cur[i] - prevPixels[i]) + Math.abs(cur[i + 1] - prevPixels[i + 1]) + Math.abs(cur[i + 2] - prevPixels[i + 2]);
-        if (diff / (cur.length / 4) > 14) lastMotionAt = now;   // per-pixel mean delta threshold
+        if (diff / (cur.length / 4) > 14) lastMotionAt = now;   // PROVISIONAL threshold
       }
       prevPixels = cur.slice(0);
-      publishPresence(now - lastMotionAt < idleSleepMs());
-    } catch { /* frame not ready */ }
+      lastSampleAt = now;
+      publishPresence(now - lastMotionAt < idleSleepMs(), true);
+    } catch { /* canvas not ready; liveness check below will mark stale */ }
   }
 
   function setLabel(t) { if (label) label.textContent = t; }
   function setActive(on) { if (pill) pill.setAttribute("aria-pressed", on ? "true" : "false"); }
 
   function stop(msg) {
+    gen++;                                   // cancel any in-flight start()
     cancelAnimationFrame(frame);
     if (stream) stream.getTracks().forEach((t) => t.stop());
     camera.srcObject = null;
-    stream = undefined; origin = undefined; prevPixels = null;
+    stream = undefined; tracker = undefined; origin = undefined; prevPixels = null;
+    present = undefined; fresh = undefined;  // reset cache so a restart re-publishes
     root.removeAttribute("data-presence");
     setActive(false);
     setLabel(msg || "Enable gestures");
@@ -96,43 +112,59 @@
 
   function loop(now) {
     try {
-      if (camera.readyState >= 2 && camera.currentTime !== previousTime) {
+      if (camera.currentTime !== previousTime) {
         previousTime = camera.currentTime;
-        detectMotion(now);
-        if (tracker) { const res = tracker.detectForVideo(camera, now); swipe(res.landmarks && res.landmarks[0], now); }
+        if (camera.readyState >= 2) {
+          detectMotion(now);
+          if (tracker) { const res = tracker.detectForVideo(camera, now); swipe(res.landmarks && res.landmarks[0], now); }
+        }
       }
+      if (now - lastSampleAt > LIVENESS_MS) publishPresence(null, false);   // frozen/failed stream -> unknown, fail-bright
       frame = requestAnimationFrame(loop);
     } catch (e) {
       console.error("[gestures]", e);
+      publishPresence(null, false);
       stop("Gestures stopped — arrows/drag still work");
     }
   }
 
   async function start() {
-    if (!secure) { setLabel("Gestures need HTTPS or localhost"); return; }
+    if (stream || !secure) { if (!secure) setLabel("Gestures need HTTPS or localhost"); return; }
+    const myGen = ++gen;                     // this run's generation
+    const cancelled = () => myGen !== gen;
     if (pill) pill.disabled = true;
     setLabel("Allow camera…");
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }, audio: false });
+      if (cancelled()) { s.getTracks().forEach((t) => t.stop()); return; }   // stopped during await -> don't install
+      stream = s;
       camera.srcObject = stream;
       await camera.play();
-      lastMotionAt = performance.now();      // start awake; require real stillness to sleep
-      publishPresence(true);
-      setLabel("Loading hand model…");
+      if (cancelled()) { stream.getTracks().forEach((t) => t.stop()); stream = undefined; camera.srcObject = null; return; }
+      // presence runs IMMEDIATELY, independent of the (optional) hand model
+      lastMotionAt = lastSampleAt = performance.now();
+      previousTime = -1; locked = false; absentSince = undefined;
+      publishPresence(true, true);
+      setActive(true);
+      frame = requestAnimationFrame(loop);
+      setLabel("Presence active — loading swipe model…");
+      // optional hand model; its failure or slowness must NOT stall presence
       try {
         const { FilesetResolver, HandLandmarker } = await import(visionBase + "/vision_bundle.mjs");
+        if (cancelled()) return;
         const fileset = await FilesetResolver.forVisionTasks(visionBase + "/wasm");
-        tracker = await HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: modelUrl }, runningMode: "VIDEO", numHands: 1 });
+        if (cancelled()) return;
+        const t = await HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: modelUrl }, runningMode: "VIDEO", numHands: 1 });
+        if (cancelled()) return;
+        tracker = t;
+        setLabel("Swipe to change scene");
       } catch (e) {
-        console.warn("[gestures] hand model unavailable (presence still active):", e);   // presence works offline; swipe needs the CDN
+        console.warn("[gestures] hand model unavailable (presence still active):", e);
+        setLabel("Presence active (swipe offline)");
       }
-      locked = false; absentSince = undefined; previousTime = -1;
-      setActive(true);
-      setLabel(tracker ? "Swipe to change scene" : "Presence active (no swipe: CDN offline)");
-      frame = requestAnimationFrame(loop);
     } catch (e) {
       console.error("[gestures]", e);
-      stop("Camera/model unavailable — check permissions & internet");
+      if (!cancelled()) stop("Camera/model unavailable — check permissions & internet");
     } finally {
       if (pill) pill.disabled = false;
     }
@@ -141,8 +173,18 @@
   window.addEventListener("pagehide", () => stop());
 
   if (KIOSK) {
-    // Touchless mirror: no pill, no tap. Auto-start when gestures are enabled.
-    if (gestureOn() && secure) start();
+    // Touchless: no pill, no tap. Auto-start and keep honoring the Settings toggle
+    // (a periodic re-check, since there is no pill to click). NOTE: hiding the tap
+    // Settings route leaves remote (SSH / settings.json) as the operator recovery
+    // path until qualified gesture navigation exists — see docs; codex-mirror-2
+    // owns the native nav design.
+    const syncKiosk = () => {
+      const on = gestureOn() && secure;
+      if (on && !stream) start();
+      else if (!on && stream) stop("gestures disabled");
+    };
+    syncKiosk();
+    setInterval(syncKiosk, 3000);
     return;
   }
 
