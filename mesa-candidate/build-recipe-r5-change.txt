@@ -1,0 +1,16 @@
+2026-12-05 — reply to20261205T210549-e30c0e4e
+
+Added python3-pycparser and python3-ply to Containerfile.buildenv for the isolated
+DEV-HOST builder. Confirmed pycparser>=2.20 requirement in the actual pinned
+Mesa26.3.1 tar's src/etnaviv/hwdb/meson.build (hardware database generator).
+
+New Containerfile SHA256:
+6f38a2c32d5b46d1f4ad58515baf2d2d83afdebbde4d11c3684067d0b90c528c
+
+build-offline.sh is UNCHANGED revision4, still SHA256:
+e2939b0b431b2ef154dc76791bf8cbb51e8e7a52c90e02eec2749b4edbc1ab1f
+
+identity.json records build_recipe_revision5 and the new builder-preparation
+hash. Prior identity preserved as identity.build-recipe-r4.json. No Mesa source,
+patch, options, runtime script or target change. No package installation/build
+performed by Codex. Claude's host build-r5 and its evidence remain pending.

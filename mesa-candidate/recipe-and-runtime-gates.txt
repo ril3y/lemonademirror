@@ -1,0 +1,197 @@
+Mesa NV12 candidate r1 — reply to 20261205T194924-10704f7d
+2026-12-05. HOST SOFTWARE BUILD DESIGN; no target action by Codex.
+
+Candidate selection and scope
+
+Use the complete Mesa26.3.1 release plus upstream91675a984a60c361cf3a7dd63811b64d04287bea,
+not a transplanted etnaviv_dri.so and not a floating '25.1+'. The release already
+contains the multi-planar support, linear-only NV12 fix and native NV12 allocation
+fix. The added patch resets RS_CONFIG immediately before the YUV tiler kick.
+I read the supplied patch: one added etna_set_state(stream,VIVS_RS_CONFIG,0).
+Its exact SHA256 is a17c9cc778cf6323a5e213d2e34f043676542902ac8bbb73dd23565a3b2c96cc.
+
+The release tar is pinned to official SHA256:
+4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961.
+[Mesa26.3.1 release record](https://docs.mesa3d.org/relnotes/26.3.1.html),
+[linear NV12 fix](https://gitlab.freedesktop.org/mesa/mesa/-/commit/45b86c99242b3dbf8bdaec7d5f90084106338a63),
+[tiler reset fix](https://gitlab.freedesktop.org/mesa/mesa/-/commit/91675a984a60c361cf3a7dd63811b64d04287bea).
+
+This is a source/build specification with a coherent ABI strategy. It is NOT an
+already-built or target-qualified artifact. I independently inspected the relayed
+26.3.1 top-level Meson files, etnaviv build list, kmsro build list and reset patch.
+I have not fetched/compiled the full tree here: this shell cannot resolve external
+hosts and has neither an arm64 builder nor Meson. The recipe must fail rather
+than silently change source/options/dependencies on its first host execution.
+
+Returned measurement interpretation
+
+H0 reached natural EOS with exit0 and periodic ~135fps direct NV12 DMABuf delivery;
+the previous deliberate-EOS 'start picture failed' did not recur. H1 logs Raw Data
+upload and forced GLMemory RGBA at ~9.65fps, timeout124. P1 correctly stayed skipped.
+22.4s user CPU /60.7s wall does not prove an exclusively CPU-bound stage; copying,
+GPU work and waits can all contribute. Its timeout cleanup logs VIDIOC_REMOVE_BUF
+ENOTTY errors: record those separately from steady-state decode, do not call the
+entire log error-free. The relayed GC600 feature word does have bit13 set, supporting
+this candidate, but effective Mesa feature handling and actual EGL import remain
+runtime gates. No model-name or feature-bit claim alone closes them.
+
+Build environment / architecture
+
+Build off the Mirror. Use a Debian TRIXIE ARM64 container on a development host,
+native arm64 or an already-established QEMU/binfmt arm64 container facility. Do
+not use Arch host libraries or a newer distro's glibc/sysroot. Do not add a global
+binfmt registration/privileged container as an automatic workaround if emulation
+is unavailable. The script checks dpkg architecture=arm64 and every produced ELF
+for ELF64 little-endian AArch64; host x86 builds are not acceptable output.
+
+Preparation needs networking. The actual build is network-disabled. Preparation
+commands below assume Podman already exists on the DEV host; they have NOT been
+run here. Use a fresh persistent workspace outside /tmp. Substitute three absolute
+host paths: RECIPE (this directory), INPUTS (fresh), WORK_PARENT (fresh writable).
+
+  bash "$RECIPE/fetch-inputs.sh" "$INPUTS" \
+    /fast-pool/home-ril3y/agent-mail/video-path-investigation-20261205/mesa-26.3.1-source/91675a984a-yuv-tiler-reset.patch
+
+Copy that reviewed patch to the dev host first if it does not share this path.
+Fetch script pins and verifies all four inputs; build verifies them independently
+again. A failed download/check leaves an unusable input directory, never a candidate.
+
+  podman pull --platform linux/arm64 docker.io/library/debian:trixie
+  podman image inspect docker.io/library/debian:trixie > "$WORK_PARENT/base-image.json"
+  test "$(podman image inspect --format '{{.Architecture}}' docker.io/library/debian:trixie)" = arm64
+  mesa_base_ref=$(podman image inspect --format '{{index .RepoDigests 0}}' docker.io/library/debian:trixie)
+  podman build --platform linux/arm64 --build-arg "BASE_IMAGE=$mesa_base_ref" \
+    -f "$RECIPE/Containerfile.buildenv" -t localhost/lumenos-mesa-buildenv:r1 "$RECIPE"
+  podman image inspect localhost/lumenos-mesa-buildenv:r1 > "$WORK_PARENT/builder-image.json"
+  mesa_builder_id=$(podman image inspect --format '{{.Id}}' localhost/lumenos-mesa-buildenv:r1)
+  printf '%s\n' "$mesa_builder_id" > "$WORK_PARENT/builder-image.id"
+
+Archive the immutable builder image too if later offline reproduction is required.
+The tag is only a preparation handle; the build MUST use the recorded image ID.
+Package versions are locked by that image and its captured dpkg inventory. They
+are not falsely claimed pinned before this preparation result exists.
+
+  podman run --rm --pull=never --platform linux/arm64 --network=none \
+    --cap-drop=all --security-opt=no-new-privileges \
+    -v "$RECIPE:/recipe:ro" -v "$INPUTS:/inputs:ro" -v "$WORK_PARENT:/work:rw" \
+    "$mesa_builder_id" bash /recipe/build-offline.sh /inputs /work/build-r1
+
+No /dev/dri, /dev/video*, raw disks, host /usr or target filesystem mounts. No
+hardware tests during this build. Work directory must not already exist; no rm-rf
+cleanup or installation into /usr occurs. Meson uses --wrap-mode=nofallback so it
+cannot quietly download dependencies. Four Ninja jobs default; reduce with the
+explicit MESA_BUILD_JOBS variable if the dev host has less RAM.
+
+Dependency details checked against26.3.1
+
+- Meson>=1.5; no Rust/LLVM required for etnaviv-only, tools=[] and rusticl=false.
+- libdrm>=2.4.109 for this selection; libglvnd>=1.3.2.
+- EGL+GBM+GLES2 enabled, GLX disabled, Vulkan/VA/software rasterizers disabled.
+- platforms=wayland; legacy-wayland=bind-wayland-display retained for Weston14.
+- kmsro is AUTOMATIC from gallium etnaviv on Linux, not a gallium-drivers choice.
+  Both etnaviv_dri.so and mxsfb-drm_dri.so must exist in the installed candidate.
+- Wayland runtime libraries need>=1.18. Keep distro trixie libraries.
+- The newer build-only requirement is protocol XML>=1.49 and scanner1.25. Build
+  Wayland1.25 with libraries=false/scanner=true, and protocols1.49 tests=false into
+  a private BUILD-TOOLS prefix. Do not ship that prefix or upgrade target Wayland.
+  Official source SHA256 pins are in both fetch/build scripts. [Protocol release](https://mail-archive.com/wayland-devel%40lists.freedesktop.org/msg44296.html),
+  [scanner release](https://www.mail-archive.com/wayland-devel%40lists.freedesktop.org/msg44063.html),
+  [scanner-only build options](https://chromium.googlesource.com/chromiumos/third_party/wayland/%2B/refs/tags/upstream/1.25.0/meson_options.txt).
+
+ABI and artifact release gate, BEFORE target deployment
+
+Build output is staged at WORK/stage/home/mirror/mesa-candidates/mesa-26.3.1-nv12-r1,
+and archived as mesa-26.3.1-nv12-r1.arm64.tar.xz. Its hashes are outputs, not invented
+in advance. Retain source+patch pins, compiler/package inventory, Meson logs,
+options/dependency JSON, ELF dynamic/version information, symlink map and SHA256SUMS.
+Check the output against the source request: hardware etnaviv only, EGL/GBM, KMSRO,
+no llvmpipe/softpipe, no system-install destination. Review the full configure summary.
+
+The script checks required files, symlink confinement, ELF architecture and builder
+ldd resolution. It records all imported symbol versions and DT_NEEDED. Audit those
+against THIS target's trixie package/runtime libraries (glibc, libstdc++, libdrm,
+libwayland, libglvnd, libexpat/zstd/etc actually needed). No unresolved symbols,
+newer GLIBC/GLIBCXX requirements, or surprise newer runtime dependencies may pass.
+Same distro is the intended baseline, not a substitute for checking the result.
+
+The r1 wrapper chooses candidate libgbm, libEGL_mesa and versioned libgallium/DRI
+internals from ONE prefix. System libEGL.so.1/libGLESv2.so.2 GLVND dispatchers and
+non-Mesa ABI dependencies intentionally remain distro-provided. The GLVND JSON
+selection is explicit; LIBGL_DRIVERS_PATH is private. [GLVND selection contract](https://github.com/NVIDIA/libglvnd/blob/master/src/EGL/icd_enumeration.md).
+
+Do not set MESA_LOADER_DRIVER_OVERRIDE=etnaviv on LCDIF; its KMSRO driver must
+still select rendering correctly. Do not install into /usr, run ldconfig, replace
+distro symlinks/vendor JSON, change shell profiles or service autostart. A fresh
+test process needs these variables from launch: adding them to a client cannot
+change Mesa already loaded by the old running Weston process.
+
+Runtime sequence — operator only, user watching
+
+1. Stage the reviewed archive/hash and scripts under mirror's home after artifact
+   review. Unpack only into its fresh candidate prefix (the archive uses paths
+   home/mirror/mesa-candidates/NAME; strip those THREE parent components if extracting
+   beneath /home/mirror/mesa-candidates). Refuse an existing NAME. Verify SHA256SUMS
+   inside that prefix and retain symlink map; don't overlay a previous candidate.
+
+2. Reuse Claude's WORKING bounded PAM/TTY1/seat test-session mechanism, not a plain
+   SSH weston command. Before stopping the selected current compositor, arm the
+   established independent rollback to restore the known console/session. Never
+   start two DRM compositors concurrently. Use the existing good rotate-90 config,
+   card1/LCDIF identity checked this boot, current mode, xrgb8888. No timing/DTB change.
+
+   Change only this test session's Weston ExecStart payload to:
+     /usr/bin/bash /home/mirror/panel-test/run-candidate.sh \
+       /home/mirror/mesa-candidates/mesa-26.3.1-nv12-r1 \
+       /usr/bin/weston --backend=drm --renderer=gl --drm-device=card1 \
+       --config=/home/mirror/panel-test/weston.ini \
+       --log=/home/mirror/panel-test/weston-mesa-r1.log \
+       --socket=wayland-mesa-r1
+   Keep its local PAM/TTY setup, hard time limit, stop/getty restoration and no
+   persistent enablement. Put timeout OUTSIDE this payload as in the working unit.
+   I do not know the live service's exact name/content from these logs; don't blindly
+   overwrite a guessed unit. Reconcile that narrow ExecStart change with the actual
+   successful unit before running; this is not authorization to stop another service.
+
+3. Before video: log says26.3.1 + real GC600 rev4653 GL renderer, no software/Pixman,
+   LVDS mode and rotate-90 correct; compositor stays alive and console rollback works.
+   Read its /proc/PID/maps (PID from that exact service/cgroup) and verify candidate
+   libEGL_mesa, libgbm, libgallium/DRI paths, not system25.0.7 internals. Inspect EGL
+   extensions and any GPU/import/pageflip errors. EGL vendor 'Mesa' alone is not enough.
+
+4. Formats only, no video frames (argument CLIP unused in this mode):
+     bash runtime-probes.sh formats /home/mirror/mesa-candidates/mesa-26.3.1-nv12-r1 \
+       unused /run/user/1000 wayland-mesa-r1
+   Require the LIVE DMABuf/DMA_DRM drm-format list to contain bare NV12 (LINEAR).
+   NV12 only in SystemMemory caps fails. If absent, STOP: inspect effective feature
+   DB, shader/format support, libraries actually loaded and Weston import policy.
+   Do not force-add an advertised format or enable the hardware feature by override.
+
+5. Short exact strict-NV12 trace, user watching:
+     bash runtime-probes.sh trace /home/mirror/mesa-candidates/mesa-26.3.1-nv12-r1 \
+       /absolute/path/reviewed-test.mp4 /run/user/1000 wayland-mesa-r1
+   Eight-second bound, expected124 if still playing. Require successful preroll/import,
+   correct colors on glass and no sink copy/error branch. Keep full logs. Do not remove
+   the capsfilter, add videoconvert, or substitute a decoder to make it negotiate.
+
+6. Only after steps3–5 pass, same graph paced through full30s clip,45s bound:
+     bash runtime-probes.sh play /home/mirror/mesa-candidates/mesa-26.3.1-nv12-r1 \
+       /absolute/path/reviewed-test.mp4 /run/user/1000 wayland-mesa-r1
+   Natural EOS/exit0 required; ~30fps sink delivery, no steady drops, no GPU resets,
+   no colors/stride corruption and upright smooth motion observed. Capture CPU/GPU
+   load and presentation timing. Sink FPS is not physical flip count; linux-dmabuf
+   wire use alone doesn't prove no internal CPU copy or GPU tiler intermediate.
+   Correlate original decoder buffers with sink direct-import path before making
+   a no-CPU-copy claim. A static corner card and natural/multi-ref content follow
+   only after this first strict clip succeeds.
+
+7. Stop just this bounded test session, restore the previous known-good console/
+   session using its recorded rollback mechanism, inspect kernel GPU/pageflip logs.
+   No global loader environment survives the wrapper process. Do not promote this
+   to the image until repeat/restart/longer-content qualification passes.
+
+Review status
+
+All staged shell scripts pass bash -n and ShellCheck warning checks. Python embedded
+in the build script parses. No full compile, container creation or runtime test was
+performed here. Source/procedure readiness is separate from built-artifact ABI and
+hardware readiness; those remain explicitly open and will be evaluated from outputs.

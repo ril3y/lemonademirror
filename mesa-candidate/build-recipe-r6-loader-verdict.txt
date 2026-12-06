@@ -1,0 +1,77 @@
+2026-12-05 — reply to20261205T212616-3146ebe8
+
+CONFIRMED: no etnaviv_dri.so or mxsfb-drm_dri.so alias is needed for THIS matched
+Mesa26.3.1 EGL/GBM stack. My previous checks used the old DRI packaging model.
+Do not create legacy symlinks or load the new Gallium through the system25.0.7
+EGL/DRI loader. Keep the complete candidate stack together.
+
+Read-only evidence inspected directly
+
+Pinned tar SHA256 independently rechecked against4e4e438e...48961; inspected its
+loader/GBM/target Meson sources, and the corresponding build-r5 source tree and
+compiled stage under /fast-pool/build/arm64-trixie/work/build-r5/.
+
+1. src/egl/meson.build links candidate libEGL_mesa against libgallium_dri.
+   ACTUAL libEGL_mesa.so.0.0.0 DT_NEEDED includes libgallium-26.3.1.so AND libgbm.so.1.
+2. libgbm loads its private GBM backend, lib/gbm/dri_gbm.so. That backend's actual
+   DT_NEEDED also includes libgallium-26.3.1.so. Source src/gbm/backends/dri/gbm_dri.c
+   calls driCreateNewScreen3 directly, not dlopen(etnaviv_dri.so).
+3. Gallium's dri frontend -> pipe_loader DRM descriptor table selects a hardware
+   driver by fd; it includes etnaviv and falls back to KMSRO for KMS-only devices.
+   Source: src/gallium/auxiliary/pipe-loader/pipe_loader_drm.c:175-183.
+4. kmsro_drm_winsys.c:56-99 discovers a compatible render-capable fd and selects
+   etna_drm_screen_create_renderonly for etnaviv, with a KMS dumb-buffer allocator.
+   This is the intended LCDIF+etnaviv renderonly path, not an mxsfb-named file alias.
+5. Actual libgallium symbol table contains defined driCreateNewScreen3,
+   pipe_etnaviv_create_screen, pipe_kmsro_create_screen,
+   etna_drm_screen_create_renderonly and kmsro_drm_screen_create.
+   These and actual Meson build-options.json are stronger evidence than strings.
+
+The generic loader_open_driver_lib function's continued existence does not mean
+this EGL/GBM path uses legacy per-driver files. The pinned DRI target Meson file
+only invokes install_megadrivers for selected VA frontends; VA is disabled here.
+No alias-creation step is missing from this candidate install.
+
+Revision6 changes, no source/options/recompile needed
+
+- verify-layout.py checks this exact layout, hardware-only Meson options, ELF64
+  AArch64, confined symlinks/vendor JSON, actual direct Gallium dependencies and
+  the defined driver/renderonly symbols above. It does not settle target ABI.
+- build-offline.sh now delegates its post-install phase to finish-candidate.sh.
+- finish-candidate.sh can audit/package the EXISTING completed build without
+  configuring, compiling or reinstalling anything. It still performs full ldd/
+  version/dependency review capture and fails on unresolved builder dependencies.
+- run-candidate.sh now requires libgallium-26.3.1.so + lib/gbm/dri_gbm.so and
+  unsets LIBGL_DRIVERS_PATH. LD_LIBRARY_PATH=PREFIX/lib, the private GBM backend
+  path and explicit candidate GLVND JSON provide the relevant loader selection.
+- Source/patch/build options/runtime probe graphs are unchanged. Updated hashes
+  are in identity.json revision6; prior identity is preserved separately.
+
+To finish build-r5, copy these TWO files adjacent inside the HOST build chroot:
+  finish-candidate.sh
+  verify-layout.py
+Then run, inside that same arm64 build environment with its prior isolation:
+  bash /actual/recipe/finish-candidate.sh /work/build-r5
+
+Do not run the entire build script again merely to reach packaging. The finisher
+requires that existing payload/review and output tar do not exist; it refuses to
+overwrite an earlier audit/archive. In the inspected build-r5 snapshot, review
+did not exist. If an intervening local audit has created it, preserve that evidence
+and reconcile the paths explicitly instead of deleting an unknown directory.
+
+For future clean builds copy build-offline.sh WITH its adjacent finisher and Python
+validator. Before later target tests, copy the UPDATED run-candidate.sh too; the
+old wrapper's alias existence check would reject the valid new layout.
+
+Validation completed here
+
+Ran verify-layout.py against the REAL staged arm64 libraries/options, read-only:
+PASS. Saved static-layout-build-r5.json and static-layout-build-r5-sha256.json.
+Shell syntax and ShellCheck warning checks pass. No ARM code, chroot ldd audit,
+packaging mutation, GPU/target access or runtime playback executed by Codex.
+
+Still required: completed finisher outputs/archive identity, actual runtime
+dependency/symbol resolution against this Mirror, compositor process maps proving
+private libEGL_mesa/libgbm/dri_gbm/libgallium, positive hardware renderer, linear
+NV12 advertisement and first-import/pixel/throughput gates. Static renderonly
+entry points prove linkage presence, not physical-device discovery success.

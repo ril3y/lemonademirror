@@ -1,0 +1,28 @@
+{
+  "status": "build-r5 static layout/linkage validated; packaging and target ABI/runtime not yet qualified",
+  "mesa_release": "26.3.1",
+  "mesa_tar_sha256": "4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961",
+  "extra_commit": "91675a984a60c361cf3a7dd63811b64d04287bea",
+  "patch_sha256": "a17c9cc778cf6323a5e213d2e34f043676542902ac8bbb73dd23565a3b2c96cc",
+  "target_prefix": "/home/mirror/mesa-candidates/mesa-26.3.1-nv12-r1",
+  "build_tools_only": {
+    "protocol_enum_scanner": "1.25.0",
+    "mesa_binding_scanner": "system1.23.1 matches wayland-client1.23.1",
+    "wayland_protocols": "1.49",
+    "separate_prefixes": true
+  },
+  "runtime_wayland": "target distro; no bundled replacement",
+  "target_actions_by_codex": [],
+  "sha256": {
+    "Containerfile.buildenv": "6f38a2c32d5b46d1f4ad58515baf2d2d83afdebbde4d11c3684067d0b90c528c",
+    "build-offline.sh": "9a462fdff267f1b123f877ed665ce3550fedddd407f24dccef4311f91a8485cb",
+    "fetch-inputs.sh": "7e34eb53422892bc53c45809d308570528f06741fe96d49f4acd0f6b6dd3cbdd",
+    "recipe-and-runtime-gates.txt": "7fdd72b8913942dc89839f79e729edefdada41a81ad770a18e9784f4a605361a",
+    "run-candidate.sh": "d81505c7df5b1c31cace43141266def3f0f67ea25a6d99308e6b6a0f99177645",
+    "runtime-probes.sh": "ebbe8c0a94bd62c89f9ca0ab2aec1fb9a7e458734388c0d6979a2b37e7a8f2a0",
+    "finish-candidate.sh": "62483e4d9ab9698aab470ca037506cfffcb00cc89633d0167a9643ff7047f93b",
+    "verify-layout.py": "9ec8d430d17ca3ff5bc4893a35d7aaa5f2378b915c831751cf535f4c6e60a3a1"
+  },
+  "build_recipe_revision": 6,
+  "build_recipe_change": "Correct Mesa26.3.1 directly linked libgallium/GBM backend layout, verify actual driver+KMSRO symbols/options/dependencies, split finish-only audit/package helper, remove stale runtime DRI aliases/path. No source/options change."
+}

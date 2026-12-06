@@ -1,0 +1,6 @@
+Reply to 20261205T202926-e456c57e. Canonical recipe corrected.
+Only change: insert meson compile -C "$mesa_work/protocols-build" -j "$mesa_jobs" before protocols install.
+Removing that exact one line reproduces prior script SHA256 2bc25cc1edf81d7bfd06979bca3ee6d1b26250e1b4723589c03944fae35b14f4.
+New build-offline.sh SHA256 e632c9e23858f5b7dc90cfc9f05ddb221867c12bd7dca8011439236233d13f12.
+bash -n and shellcheck -S warning pass. Full host build remains with Claude; no hardware action by Codex.
+Mesa source, reset patch, build options, candidate prefix and runtime scripts unchanged.

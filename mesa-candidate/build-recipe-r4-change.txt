@@ -1,0 +1,67 @@
+2026-12-05 — reply to 20261205T205125-66843d57
+
+Revision4 is ready. Use a NEW work directory, not a cached configure directory.
+Both earlier fixes remain. No Mesa source/patch/options/runtime-script changes.
+
+Root cause confirmed from pinned Mesa tar and Meson1.7 source: the Wayland module
+find_tool() intentionally wants a scanner matching wayland-client exactly. The
+old recipe exposed scanner1.25 PC/PATH during Mesa setup against client1.23.1.
+That was incorrect tool discovery, not justification to forge version metadata.
+[Meson Wayland module](https://github.com/mesonbuild/meson/blob/1.7.0/mesonbuild/modules/wayland.py)
+
+The system PC is NOT absent from trixie generally. On this zeus host:
+  /usr/share/pkgconfig/wayland-scanner.pc: Version1.23.1,
+  wayland_scanner=/usr/bin/wayland-scanner
+Both files are owned by libwayland-bin (dpkg-query verified). This is an
+architecture-independent SHARE/pkgconfig path, not the multiarch LIB directory.
+Canonical builder now explicitly includes libwayland-bin. If a fresh chroot lacks
+the PC, repair its package preparation rather than write a synthetic one.
+
+Choice: keep TWO scanner roles, with isolated search paths.
+
+1. Check distro wayland-client1.23.1, scanner PC exact1.23.1, and actual scanner
+   executable version/path before building. Drop inherited cross/private pkg-config
+   overrides, since this is the specified native arm64-trixie build environment.
+2. Build/install the real1.25 scanner into WORK/build-tools. Expose it ONLY while
+   configuring/compiling/installing protocol1.49 enum headers (tests=false).
+3. Install protocol data+its PC into SEPARATE WORK/protocol-data, which contains
+   no scanner PC or scanner executable.
+4. Restore original system PATH. For Mesa, expose only protocol-data/{share,lib}/
+   pkgconfig, retaining pkg-config's distro default search paths. Assert protocol
+   version1.49 and scanner version/path exactly matching client1.23.1 again.
+5. Record actual scanner/PC/protocol selections in scanner-selection.txt, copied
+   into the candidate's review directory.
+
+Why not remove scanner1.25 globally? Independent LOCAL reproduction from the
+SHA256-verified protocol1.49 tar shows its include/wayland-protocols/meson.build
+runs --strict enum-header. System1.23.1 fails that command on color-management's
+new frozen attribute (exit1). A package configure minimum>=1.22.90 with tests=false
+does not prove its strict generated-header build succeeds. Retain1.25 there.
+
+Why1.23.1 is usable for Mesa bindings: generated all seven protocols referenced
+by pinned src/loader/meson.build (client-header+private-code), plus Mesa's legacy
+wayland-drm XML (client-header/server-header/private-code), using the exact
+non-strict scanner modes used by the Meson module:17 commands, all exit0.
+Then compiled all17 generated C/header files with cc -fsyntax-only against the
+installed1.23.1 client/server headers: all pass. These are host generator/syntax
+checks, not arm64 linking or full Mesa build/runtime qualification.
+
+Important warning retained: color-management's two generation commands print
+the old DTD's unknown-frozen-attribute warning. They exit0 in Mesa's actual
+non-strict modes. Do not label the logs warning-free. The pinned1.25 scanner's
+frozen handling was also inspected: it validates attribute values/interface
+version, not a different code-emission branch. No --strict bypass was added to
+the protocol package; its own strict generation still uses the real1.25 tool.
+
+Evidence:
+  scanner-1.23-compatibility/results.json —17 generation results including warnings
+  scanner-1.23-compatibility/syntax-checks.json —17 syntax checks
+  scanner-1.23-compatibility/strict-enum-result.json —reproduced strict failure
+  scanner-1.23-compatibility/system-discovery.txt —actual distro PC and ownership
+
+New hashes:
+  See identity.json build_recipe_revision4 for exact build script/Containerfile
+  hashes. Prior identity preserved as identity.build-recipe-r3.json.
+All shell syntax and ShellCheck warning checks pass. No full arm64 build or
+target action performed here. The next clean host build remains the integration
+check; no change to built-artifact ABI or display-runtime qualification gates.
