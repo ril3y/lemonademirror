@@ -89,12 +89,13 @@ wait $WPID
   Do NOT enable lumenos-presence-cam/-dim at boot until the detector is qualified.
 - GC520 2D GPU: host-only M0 only (see `lumenos-gc520-60fps-plan.md`); nothing on the image depends on it yet.
 
-## 9. Image-capture findings (codex-mirror-2, 2026-12-06)
-- The image **builder currently ships only the unreleased Qt scaffold, NOT this web-UI/Cog stack.** Packaging the real web source is deliverable 1.
-- `launch-kiosk.sh` hardcodes values that MUST become per-install configurable in the image, not copied verbatim:
-  - DRM `card1` + `wayland-lumenos` socket + the socket-wait launch race → kiosk should be a client of a managed Weston/tty2/KMS-identity gate with a bounded Wayland-registry/xdg_wm_base + static-server readiness check (keep the setpriv sandbox).
-  - `TZ=America/New_York` → profile default, overridable by install settings (no launcher override that defeats later config).
-  - LLM LAN addr `192.168.1.221:18090` and location → per-install configurable, not hardcoded host assumptions.
+## 9. Image-capture findings and completed source integration (2026-12-06)
+- The initial audit found only the unreleased Qt scaffold. **That gap is closed in source and a full generic image build:** `d39ef73` / `eede3b7` / `e745630` package and select the web/Cog kiosk, mandatory runtime/GI dependencies, source feeders, services and receipts. See `docs/web-kiosk-image.md` and the completed-build section in `docs/lumenos-build.md`. This does not claim cold-boot/on-panel qualification of the new image or two-clean-build byte identity.
+- The captured manual `launch-kiosk.sh` below is historical evidence, not the image entrypoint. Source integration replaces its fixed assumptions:
+  - DRM card index is discovered by LCDIF platform identity by managed Weston on tty2. Cog is its unprivileged client and uses bounded registry/`xdg_wm_base` plus matching HTTP-component readiness; `setpriv` drops inherited/ambient capabilities and WPE bwrap remains enabled. No fixed `card1` or duplicate Weston/VT owner.
+  - America/New_York is the image profile default, overridden by firstboot TIMEZONE. The launcher does not export TZ.
+  - Location and the optional model endpoint are configured through `/etc/lumenos/kiosk.conf`; no owner location/model address is baked into generic feeder defaults. Missing configuration yields unavailable data.
 - Exact unit/seat facts (full source saved at `agent-mail/gc520-evidence-20261206/kiosk-camhub-units.txt`):
   `lumenos-kiosk.service` uses `PAMName=login`, `TTYPath=/dev/tty1`, `Conflicts=getty@tty1`, `UnsetEnvironment=` of the GL overrides, `ExecStopPost=+systemctl start getty@tty1`. `camhub.service` runs `camhub.sh` (ov5640→csis→csi via `camset.sh`, media-ctl link check, `ffmpeg -c:v copy`). User `mirror` groups: video(44), render(990), input(994), audio, sudo.
-- **lemonshatter** (`/fast-pool/projects/lemonshatter`, Tauri+Vite, name=lemonshatter 0.0.1) has **no `.git`** — unversioned, no remote, not referenced by the lumenos repo. Canonical repo/delivery route is a pending user decision; interim = new non-core modules in-place + recorded patch/manifest, HOLD on core Rust.
+- **Payload paths:** static web assets are root-owned under `/usr/share/lumenos/www`; `/home/mirror/lumenos` is a compatibility symlink to that served tree. Feeders execute root-owned source under `/usr/local/lib/lumenos-ui` and publish only under `/run/lumenos/ui`. `/opt/lumenos/dim` and diagnostics are installed from source; prototype markers remain absent. The image uses separate managed services instead of copying the manual monolithic launcher.
+- **lemonshatter** is now its own standalone Git repository. Frozen host-file preparation was independently reviewed and committed as `b57fe9f`; user-approved registration is `39da10c`. Device writes, target claim, per-unit final-root provisioning and the actual flash/readback engine remain unavailable. All further core edits remain held.
