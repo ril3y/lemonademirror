@@ -64,14 +64,27 @@ body {
 [data-scene="night"] .stars { opacity: 1; }
 [data-scene="night"] .shade { opacity: .25; }
 
-.screen header { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.screen header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.now { display: flex; flex-direction: column; min-width: 0; }
 .clock {
-  font: 300 clamp(44px, 12vh, 150px)/1 var(--font-clock);
-  letter-spacing: -.06em; font-variant-numeric: tabular-nums;
-  text-shadow: 0 2px 14px rgb(0 0 0 / .35);
+  font: 250 clamp(44px, 13vh, 164px)/.92 var(--font-clock);
+  letter-spacing: -.065em; font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 18px rgb(0 0 0 / .4);
 }
-.weather { text-align: right; font-size: clamp(14px, 2.4vh, 26px); line-height: 1.35; color: var(--muted); }
-.weather .temp { color: var(--ink); font-weight: 600; }
+.greeting {
+  font-size: clamp(15px, 2.6vh, 30px); font-weight: 500; color: var(--ink);
+  margin-top: .4em; letter-spacing: -.01em;
+}
+.date {
+  font-size: clamp(12px, 1.9vh, 20px); color: var(--muted);
+  margin-top: .12em; letter-spacing: .01em;
+}
+.weather {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+  text-align: right; color: var(--muted); line-height: 1.2; padding-top: .4em;
+}
+.weather .temp { color: var(--ink); font-weight: 600; font-size: clamp(22px, 4.2vh, 46px); letter-spacing: -.02em; }
+.weather #wx-desc { font-size: clamp(12px, 1.9vh, 20px); }
 
 .logo { align-self: center; width: 62%; opacity: .95; filter: drop-shadow(0 2px 10px rgb(0 0 0 / .45)); }
 [data-scene="night"] .logo { opacity: .7; }
@@ -119,7 +132,36 @@ body {
 /* keep widget text luminous over the reflection */
 [data-layout="mirror"] .clock,
 [data-layout="mirror"] .weather,
-[data-layout="mirror"] .tide { text-shadow: 0 1px 10px rgb(0 0 0 / .6); }
+[data-layout="mirror"] .greeting,
+[data-layout="mirror"] .date,
+[data-layout="mirror"] .brief,
+[data-layout="mirror"] .tide { text-shadow: 0 1px 12px rgb(0 0 0 / .7); }
+
+/* ambient AI briefing line */
+.brief {
+  font-size: clamp(12px, 1.95vh, 20px); color: var(--accent);
+  margin-top: .55em; max-width: 80%; line-height: 1.4; font-weight: 400;
+  opacity: 0; transform: translateY(3px);
+  transition: opacity 900ms ease, transform 900ms ease;
+}
+.brief.show { opacity: .92; transform: none; }
+.screen.asleep .brief, [data-wordmark] .brief { } /* no special-case; follows normal fade */
+
+/* gesture enable pill (preview only — the real device uses the camera hook) */
+.gesture-pill {
+  position: absolute; left: 50%; bottom: 3.4%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 8px; z-index: 5;
+  font: 500 clamp(11px, 1.7vh, 15px) var(--font-ui); color: var(--ink);
+  background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .18);
+  border-radius: 24px; padding: 8px 14px; cursor: pointer;
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  transition: background 200ms ease, opacity 400ms ease;
+}
+.gesture-pill:hover { background: rgb(255 255 255 / .14); }
+.gesture-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #7a8690; transition: background 200ms, box-shadow 200ms; }
+.gesture-pill[aria-pressed="true"] .dot { background: #58e0a6; box-shadow: 0 0 9px #58e0a6; }
+.screen.asleep .gesture-pill { opacity: 0; pointer-events: none; }
+.camera-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 /* The LumenOS wordmark is NOT permanent furniture on a mirror. Default: a brief
    greeting on wake, then it fades out. Settings can force Always or Never. */
 .logo { transition: opacity 700ms ease; }

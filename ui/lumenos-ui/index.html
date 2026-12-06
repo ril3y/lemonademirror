@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-scene="day" data-layout="mirror">
+<html lang="en" data-scene="day" data-layout="mirror" data-wordmark="onwake">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,7 +8,9 @@
 </head>
 <body>
 <!-- Portrait mirror display. Layers back-to-front:
-     art/video background -> scrim -> stars(night) -> UI (clock/weather/logo/tide). -->
+     art/video background -> scrim -> stars(night) -> UI. In mirror mode the
+     background is black (the two-way glass reflects); only the luminous widgets
+     show. In immersive mode the scene/video fills the panel. -->
 <section class="screen" id="screen" data-scene="day" aria-label="LumenOS display">
   <div class="art" id="art" aria-hidden="true"></div>
   <video id="clip" class="scene-video" muted loop playsinline hidden></video>
@@ -24,14 +26,22 @@
   </svg>
 
   <header>
-    <span class="clock" id="clock">--:--</span>
-    <span class="weather" id="weather"><span class="temp">—</span><br><span id="wx-desc">—</span></span>
+    <div class="now">
+      <span class="clock" id="clock">--:--</span>
+      <span class="greeting" id="greeting"></span>
+      <span class="date" id="date"></span>
+      <span class="brief" id="brief" aria-live="polite"></span>
+    </div>
+    <span class="weather" id="weather">
+      <span class="temp">—</span>
+      <span id="wx-desc">—</span>
+    </span>
   </header>
 
   <img class="logo" id="logo" alt="LumenOS"
        src="../../design/design-kit/logos/LumenOS-daybreak.svg">
 
-  <div class="tide">
+  <div class="tide" id="tideWidget">
     <svg aria-hidden="true" viewBox="0 0 200 36" preserveAspectRatio="none">
       <path id="tideCurve" d="M0 27C31 27 41 6 74 6S121 30 152 30 179 16 200 12" fill="none" stroke="currentColor" stroke-width="1.5"/>
       <circle id="tideDot" cx="74" cy="6" r="3.5" fill="currentColor"/>
@@ -41,9 +51,17 @@
   </div>
 
   <div class="sleep-clock" id="sleepClock" aria-hidden="true">--:--</div>
+
+  <!-- gesture enable (preview only; hidden until Settings turns gestures on) -->
+  <button class="gesture-pill" id="gesturePill" type="button" hidden aria-pressed="false">
+    <span class="dot" aria-hidden="true"></span><span id="gestureLabel">Enable gestures</span>
+  </button>
+  <video id="camera" class="camera-hidden" muted playsinline aria-hidden="true"></video>
+
   <div class="chip" id="chip">starting…</div>
 </section>
 
 <script src="app.js"></script>
+<script src="gestures.js"></script>
 </body>
 </html>

@@ -47,14 +47,30 @@ function quietState() {
 }
 
 /* ---------- clock ---------- */
+function greetingFor(h) {
+  if (h < 5) return "Good night";
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  if (h < 21) return "Good evening";
+  return "Good night";
+}
 function tick() {
   const d = new Date();
-  let h = d.getHours();
+  const h = d.getHours();
   const m = String(d.getMinutes()).padStart(2, "0");
-  const hh = ((h % 12) || 12);
-  const t = `${hh}:${m}`;
+  const t = `${(h % 12) || 12}:${m}`;
   byId("clock").textContent = t;
   byId("sleepClock").textContent = t;
+  byId("greeting").textContent = greetingFor(h);
+  byId("date").textContent = d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+}
+
+/* ---------- ambient AI briefing (local LLM via lumenos-brief.py) ---------- */
+async function pollBrief() {
+  const b = await getJSON("brief.json");
+  const el = byId("brief");
+  if (b && b.ok && b.text) { el.textContent = b.text; el.classList.add("show"); }
+  else { el.classList.remove("show"); }
 }
 
 /* ---------- scene ---------- */
@@ -116,6 +132,8 @@ function cycle(dir) {
   applyScene(SCENES[i]);
   updateChip();
 }
+// hook for gestures.js (in-browser hand-swipe) and any external controller
+window.lumenos = { cycle, scenes: SCENES, get current() { return current; } };
 window.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") cycle(1);
   else if (e.key === "ArrowLeft") cycle(-1);
@@ -179,5 +197,6 @@ function boot() {
   greetWordmark();                       // one greeting on boot
   pollState(); setInterval(pollState, 2000);
   pollConditions(); setInterval(pollConditions, 60_000);
+  pollBrief(); setInterval(pollBrief, 60_000);
 }
 boot();
