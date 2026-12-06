@@ -25,6 +25,25 @@ class EndLoop(BaseException):
 
 
 class SensorTests(unittest.TestCase):
+    def test_exit_cleanup_retries_only_unfinished_restore(self):
+        light = load('lumenos-lightsensor')
+        light.restore_auto = mock.Mock(return_value=False)
+        light.exit_cleanup(); light.restore_auto.assert_not_called()
+        light._pending_restore = '/dev/synthetic'
+        light.exit_cleanup()
+        self.assertEqual(light._pending_restore, '/dev/synthetic')
+        light.restore_auto.return_value = True
+        light.exit_cleanup()
+        self.assertIsNone(light._pending_restore)
+
+    def test_successful_measurement_clears_exit_cleanup(self):
+        light = load('lumenos-lightsensor')
+        light._ctl = lambda *args: SimpleNamespace(returncode=0)
+        light.grab_luma = lambda: (95, 25)
+        with mock.patch.object(light.time, 'sleep'):
+            self.assertEqual(light.measure('/dev/synthetic'), (95, 25))
+        self.assertIsNone(light._pending_restore)
+
     def test_exposure_setup_timeout_restores_both_controls(self):
         light = load('lumenos-lightsensor'); commands = []
         def ctl(dev, *args):

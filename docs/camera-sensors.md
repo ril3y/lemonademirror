@@ -28,7 +28,7 @@ directory teardown, so stopping one does not remove the other's output.
   The service briefly switches the shared sensor to manual exposure/gain for
   each sample, then restores auto: a visible exposure glitch can affect camera
   clients and motion readings. It rediscovers a camera that appears late and
-  attempts restoration on setup/sample failure, SIGTERM and the stop hook.
+  attempts restoration on setup/sample failure, SIGTERM, Python exit and the stop hook.
   Recovery is best effort; unresponsive hardware or SIGKILL can defeat it.
 - `/run/lumenos/motion.json`: `ok`, timestamp, `motion`, held `awake`, changed
   cell count and `score_pct` (null when unavailable). The 32x24 grid subtracts

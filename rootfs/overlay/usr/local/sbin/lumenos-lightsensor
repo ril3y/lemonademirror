@@ -24,6 +24,7 @@ for the "run camhub fixed-exposure instead" alternative.
 Env knobs: ALS_DEV ALS_W ALS_H ALS_PERIOD ALS_EMA ALS_GRID ALS_EXPOSURE ALS_GAIN
            ALS_SETTLE ALS_OUT ALS_SUBDEV
 """
+import atexit
 import glob
 import json
 import os
@@ -45,6 +46,7 @@ GAIN     = int(os.environ.get("ALS_GAIN", "128"))         # locked analogue gain
 SETTLE   = float(os.environ.get("ALS_SETTLE", "0.25"))    # seconds for exposure to apply
 OUT      = pathlib.Path(os.environ.get("ALS_OUT", "/run/lumenos/light.json"))
 SUBDEV   = os.environ.get("ALS_SUBDEV", "")               # override; else auto-discover
+_pending_restore = None
 
 
 def _ctl(dev, *args):
@@ -110,6 +112,8 @@ def restore_auto(sd):
 
 
 def measure(sd):
+    global _pending_restore
+    _pending_restore = sd       # cover termination even before the first control
     try:
         for control in ("auto_exposure=1", f"exposure={EXPOSURE}",
                         "gain_automatic=0", f"analogue_gain={GAIN}"):
@@ -119,9 +123,18 @@ def measure(sd):
         sample = grab_luma()
     finally:
         restored = restore_auto(sd)
+        if restored:
+            _pending_restore = None
     if not restored:
         raise RuntimeError("automatic exposure/gain restore failed")
     return sample
+
+
+def exit_cleanup():
+    """Retry unfinished cleanup on normal Python exit, without touching a clean sensor."""
+    global _pending_restore
+    if _pending_restore is not None and restore_auto(_pending_restore):
+        _pending_restore = None
 
 
 def stop(_signum, _frame):
@@ -165,6 +178,7 @@ def main():
 
 
 if __name__ == "__main__":
+    atexit.register(exit_cleanup)
     signal.signal(signal.SIGTERM, stop)
     if sys.argv[1:] == ["--restore-auto"]:
         try:
