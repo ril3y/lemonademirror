@@ -516,10 +516,39 @@ LumenOS booted on the Mirror (i.MX8MM v1.1 EVT rev A08) and came up fully reacha
 - **GPU/display:** working — etnaviv (GC600 + GC520), mxsfb → samsung_dsim → ti_sn65dsi83 → panel_lvds; Hantro VPU G1/G2 decoders present.
 - **Audio: VALIDATED** — it's a **2-way active system**: two TAS5805M amps (`3-002c` tweeters, `3-002f` woofers). The mainline `snd_soc_tas5805m` driver requires a per-amp DSP config file (`tas5805m_dsp_{tweeters,woofers}.bin`), else probe fails `-ENOENT` and no card registers (imx-card defers waiting for both DAIs). Loading the host-extracted tables (`scripts/amp/extract-amp-profile.py` output from this unit's stock `boot_a`) at `/lib/firmware/` and re-binding both amps brought up ALSA card `tas5806audio` (`pcmC0D0p`); music plays through both drivers with no faults. **The DSP tables are the active crossover — they protect the tweeters from bass; a naive "blob-free pass-through" would risk the tweeters.** Mixer: `Master Playback Volume A`/`B` (0–98, compressed scale — ~80 is modest, 98 is the usable max; vendor ran 92); analog gain `0x54=0x00` (max). Hardware-control init is identical across both amps (BTL mode `0x02=0x00`); only the DSP coefficient books differ.
 
-  **Per-unit amp provisioning — `scripts/amp/install-amp-firmware.py` (Option A, licensing-clean):** The tables are proprietary vendor firmware, so they are never committed or shipped — each unit's tables are regenerated from its *own* `boot_a` and installed only onto that same unit (the same per-unit model firstboot uses for Wi-Fi; nothing redistributed). Run on the flash host right after `flash-mirror.py`, against the same exposed eMMC: `sudo ./install-amp-firmware.py /dev/sdX`. It locates `boot_a` + `userdata` via the GPT, reads `boot_a`, runs the reviewed `extract-amp-profile.py`, verifies both role-bound tables, then mounts the freshly-written `userdata`/#9 and drops them into `/lib/firmware/` (`root:root 0644`). On next boot the `tas5805m` driver finds them and the card comes up. **Fail-closed:** if the extractor can't produce verified tables the rootfs is left untouched and the unit boots silent (never bricked); the tool is re-runnable. `--dry-run` extracts + verifies without mounting/writing. Validated end-to-end offline against a synthetic eMMC (real `boot_a` snapshot → both tables reproduced bit-for-bit `fd8321…` / `68c035…`, mounted and injected, re-mount confirmed). This supersedes the earlier "baked before mkfs" sketch with a post-flash inject so the reviewed `flash-mirror.py` hot path stays untouched; firstboot's amp step remains a deliberate no-op.
+  **Per-unit amp provisioning — `scripts/amp/install-amp-firmware.py`:** derive the pair from this unit's saved/read-only `boot_a`; no firmware is committed or shipped. The hardened wrapper defaults to dry-run; an authorized post-flash injection requires `sudo python3 scripts/amp/install-amp-firmware.py /dev/sdX --write`. It runs private copies of the pinned reviewed extractor/profile/parser, accepts only one committed `current` generation, and binds manifest identities, roles, extents and retained bytes to the captured source. A clean `MIRRORROOT` filesystem is required. After writable mount intent, ANY failure is **INCOMPLETE**, not an untouched/silent-media guarantee; old audio state is unknown on preflight refusal. Checked file writes, sync/unmount and fresh read-only verification are recorded in a private host receipt. This filesystem injection changes final userdata identity, so the earlier raw-image hash does not identify the final filesystem. Firstboot still does not install amp tables. See [image/provisioning implementation and validation](image-provisioning.md). The existing saved real capture passes the hardened wrapper offline with the approved `fd8321…`/`68c035…` role hashes; no mount/device test was performed by this code change.
 - **Bluetooth:** `hci0` (BCM4345C0) comes up and scans/discovers **without** the `.hcd` patch (ROM firmware suffices); only gap is a placeholder `BD_ADDR AA:AA:AA:AA:AA:AA` — fixable openly by setting a per-unit static address at boot (`btmgmt`), no blob. (firstboot does extract `BCM4345C0.hcd` from vendor_a into `/lib/firmware/brcm/` — available if patched BT is wanted.)
 - **Camera:** OV5640 streams via CSI (`/dev/video0`, camhub loopback `/dev/video10`); MIPI-CSI shows CRC/frame errors to tune.
 - **USB OTG:** `ci_hdrc` OTG port flaps (`OTGSC` timeout loop) when idle; runtime fix = unbind; permanent fix = DTB `dr_mode`/disable.
+
+## Source-built image pipeline (in progress)
+
+The next build target is source → kernel/DTB/matching modules → generic root/boot images →
+local per-unit preparation in lemonshatter. The current builder still consumes `prebuilt/`;
+it does **not** yet establish byte-reproducible outputs or a completed CI pipeline.
+
+The first implemented build gate is `image/required-gpu-packages.txt` plus
+`image/check-image-packages.py`: all 11 compositor runtime packages are mandatory, even if absent
+from the historical reference list. Missing packages now fail the build rather than disappearing
+in the available-package intersection. Post-install checks require installed target packages and
+record their versions/architectures in `dist/image-gpu-packages.json`. This is package evidence,
+not a runtime etnaviv or smooth-playback pass. The Weston service/gate is implemented in
+the overlay; target PAM/VT/DRM qualification remains separate (see [image provisioning](image-provisioning.md)).
+
+The expanded plan is recorded in
+`/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/reproducible-system-build-plan.txt`.
+It covers pinned Linux/toolchains and ordered patches/configs, rebuilding external modules,
+snapshot-locked Debian and hashed wheels, deterministic filesystem/archive metadata, two-build
+byte comparisons, CI artifacts and GUI consumption. CI generic artifacts contain no per-unit
+firmware or secrets; local extraction from the selected unit's backup supplies amp/Wi-Fi/BT.
+The newer post-flash amp composer is a separate provisioning mutation and must be included in the
+final receipt; an earlier raw-root image hash does not identify userdata after that injection.
+
+Keep the confirmed Weston `rotate-90` distinct from the unresolved left-edge clip. Current CMA
+requests a dynamic reusable 128 MiB pool; 256 MiB is a budget/qualification candidate, not a
+measured fix or an approved memory-map change. Source-built DTB/config presence alone cannot
+prove board behavior. Real GUI command/device integration still crosses held `lib.rs`/SDP/write
+code and requires the separate engine sign-off; these build changes do not release that HOLD.
 
 ## Divergence backlog (LumenOS vs upstream)
 
