@@ -320,11 +320,77 @@ static int copy_qualification(void)
     return 0;
 }
 
+
+static uint32_t fixture_pixel(const uint8_t *p,uint32_t x,uint32_t y)
+{
+    size_t o=64u+(size_t)y*32u+(size_t)x*4u;
+    return (uint32_t)p[o]|((uint32_t)p[o+1]<<8)|((uint32_t)p[o+2]<<16)|((uint32_t)p[o+3]<<24);
+}
+static int alpha_qualification(void)
+{
+    struct lt_fixture f,copy_f;struct lt_packet p;
+    struct lt_binding b[2]={{1,1,LT_BO_BYTES,11},{2,1,LT_BO_BYTES,12}};
+    struct fake fake;struct lt_context c;struct lt_result r;
+    /* Independent fixed pixel anchors: dx,dy,sx,sy,source,initial,expected. */
+    const uint32_t pixels[][7]={
+        {3,1,2,1,0x80242a40u,0x80204080u,0xc0344a80u},
+        {4,1,3,1,0xfe6c547fu,0xff3f7fffu,0xff6c5480u},
+        {5,1,4,1,0xff91557fu,0x01000001u,0xff91557fu},
+        {3,2,2,2,0xfe48547fu,0xfe3f7ffeu,0xff485480u},
+        {4,2,3,2,0xff6d557fu,0x00000000u,0xff6d557fu},
+        {5,2,4,2,0x00000000u,0x7f1f3f7fu,0x7f1f3f7fu},
+        {3,3,2,3,0xff48557fu,0xff3f7fffu,0xff48557fu},
+        {4,3,3,3,0x00000000u,0x01000001u,0x01000001u},
+        {5,3,4,3,0x01000000u,0x80204080u,0x8020407fu},
+        {3,4,2,4,0x00000000u,0x00000000u,0x00000000u},
+        {4,4,3,4,0x01000000u,0x7f1f3f7fu,0x801f3f7fu},
+        {5,4,4,4,0x7f482a3fu,0xfe3f7ffeu,0xfe686abeu}
+    };
+    const uint32_t state[][2]={{0x127c,1},{0x1280,0x31000000u},{0x12c8,0},
+        {0x12cc,0},{0x12d0,0},{0x12bc,0},{0x120c,0x06000000u},{0x1234,0x2006u}};
+    unsigned i,alpha_seen=0,intermediate=0;uint32_t value;
+    CHECK(!lt_fixture_make(LE2D_OVER,&f));CHECK(!lt_fixture_make(LE2D_COPY,&copy_f));
+    CHECK(lt_crc32(f.source,LT_BO_BYTES)==2044969099u && lt_crc32(f.expected,LT_BO_BYTES)==895132253u);
+    CHECK(memcmp(f.initial,f.expected,LT_BO_BYTES)!=0 && memcmp(copy_f.expected,f.expected,LT_BO_BYTES)!=0);
+    for(i=0;i<12;++i){uint32_t a=pixels[i][4]>>24;
+        CHECK(fixture_pixel(f.source,pixels[i][2],pixels[i][3])==pixels[i][4]);
+        CHECK(fixture_pixel(f.initial,pixels[i][0],pixels[i][1])==pixels[i][5]);
+        CHECK(fixture_pixel(f.expected,pixels[i][0],pixels[i][1])==pixels[i][6]);
+        alpha_seen|=a==0?1u:a==1?2u:a==127?4u:a==128?8u:a==254?16u:a==255?32u:0u;
+        if(!a)CHECK(pixels[i][6]==pixels[i][5]);
+        else if(a==255u)CHECK(pixels[i][6]==pixels[i][4]);
+        else if(pixels[i][6]!=pixels[i][5] && pixels[i][6]!=pixels[i][4])++intermediate;
+    }
+    CHECK(alpha_seen==63u && intermediate>0);
+    CHECK(!lt_build(&f.frame,b,2,&p));
+    CHECK(p.nr_bos==2 && p.nr_relocs==2 && p.bos[0].flags==LE2D_READ &&
+        p.bos[1].flags==(LE2D_READ|LE2D_WRITE) && !p.bos[0].presumed && !p.bos[1].presumed);
+    for(i=0;i<8;++i){value=UINT32_MAX;CHECK(!packet_state(&p,state[i][0],&value));CHECK(value==state[i][1]);}
+    setup(&fake,&c);CHECK(!lt_execute(&c,"/dev/dri/renderD128",LE2D_OVER,500,&r));
+    CHECK(r.state==LT_RETIRED && r.pixel_match && !r.error && !r.cleanup_error && r.bytes_compared==8192u);
+    CHECK(r.crc32[0]==895132253u && r.crc32[1]==2044969099u && fake.submits==1 && !fake.bad);
+    CHECK(fake.prep_total==4 && fake.fini_attempts==4 && !fake.fd_live);
+    for(i=0;i<5;++i){struct le2d_frame altered=f.frame;
+        if(i==0)altered.ops[0].opacity=0;
+        if(i==1)altered.ops[0].opacity=128;
+        if(i==2)altered.ops[0].opacity=254;
+        if(i==3)altered.target.format=LE2D_XR24;
+        if(i==4)altered.ops[0].source.format=LE2D_XR24;
+        CHECK(lt_build(&altered,b,2,&p)==-EINVAL && !p.nr_bos && !p.nr_relocs && !p.record.word_count);
+    }
+    for(i=1;i<=13;++i){setup(&fake,&c);fake.mutated_word=(int)i;
+        CHECK(lt_execute(&c,"/dev/dri/renderD128",LE2D_OVER,500,&r)==-ENODEV);
+        CHECK(!fake.new_count && !fake.submits && !fake.fd_live && !fake.bad);}
+    setup(&fake,&c);fake.customer_bad=1;
+    CHECK(lt_execute(&c,"/dev/dri/renderD128",LE2D_OVER,500,&r)==-ENODEV && !fake.new_count && !fake.submits);
+    return 0;
+}
+
 int main(void)
 {
     unsigned i;struct lt_fixture f;
     CHECK(lt_crc32((const uint8_t *)"123456789",9)==0xcbf43926u);
-    if(success_and_faults()||negative_modes()||build_checks()||copy_qualification())return 1;
+    if(success_and_faults()||negative_modes()||build_checks()||copy_qualification()||alpha_qualification())return 1;
     printf("{\"pass\":true,\"checks\":%u,\"device_execution\":false,\"backend\":\"fake-uapi\",\"gpu_qualified\":false,\"fixtures\":[",checks);
     for(i=LE2D_CLEAR;i<=LE2D_OVER;++i){
         if(lt_fixture_make(i,&f))return 1;

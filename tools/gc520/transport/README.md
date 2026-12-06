@@ -119,3 +119,11 @@ watched proposal. COPY itself was already present at2b2a10c: production sources,
 packets, live profile, cache/fence and cleanup behavior are unchanged by that
 increment. A fresh rebuilt ELF identity belongs to the isolated handoff; host
 success or rebuilt bytes do not authorize execution or qualify COPY on silicon.
+
+## AR24 OVER qualification increment
+
+[The alpha-over protocol](ALPHA-OVER.md) adds independent pixel anchors and
+blend-state checks for the already-present opacity255 premultiplied AR24 path.
+It changes no production code and qualifies no hardware until the separately
+reviewed watched experiment passes. Global opacity/masks/XR24 and all other
+unsupported families remain declined.
