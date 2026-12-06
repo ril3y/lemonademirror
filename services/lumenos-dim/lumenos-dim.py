@@ -28,6 +28,7 @@ import stat
 
 FB_BLANK_UNBLANK = "0"
 FB_BLANK_POWERDOWN = "4"
+POLICY_API = 1
 
 DEFAULTS = {
     "BACKLIGHT_PATH": "auto",                 # "auto" = first /sys/class/backlight/*
@@ -160,21 +161,31 @@ def manual_wake_active(cfg, window_start, now, monotonic):
         return False
 
 
-def display_mode(cfg, now=None, monotonic=None, local_now=None):
+def display_state(cfg, now=None, monotonic=None, local_now=None):
+    """Read-only policy snapshot shared by the daemon and UI state bridge.
+
+    This is intended brightness/awake policy, not a receipt of a sysfs write.
+    Importing/calling this function never opens a camera or a backlight device.
+    """
     now = time.time() if now is None else now
     monotonic = time.monotonic() if monotonic is None else monotonic
     local_now = datetime.datetime.fromtimestamp(now) if local_now is None else local_now
     settings = load_settings(cfg['SETTINGS_FILE'])
     window = quiet_window(settings, local_now)
-    if window is not None:
-        if settings['quietHours'].get('allowManualWake') is True:
-            if manual_wake_active(cfg, window, now, monotonic):
-                return 'full'
-        return 'off'  # quiet hours override motion AND a missing/dead feeder
     idle = settings.get('idleSleepSec')
     if type(idle) in (int, float) and math.isfinite(idle) and 1 <= idle <= 86400:
         cfg = dict(cfg, IDLE_TIMEOUT=str(idle))
-    return presence_mode(cfg, now, monotonic)
+    state = presence_state(cfg, now, monotonic)
+    state.update(quiet=window is not None, policy_api=POLICY_API)
+    if window is not None:
+        wake = settings['quietHours'].get('allowManualWake') is True and manual_wake_active(cfg, window, now, monotonic)
+        state['mode'] = 'full' if wake else 'off'
+    state['awake'] = state['mode'] != 'off'
+    return state
+
+
+def display_mode(cfg, now=None, monotonic=None, local_now=None):
+    return display_state(cfg, now, monotonic, local_now)['mode']
 
 
 def find_backlight(path):
@@ -188,20 +199,40 @@ def find_backlight(path):
     return os.path.join(base, entries[0]) if len(entries)==1 else None
 
 
-def presence_mode(cfg, now=None, monotonic=None):
+def read_scalar(path):
+    """Read one bounded native scalar without following a link or blocking on FIFO."""
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 128:
+            raise ValueError('presence scalar must be a bounded regular file')
+        body = os.read(fd, 129)
+        if not 0 < len(body) <= 128:
+            raise ValueError('invalid presence scalar length')
+        return float(body)
+    finally:
+        os.close(fd)
+
+
+def presence_state(cfg, now=None, monotonic=None):
     """A live feeder heartbeat distinguishes stillness from a dead/stuck feeder."""
     now=time.time() if now is None else now
     monotonic=time.monotonic() if monotonic is None else monotonic
+    unavailable = {'mode': 'full', 'status': 'unavailable', 'presenceAge': None}
     try:
-        with open(cfg['PRESENCE_FILE'])as f:last=float(f.read().strip())
-        with open(cfg['SOURCE_HEARTBEAT_FILE'])as f:heartbeat=float(f.read().strip())
-        if not all(math.isfinite(v)for v in (last,heartbeat)) or last>now+1:return 'full'
+        last=read_scalar(cfg['PRESENCE_FILE'])
+        heartbeat=read_scalar(cfg['SOURCE_HEARTBEAT_FILE'])
+        if not all(math.isfinite(v)for v in (last,heartbeat)) or last>now+1:return unavailable
         age=monotonic-heartbeat
-        if age<0 or age>float(cfg['SOURCE_MAX_AGE']):return 'full'
-    except (OSError,ValueError):return 'full'
+        if age<0 or age>float(cfg['SOURCE_MAX_AGE']):return unavailable
+    except (OSError,ValueError):return unavailable
     idle=now-last;timeout=float(cfg['IDLE_TIMEOUT']);lead=float(cfg['PREDIM_LEAD'])
-    if idle>=timeout:return 'off'
-    return 'predim' if lead>0 and idle>=max(0,timeout-lead) else 'full'
+    mode='off' if idle>=timeout else ('predim' if lead>0 and idle>=max(0,timeout-lead) else 'full')
+    return {'mode': mode, 'status': 'fresh', 'presenceAge': max(0.0, idle)}
+
+
+def presence_mode(cfg, now=None, monotonic=None):
+    return presence_state(cfg, now, monotonic)['mode']
 
 
 def read_int(p, default=None):

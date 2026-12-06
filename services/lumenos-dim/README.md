@@ -32,6 +32,16 @@ atomically (temp + rename). Any source can feed it:
 Fail-safe: if the presence file is **missing/unreadable** (no source at all), the
 dimmer stays at **FULL** — it will never strand the panel dark because a feeder died.
 
+`lumenos-dim.py` exposes `POLICY_API=1` and a read-only `display_state()` snapshot:
+mode (`full|predim|off`), awake, presence health/age and quiet-hours state. The UI
+state worker loads this root-owned installed module at
+`/opt/lumenos/dim/lumenos-dim.py` and uses the same decision. Importing it does not
+run the daemon or open a camera/backlight. The UI worker must use the same
+`LUMENOS_DIM_CONF` and environment overrides as the daemon. Restart both after a
+code update; they intentionally do not hot-load Python source. Missing/old/untrusted
+policy falls back awake, with `policyStatus=unavailable`. `backlightMode` in UI JSON
+is **intended policy**, not a measurement or proof of an applied sysfs write.
+
 ## Behaviour
 
 ```
@@ -113,11 +123,16 @@ install -D -m0644 dim.conf                   /etc/lumenos/dim.conf
 install -D -m0644 lumenos-dim.service        /etc/systemd/system/lumenos-dim.service
 install -D -m0644 lumenos-presence-cam.service /etc/systemd/system/lumenos-presence-cam.service
 systemctl daemon-reload
-systemctl enable --now lumenos-presence-cam.service lumenos-dim.service
+# Only after a user-watched qualification and deliberate marker installation:
+# systemctl start lumenos-presence-cam.service lumenos-dim.service
+# Do not enable at boot as part of staging these prototype sources.
 ```
 
-Quick manual test without the camera (prove the dimmer alone):
-```
-mkdir -p /run/lumenos
-date +%s > /run/lumenos/presence   # wave = refresh this; stop and watch it go off
-```
+For a camera-free watched test, use separate temporary presence/heartbeat paths
+in a test config. A bounded test producer must keep the monotonic heartbeat fresh
+while the last-motion epoch ages; a one-time `date` write alone cannot test sleep.
+Verify FULL -> pre-dim -> OFF, motion wake, heartbeat loss -> FULL within the
+configured maximum age, and service stop -> FULL. Do not replace a live presence
+writer's files or launch two writers. Check valid quiet hours separately: they
+intentionally keep OFF despite motion or dead-source fail-bright. Keep an SSH
+rollback ready (`systemctl stop lumenos-dim` / helper `--restore`).

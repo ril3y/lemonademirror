@@ -18,7 +18,7 @@ The sensors drive it:
 | File | Role |
 |---|---|
 | `index.html`, `theme.css`, `app.js` | the display (static web UI, no build step) |
-| `lumenos-ui-state.py` | sensor bridge: light+motion → `state.json` `{scene,awake,auto,light}` |
+| `lumenos-ui-state.py` | light + shared dim policy/heartbeat → `state.json` (scene, awake, health, intended backlight mode) |
 | `lumenos-conditions.py` | **real** weather (Open-Meteo) + tides (NOAA), no API key → `conditions.json` |
 | `serve-preview.sh` | desk preview: serves the UI + runs the bridge in `--sim` + fetches conditions |
 | `lumenos-ui-state.service`, `lumenos-conditions.service` | systemd units (image integration, gated) |
@@ -34,6 +34,16 @@ Settings app. See [`apps/README.md`](apps/README.md) for app lifecycle, subscrip
 hooks, gesture ingress, unavailable capabilities and offline tests. DOM views do
 not qualify native Wayland PiP or hardware video, and local preferences do not
 prove device settings were applied.
+
+The native state bridge requires the matching installed
+`/opt/lumenos/dim/lumenos-dim.py` policy API1 and reads the same dim config/idle/
+quiet-hours settings as the root daemon. Missing/old policy or stale native
+heartbeat cannot leave the pixels asleep. A browser DOM presence event is not
+the native root input. The browser never gets sysfs permissions. Publish state
+under `/run/lumenos/ui-state.json` and expose it at the UI's relative `state.json`
+URL (for example a served read-only symlink); do not use the simulated host
+preview worker on the real unit. Restart both policy consumers after updating
+the two Python files. See `services/lumenos-dim/README.md` for the shared contract.
 
 ## Preview (no mirror, no camera needed)
 
