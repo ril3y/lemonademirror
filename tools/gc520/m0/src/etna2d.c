@@ -89,11 +89,13 @@ enum le2d_status le2d_validate(const struct le2d_frame *f, struct le2d_decline *
         s=le2d_op_check(&f->target,op);
         if (s!=LE2D_OK) goto fail;
         /* A reference oracle for a family is NOT evidence of its packet semantics. */
-        if ((op->kind!=LE2D_CLEAR && op->kind!=LE2D_COPY) || op->rotation ||
+        if ((op->kind!=LE2D_CLEAR && op->kind!=LE2D_COPY && op->kind!=LE2D_OVER) || op->rotation ||
             op->opacity!=255 || op->color!=LE2D_RGB) {s=LE2D_UNSUPPORTED;goto fail;}
-        if (op->kind==LE2D_COPY && (op->source.format!=f->target.format ||
+        if (op->kind==LE2D_OVER && (op->source.format!=LE2D_AR24 ||
+            f->target.format!=LE2D_AR24)) {s=LE2D_UNSUPPORTED;goto fail;}
+        if (op->kind!=LE2D_CLEAR && (op->source.format!=f->target.format ||
             op->source.planes[0].stride%32 || op->source.planes[0].offset%64)) {s=LE2D_UNSUPPORTED;goto fail;}
-        if(op->kind==LE2D_COPY)for(j=0;j<i;++j){
+        if(op->kind!=LE2D_CLEAR)for(j=0;j<i;++j){
             const struct le2d_op *previous=&f->ops[j];
             if(previous->kind==LE2D_CLEAR)continue;
             for(p=0;p<op->source.plane_count;++p)for(q=0;q<previous->source.plane_count;++q){
@@ -145,15 +147,15 @@ enum le2d_status le2d_encode(const struct le2d_frame *f, struct le2d_record *r, 
                           0x12cc,0x12d0,0x12d4,0x12d8};
         size_t j;
         for(j=0;j<sizeof(reset)/sizeof(reset[0]);++j)state(r,reset[j],0);
-        state(r,0x1204,op->kind==LE2D_COPY ? op->source.planes[0].stride:0);
-        state(r,0x120c,op->kind==LE2D_COPY ? format<<24:0);
-        state(r,0x1210,op->kind==LE2D_COPY ? xy(op->src.x,op->src.y):0);
-        state(r,0x1214,op->kind==LE2D_COPY ? xy(op->src.w,op->src.h):0);
-        if(op->kind==LE2D_COPY)address(r,0x1200,op->source.planes[0],LE2D_READ);
+        state(r,0x1204,op->kind!=LE2D_CLEAR ? op->source.planes[0].stride:0);
+        state(r,0x120c,op->kind!=LE2D_CLEAR ? format<<24:0);
+        state(r,0x1210,op->kind!=LE2D_CLEAR ? xy(op->src.x,op->src.y):0);
+        state(r,0x1214,op->kind!=LE2D_CLEAR ? xy(op->src.w,op->src.h):0);
+        if(op->kind!=LE2D_CLEAR)address(r,0x1200,op->source.planes[0],LE2D_READ);
         address(r,0x1228,f->target.planes[0],LE2D_READ|LE2D_WRITE);
         state(r,0x122c,f->target.planes[0].stride);
         state(r,0x1230,0);
-        state(r,0x1234,format|(op->kind==LE2D_COPY ? 0x2000u:0));
+        state(r,0x1234,format|(op->kind!=LE2D_CLEAR ? 0x2000u:0));
         state(r,0x125c,0x0030ccccu);
         state(r,0x1260,xy(op->clip.x,op->clip.y));
         state(r,0x1264,xy(op->clip.x+op->clip.w,op->clip.y+op->clip.h));
@@ -161,6 +163,13 @@ enum le2d_status le2d_encode(const struct le2d_frame *f, struct le2d_record *r, 
         state(r,0x1270,op->argb);state(r,0x1274,op->argb);
         state(r,0x12c0,op->argb);
         state(r,0x12e8,0xffffffffu);state(r,0x12ec,0xffffffffu);
+        if(op->kind==LE2D_OVER){
+            /* xf86-video-armada f6e3128: PictOpOver ONE/INVERSED,
+             * etnaviv_set_blend PE20 disables all color multiplication.
+             * No source/destination alpha substitution or global opacity. */
+            state(r,0x127c,1u);
+            state(r,0x1280,0x31000000u);
+        }
         r->words[r->word_count++]=0x20000100u;
         r->words[r->word_count++]=0;
         r->words[r->word_count++]=xy(op->dst.x,op->dst.y);

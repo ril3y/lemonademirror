@@ -3,7 +3,9 @@
 Offline source analysis,2026-12-06. Input is public `etna_viv` commit
 `ee40262d76532dc89ede9a97412ea00fb6ce20c9`, staged by Claude. No legacy program,
 device query, GPU packet, target executable or display session was run. Current
-M0 packet support remains clear/copy only; this report does not promote a family.
+M0 packet support at this legacy-reference checkpoint was clear/copy only; this
+report did not promote a family. The later Armada-backed premultiplied AR24-over
+host encoder is scoped separately in [the M0 report](lumenos-gc520-m0.md).
 
 The references supply concrete register emission, not a completed GC520rev5341
 driver or a pixel-correctness/performance result on the Mirror. They use the

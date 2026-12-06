@@ -57,10 +57,10 @@ static int packets(void)
     CHECK(le2d_encode(&f,&record,&why)==LE2D_OK);
     record.words[record.relocs[0].word_index]=0xdeadbeefu;
     CHECK(mock_execute(&record,objects,2)!=0);
-    f.ops[1].kind=LE2D_OVER;memset(&record,0xa5,sizeof(record));
+    f.ops[1].kind=LE2D_OVER;f.ops[1].opacity=128;memset(&record,0xa5,sizeof(record));
     CHECK(le2d_encode(&f,&record,&why)==LE2D_UNSUPPORTED && why.op_index==1);
     CHECK(record.word_count==0 && record.reloc_count==0 && record.words[0]==0);
-    f.ops[1].kind=LE2D_COPY;f.ops[1].source.planes[0].storage_id=1;
+    f.ops[1].kind=LE2D_COPY;f.ops[1].opacity=255;f.ops[1].source.planes[0].storage_id=1;
     CHECK(le2d_encode(&f,&record,&why)==LE2D_ALIAS && !record.word_count);
     f.ops[1].source=src;f.ops[1].dst.x=UINT32_MAX;
     CHECK(le2d_encode(&f,&record,&why)==LE2D_INVALID && !record.word_count);
@@ -159,7 +159,7 @@ static int combinations(void)
 static int boundaries(void)
 {
     struct le2d_frame f={0};struct le2d_record a,b;struct le2d_decline why;
-    uint32_t i;const uint32_t deferred[]={LE2D_OVER,LE2D_ROTATE,LE2D_CSC,LE2D_SCALE};
+    uint32_t i;const uint32_t deferred[]={LE2D_ROTATE,LE2D_CSC,LE2D_SCALE};
     f.abi=LE2D_ABI;f.frame_id=1;f.scene_generation=1;f.target=image(8,8,1,LE2D_AR24);
     f.op_count=LE2D_MAX_OPS;
     for(i=0;i<f.op_count;++i)f.ops[i]=op(LE2D_CLEAR,image(8,8,2,LE2D_AR24),8,8);
@@ -167,7 +167,7 @@ static int boundaries(void)
     CHECK(a.word_count<=LE2D_MAX_WORDS && a.reloc_count==LE2D_MAX_OPS);
     CHECK(le2d_encode(&f,&b,&why)==LE2D_OK && !memcmp(&a,&b,sizeof(a)));
     f.op_count=1;
-    for(i=0;i<4;++i){
+    for(i=0;i<3;++i){
         f.ops[0].kind=deferred[i];
         CHECK(le2d_encode(&f,&a,&why)==LE2D_UNSUPPORTED);
         CHECK(a.word_count==0 && a.reloc_count==0);
@@ -224,10 +224,91 @@ static int strict_record_contract(void)
     CHECK(bad.word_count==0 && bad.reloc_count==0);
     return 0;
 }
+static int last_register(struct le2d_record *r,uint32_t reg,uint32_t *value,int replace)
+{
+    uint32_t i,last=UINT32_MAX;
+    for(i=0;i+1<r->word_count;++i)
+        if(r->words[i]==(0x08010000u|(reg>>2)))last=i+1;
+    if(last==UINT32_MAX)return 0;
+    if(replace)r->words[last]=*value;else *value=r->words[last];
+    return 1;
+}
+static int alpha_packets(void)
+{
+    struct le2d_image dst=image(8,6,1,LE2D_AR24),src=image(8,6,2,LE2D_AR24);
+    struct le2d_frame f={0};struct le2d_record record,bad;struct le2d_decline why;
+    uint8_t actual[1024],expected[1024],source[1024],before[1024];
+    const uint32_t alphas[]={0,1,2,127,128,254,255},dest_alphas[]={0,1,127,254,255};
+    const uint32_t state_golden[][2]={{0x127c,1},{0x1280,0x31000000u},
+        {0x12d0,0},{0x12c8,0},{0x12cc,0},{0x120c,0x06000000u},{0x1234,0x2006u}};
+    const uint32_t mutations[][2]={{0x127c,2},{0x1280,0x32110000u},{0x12d0,0x11},
+        {0x12c8,0x80000000u},{0x12cc,0xff000000u},{0x120c,0x06000040u},
+        {0x1234,0x2005u},{0x1280,0x31000200u},{0x127c,0}};
+    struct mock_storage objects[]={{1,1,actual,sizeof(actual)},{2,1,source,sizeof(source)}};
+    size_t i,j;uint32_t x,y,v;
+    f.abi=LE2D_ABI;f.frame_id=73;f.scene_generation=9;f.target=dst;f.op_count=1;
+    f.ops[0]=op(LE2D_OVER,src,4,3);f.ops[0].src=(struct le2d_rect){1,2,4,3};
+    f.ops[0].dst=(struct le2d_rect){2,1,4,3};f.ops[0].clip=(struct le2d_rect){3,2,2,2};
+    for(i=0;i<sizeof(alphas)/sizeof(alphas[0]);++i)
+        for(j=0;j<sizeof(dest_alphas)/sizeof(dest_alphas[0]);++j){
+            uint32_t a=alphas[i],d=dest_alphas[j];
+            memset(actual,0xa5,sizeof(actual));memset(expected,0xa5,sizeof(expected));memset(source,0x5a,sizeof(source));
+            for(y=0;y<6;++y)for(x=0;x<8;++x){
+                put(&src,source,x,y,(a<<24)|((a*x/7u)<<16)|((a*y/5u)<<8)|(a/3u));
+                put(&dst,actual,x,y,(d<<24)|((d/4u)<<16)|((d/2u)<<8)|d);
+            }
+            memcpy(expected,actual,sizeof(actual));
+            CHECK(le2d_encode(&f,&record,&why)==LE2D_OK);
+            CHECK(mock_execute(&record,objects,2)==0);
+            CHECK(le2d_reference(&dst,ram(expected,sizeof(expected)),&f.ops[0],ram(source,sizeof(source)))==LE2D_OK);
+            CHECK(!memcmp(actual,expected,sizeof(actual)));
+        }
+    CHECK(record.reloc_count==2 && record.relocs[0].access==LE2D_READ && record.relocs[1].access==3);
+    for(i=0;i<sizeof(state_golden)/sizeof(state_golden[0]);++i){
+        v=0;CHECK(last_register(&record,state_golden[i][0],&v,0));CHECK(v==state_golden[i][1]);
+    }
+    memcpy(before,actual,sizeof(actual));
+    for(i=0;i<sizeof(mutations)/sizeof(mutations[0]);++i){
+        bad=record;v=mutations[i][1];CHECK(last_register(&bad,mutations[i][0],&v,1));
+        CHECK(mock_execute(&bad,objects,2)!=0 && !memcmp(before,actual,sizeof(actual)));
+    }
+    f.ops[0].opacity=128;CHECK(le2d_encode(&f,&bad,&why)==LE2D_UNSUPPORTED && !bad.word_count);
+    f.ops[0].opacity=0;CHECK(le2d_encode(&f,&bad,&why)==LE2D_UNSUPPORTED && !bad.word_count);
+    f.ops[0].opacity=255;f.target.format=LE2D_XR24;
+    CHECK(le2d_encode(&f,&bad,&why)==LE2D_UNSUPPORTED && !bad.word_count);
+    f.target=dst;f.ops[0].source.format=LE2D_XR24;
+    CHECK(le2d_encode(&f,&bad,&why)==LE2D_UNSUPPORTED && !bad.word_count);
+    f.ops[0].source=src;f.ops[0].rotation=90;
+    CHECK(le2d_encode(&f,&bad,&why)==LE2D_UNSUPPORTED && !bad.word_count);
+    f.ops[0].rotation=0;
+    f.ops[1]=f.ops[0];f.ops[1].opacity=128;f.ops[0]=op(LE2D_CLEAR,src,8,6);f.op_count=2;
+    CHECK(le2d_encode(&f,&bad,&why)==LE2D_UNSUPPORTED && why.op_index==1 && !bad.word_count);
+    /* Clear -> OVER -> copy -> clear must restore non-blending state each time. */
+    f.ops[0].argb=0xff0000ffu;f.ops[1].opacity=255;
+    f.ops[2]=op(LE2D_COPY,src,2,2);f.ops[2].src=(struct le2d_rect){0,0,2,2};
+    f.ops[3]=op(LE2D_CLEAR,src,1,1);f.ops[3].dst=(struct le2d_rect){7,5,1,1};
+    f.ops[3].clip=(struct le2d_rect){0,0,8,6};f.ops[3].argb=0xffabcdefu;f.op_count=4;
+    memset(actual,0xa5,sizeof(actual));memcpy(expected,actual,sizeof(actual));
+    CHECK(le2d_encode(&f,&record,&why)==LE2D_OK && mock_execute(&record,objects,2)==0);
+    for(i=0;i<4;++i)CHECK(le2d_reference(&dst,ram(expected,sizeof(expected)),&f.ops[i],ram(source,sizeof(source)))==LE2D_OK);
+    CHECK(!memcmp(actual,expected,sizeof(actual)) && get(&dst,actual,7,5)==0xffabcdefu);
+    f.op_count=LE2D_MAX_OPS;
+    for(i=0;i<LE2D_MAX_OPS;++i)f.ops[i]=op(LE2D_OVER,src,8,6);
+    CHECK(le2d_encode(&f,&record,&why)==LE2D_OK && record.reloc_count==LE2D_MAX_RELOCS && record.word_count<=LE2D_MAX_WORDS);
+    for(y=0;y<6;++y)for(x=0;x<8;++x){
+        put(&src,source,x,y,0x40302010u);put(&dst,actual,x,y,0x80402010u);
+    }
+    memcpy(expected,actual,sizeof(actual));
+    CHECK(mock_execute(&record,objects,2)==0);
+    for(i=0;i<LE2D_MAX_OPS;++i)
+        CHECK(le2d_reference(&dst,ram(expected,sizeof(expected)),&f.ops[i],ram(source,sizeof(source)))==LE2D_OK);
+    CHECK(!memcmp(actual,expected,sizeof(actual)));
+    return 0;
+}
 int host_suite(void)
 {
     checks=0;
-    if(packets()||rotations()||alpha_scale()||colors()||combinations()||boundaries()||strict_record_contract())return 1;
+    if(packets()||rotations()||alpha_scale()||colors()||combinations()||boundaries()||strict_record_contract()||alpha_packets())return 1;
     printf("{\"host_checks\":%u,\"result\":\"pass\",\"device_transport\":false,\"gpu_qualified\":false}\n",checks);
     return 0;
 }

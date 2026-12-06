@@ -9,6 +9,18 @@ static int overlaps(const struct mock_storage *a,const struct mock_storage *b)
     uintptr_t x=(uintptr_t)a->data,y=(uintptr_t)b->data;
     return x<=y ? y-x<a->size : x-y<b->size;
 }
+static uint32_t premultiplied_over(uint32_t source,uint32_t destination)
+{
+    uint32_t out=0,k,inv=255u-(source>>24);
+    /* Independent rounded /255 identity, distinct from reference.c division. */
+    for(k=0;k<4;++k){
+        uint32_t product=((destination>>(8*k))&255u)*inv+128u;
+        uint32_t value=((source>>(8*k))&255u)+((product+(product>>8))>>8);
+        if(value>255u)value=255u;
+        out|=value<<(8*k);
+    }
+    return out;
+}
 static int allowed(uint32_t reg)
 {
     static const uint32_t regs[]={0x1200,0x1204,0x1208,0x120c,0x1210,0x1214,0x1218,
@@ -49,14 +61,17 @@ static int run(const struct le2d_record *r,struct mock_storage *s,size_t n,int w
             }
             state[reg/4]=value;pos+=2;
         }else if(h==0x20000100u){
-            uint32_t start,end,x0,y0,x1,y1,x,y,command,format;
+            uint32_t start,end,x0,y0,x1,y1,x,y,command,format,alpha;
             if(pos+4>r->word_count || r->words[pos+1] || !dst.storage)return -1;
             start=r->words[pos+2];end=r->words[pos+3];
             x0=start&65535u;y0=start>>16;x1=end&65535u;y1=end>>16;
             command=(state[0x1234/4]>>12)&15u;format=state[0x1234/4]&31u;
+            alpha=state[0x127c/4];
+            if(alpha>1 || (alpha && (command!=2 || format!=6 || state[0x1280/4]!=0x31000000u)) ||
+                (!alpha && state[0x1280/4]))return -1;
             if((command!=0 && command!=2) || (format!=5 && format!=6) || x1<=x0 || y1<=y0 ||
                 x1>LE2D_MAX_DIM || y1>LE2D_MAX_DIM ||
-                state[0x127c/4] || state[0x1280/4] || state[0x12bc/4] || state[0x12d8/4] ||
+                state[0x12bc/4] || state[0x12d8/4] || state[0x12c8/4] || state[0x12cc/4] ||
                 state[0x1208/4] || state[0x1230/4] || state[0x12b4/4] || state[0x12b8/4] ||
                 state[0x12d0/4] || state[0x12d4/4] || state[0x126c/4] ||
                 state[0x125c/4]!=0x0030ccccu ||
@@ -89,6 +104,10 @@ static int run(const struct le2d_record *r,struct mock_storage *s,size_t n,int w
                     if(so>src.storage->size || src.storage->size-so<4)return -1;
                     q=src.storage->data+(size_t)so;
                     color=(uint32_t)q[0]|((uint32_t)q[1]<<8)|((uint32_t)q[2]<<16)|((uint32_t)q[3]<<24);
+                }
+                if(write && alpha){
+                    uint32_t previous=(uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
+                    color=premultiplied_over(color,previous);
                 }
                 if(format==5)color|=0xff000000u;
                 if(write){p[0]=(uint8_t)color;p[1]=(uint8_t)(color>>8);p[2]=(uint8_t)(color>>16);p[3]=(uint8_t)(color>>24);}

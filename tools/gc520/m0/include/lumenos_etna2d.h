@@ -52,7 +52,10 @@ struct le2d_record {
 struct le2d_decline { uint32_t op_index; enum le2d_status status; };
 
 /* Validate the WHOLE frame. Unsupported families decline before any encoding.
- * Current recorder: LINEAR RGB clear + same-format unscaled copy only.
+ * Current recorder: LINEAR RGB clear + same-format unscaled copy, plus the
+ * source-mapped premultiplied AR24->AR24 OVER tuple at opacity255 only.
+ * OVER requires premultiplied source AND target pixels as a caller contract;
+ * descriptors cannot inspect a future GPU allocation to establish that.
  * This records experimental packets; it does not qualify them on GC520. */
 enum le2d_status le2d_validate(const struct le2d_frame *, struct le2d_decline *);
 enum le2d_status le2d_encode(const struct le2d_frame *, struct le2d_record *, struct le2d_decline *);

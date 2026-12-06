@@ -32,7 +32,8 @@ def main():
         raise ValueError('host suite did not pass')
     caps = json.loads(subprocess.run([str(binary), '--capabilities'], check=True,
                       capture_output=True, text=True, timeout=5).stdout)
-    if caps.get('packet_families') != ['clear', 'copy'] or caps.get('gpu_qualified') is not False:
+    if (caps.get('packet_families') != ['clear', 'copy', 'premultiplied-over-opacity255'] or
+            caps.get('gpu_qualified') is not False):
         raise ValueError('unexpected capability promotion')
     for args in (['--device', '/dev/dri/renderD128'], ['--submit'], []):
         refused = subprocess.run([str(binary), *args], capture_output=True, text=True, timeout=5)

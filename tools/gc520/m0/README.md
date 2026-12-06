@@ -10,7 +10,8 @@ systemd, a renderer profile or any managed player.
 | Family | Semantic CPU reference | Experimental packet recorder | GC520 execution |
 |---|---|---|---|
 | Clear / same-format RGB copy | Implemented | Implemented | Not performed or qualified |
-| Premultiplied source-over + global opacity | Implemented | Explicitly unsupported | Not performed |
+| Premultiplied AR24 source-over AR24, opacity255 | Implemented | Source-mapped experimental tuple | Not performed or qualified |
+| Global opacity / masks / OVER into XR24 | Reference opacity only | Explicitly unsupported | Not performed |
 | RGB 0/90/180/270 clockwise rotation | Implemented | Explicitly unsupported | Not performed |
 | LINEAR NV12 → RGB, limited-range601/709 | Implemented | Explicitly unsupported | Not performed |
 | Nearest-neighbor RGB scaling | Implemented | Explicitly unsupported | Not performed |
@@ -22,8 +23,8 @@ outputs; it cannot establish silicon behavior, cache ordering, fence correctness
 fault handling or performance. In particular its X-byte handling is a chosen
 reference convention, not proof of how hardware stores XR24's unused byte.
 
-Alpha/rotation/CSC/scaling register sequences remain fail-closed rather than
-guessing their PE2.0 combination rules from a generic capability bit. This is
+Other alpha tuples and rotation/CSC/scaling register sequences remain fail-closed
+rather than guessing their PE2.0 combination rules from a generic capability bit. This is
 the M0 host foundation, not completion of every later M0 hardware phase. No
 `rea` tool was available in the authoring environment; no rea run is claimed.
 
@@ -99,13 +100,49 @@ RAM operations honor visible crop, clip, pitches and plane offsets. Both named
 storage aliasing and overlapping RAM source/target ranges are rejected. Guards,
 padding and untouched pixels are compared in the clear/copy mock tests. The
 mock decoder first validates the complete record before modifying mock RAM.
-Its restricted clear/copy contract rejects relative/tiled/rotated/mirrored or
-different-format packet state, non-copy ROP/alpha state, malformed strides,
+Its restricted clear/copy/AR24-over contract rejects relative/tiled/rotated/mirrored
+or different-format packet state, unsupported ROP/alpha state, malformed strides,
 insufficient target access, ambiguous bindings, overlapping RAM and a missing
 PE2D-flush record. These are checks on the draft format, not a proof of actual
 cache completion or GPU fences. The original mock omitted several such state
 checks; regression mutations now establish that it cannot silently interpret
 those unsupported packets as absolute RGB copies.
+
+## Source-mapped premultiplied OVER tuple
+
+Pinned xf86-video-armada `f6e3128e762f6541d3168fff166dc13c01ddbe58`
+provides the missing XRender premultiplied `PictOpOver` path. Its operation table
+selects source ONE / destination INVERSED; `etnaviv_set_blend` emits
+ALPHA_CONTROL=`1`, ALPHA_MODES=`0x31000000`, global colors zero and all PE2.0
+color-multiply modes disabled. M0 adds exactly that blend state to its existing
+absolute-coordinate BIT_BLT recorder. The old attic straight-alpha example's
+`0x32110000` mode and premultiply bits are deliberately not reused.
+
+The new experimental tuple requires LINEAR AR24 source and AR24 target,
+identity-size geometry, RGB interpretation, opacity255, no mask and no rotation.
+Crop and clip may differ. Both surfaces must contain premultiplied pixels; this
+is a caller contract, because descriptors cannot establish the contents of a
+future GPU allocation. The CPU reference checks that semantic precondition.
+The packet mock uses an independent rounded-/255 calculation and compares RAM,
+padding and guards. Source over translucent targets and alpha boundaries are
+covered, along with repeated overlaps and clear/copy state transitions.
+The precise silicon rounding and the existing geometry still need RAM readback
+on GC520rev5341; matching two host models does not establish them.
+
+`armada-alpha-source.json` pins the inspected source and records the equation
+and selected words. `tests/armada_constants.c` independently checks those words
+against the pinned submodule's real generated header (syntax only):
+
+```sh
+cc -std=c11 -fsyntax-only -I"$ARMADA/etna_viv/src" tests/armada_constants.c
+aarch64-linux-gnu-gcc -std=c11 -fsyntax-only -I"$ARMADA/etna_viv/src" tests/armada_constants.c
+```
+
+The external source is review evidence, not a build dependency or runtime
+permission. No Xorg/galcore implementation is linked or vendored. AR24-only
+avoids importing the driver's non-alpha destination fixups. No claim is made
+that its display-plane Xv path supplies GC520 NV12 CSC. The source distinction
+and unsupported combinations remain visible in the capability response.
 
 ## Compositor boundary and the next phases
 

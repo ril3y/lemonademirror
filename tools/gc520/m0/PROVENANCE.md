@@ -28,6 +28,14 @@ Functional packet/register constants were checked against these primary inputs:
   are in `source-inputs.json`. Mesa's generated-header attribution names
   Wladimir J. van der Laan, Christian Gmeiner, Lucas Stach and Russell King;
   the Etnaviv register definitions use the MIT license.
+- xf86-video-armada commit `f6e3128e762f6541d3168fff166dc13c01ddbe58`,
+  `etnaviv/etnaviv_render.c` (PictOpOver table and consumer paths),
+  `etnaviv/etnaviv_op.c` (PE2.0 blend emission) and `etnaviv/etnaviv_op.h`
+  (blend descriptor). The exact etna_viv submodule/header and source hashes are
+  recorded in `armada-alpha-source.json`. These establish the new narrow
+  premultiplied blend state, not target execution or geometry qualification.
+  Source names Russell King and its per-file/COPYING license terms; only numeric
+  register semantics are used here, with newly written encoding and tests.
 - Inspected Linux6.18.60 `etnaviv_gem_submit.c`, `etnaviv_cmd_parser.c` and
   `etnaviv_buffer.c` establish the future UAPI/validation/cache/fence context.
   This component does not copy those GPL implementations or call that UAPI.
@@ -40,7 +48,7 @@ source-over and integer rounding by255. These definitions make expected test
 pixels reviewable and do not assert exact GC520 filtering/rounding.
 
 Packet correctness currently means agreement with an independently written RAM
-mock for the restricted clear/copy subset. No command trace, rea session,
+mock for the restricted clear/copy and premultiplied AR24-over subsets. No command trace, rea session,
 firmware dump, GPU run, pixel readback or performance measurement was produced.
 The raw recorder is not an ioctl-ready stream: address words remain zero and
 require a future reviewed relocation/import/lifetime adapter.
