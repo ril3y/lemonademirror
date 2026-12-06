@@ -1,0 +1,19 @@
+[Unit]
+Description=LumenOS read-only loopback web UI
+After=systemd-tmpfiles-setup.service
+
+[Service]
+Type=exec
+User=mirror
+Group=mirror
+ExecStart=/usr/local/sbin/lumenos-web
+Restart=no
+TimeoutStopSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

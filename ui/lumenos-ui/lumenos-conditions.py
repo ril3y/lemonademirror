@@ -12,9 +12,8 @@ Sources (both free, NO API KEY):
 PRIVACY: the only data sent out is the configured latitude/longitude and NOAA
 station id, with a generic User-Agent. No name, email, host, or other identity
 is ever transmitted. Location lives in LOCATION_CONF (or env) so the owner sets
-it; defaults to the Palm Island reference the design kit already uses. If the
-network is unavailable, conditions.json is marked ok:false and the UI falls back
-to sample values — the mirror still works offline.
+it; no location or station is baked into the image. Missing configuration/network
+produces unavailable data — the mirror still works offline.
 
 Env / LOCATION_CONF keys: LAT LON TIDE_STATION LOC_NAME CONDITIONS_OUT COND_PERIOD
 """
@@ -29,8 +28,8 @@ CONF = os.environ.get("LOCATION_CONF", "/etc/lumenos/location.conf")
 
 
 def load_conf():
-    cfg = {"LAT": "26.886", "LON": "-82.335", "TIDE_STATION": "8725520",
-           "LOC_NAME": "Palm Island",
+    cfg = {"LAT": "", "LON": "", "TIDE_STATION": "",
+           "LOC_NAME": "",
            "CONDITIONS_OUT": os.environ.get("CONDITIONS_OUT", "/run/lumenos/conditions.json"),
            "COND_PERIOD": "600"}
     try:
@@ -65,6 +64,8 @@ def _get(url, timeout=8):
 
 
 def fetch_weather(cfg):
+    if not cfg["LAT"] or not cfg["LON"]:
+        raise ValueError("weather location is not configured")
     q = urllib.parse.urlencode({
         "latitude": cfg["LAT"], "longitude": cfg["LON"],
         "current": "temperature_2m,weather_code",
@@ -90,6 +91,8 @@ def _fmt_time(iso):
 
 
 def fetch_tide(cfg):
+    if not cfg["TIDE_STATION"]:
+        raise ValueError("tide station is not configured")
     today = time.strftime("%Y%m%d")
     q = urllib.parse.urlencode({
         "begin_date": today, "range": "48", "station": cfg["TIDE_STATION"],

@@ -33,7 +33,7 @@ def package(kernel, image, output):
     # Verify every declared generic image artifact, not only neighboring filenames.
     declared = json.loads((image / 'artifact-manifest.json').read_text())['artifacts']
     names = [entry['name'] for entry in declared]
-    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json', 'mesa-component.json', 'mesa-static-dependencies.json'} <= set(names):
+    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json', 'mesa-component.json', 'mesa-static-dependencies.json', 'web-component.json', 'image-web-packages.json'} <= set(names):
         raise ValueError('missing/duplicate required image artifact records')
     for entry in declared:
         if Path(entry['name']).name != entry['name'] or (image / entry['name']).is_symlink() or digest(image / entry['name']) != entry['sha256']:
@@ -52,6 +52,17 @@ def package(kernel, image, output):
     if components.get('mesa_static_dependencies') != report:
         raise ValueError('image static dependency receipt mismatch')
     dependency.validate_report(report, component)
+    spec = importlib.util.spec_from_file_location('release_web_policy', REPO / 'image/prepare-web-kiosk.py')
+    web_policy = importlib.util.module_from_spec(spec); spec.loader.exec_module(web_policy)
+    web = json.loads((image / 'web-component.json').read_text())
+    web_policy.validate_receipt(web)
+    web_packages = json.loads((image / 'image-web-packages.json').read_text())
+    web_policy.validate_packages(web_packages)
+    if components.get('web') != web or components.get('web_packages') != web_packages:
+        raise ValueError('image web kiosk receipt mismatch')
+    for record in web['files'].values():
+        if digest(REPO / record['source']) != record['sha256']:
+            raise ValueError('web image/source bundle mismatch: ' + record['source'])
     output.mkdir(parents=True, exist_ok=False)
     for source, subdir in ((kernel, 'kernel'), (image, 'image')):
         dest = output / subdir; dest.mkdir()
@@ -71,7 +82,8 @@ def package(kernel, image, output):
     source_lock = json.loads((REPO / 'build/locks/kernel-sources.json').read_text())
     # Explicit known source inputs, never an operator's untracked directory tree.
     for name in [*source_lock['inputs'], 'build/locks/kernel-sources.json',
-                 'build/locks/userspace.json', 'build/locks/lumenos-ui.json', 'build/locks/mesa.json', 'LICENSE', 'NOTICE']:
+                 'build/locks/userspace.json', 'build/locks/lumenos-ui.json', 'build/locks/mesa.json',
+                 'image/required-web-packages.txt', *{item['source'] for item in web['files'].values()}, 'LICENSE', 'NOTICE']:
         dest = source / name; dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / name, dest)
     builder_inventory = Path('/usr/share/lumenos-builder-packages.tsv')

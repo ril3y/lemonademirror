@@ -1,0 +1,23 @@
+[Unit]
+Description=LumenOS optional configured local model briefing
+After=systemd-tmpfiles-setup.service network.target
+
+[Service]
+Type=exec
+User=mirror
+Group=mirror
+EnvironmentFile=-/etc/lumenos/kiosk.conf
+Environment=BRIEF_OUT=/run/lumenos/ui/brief.json
+Environment=BRIEF_CONDITIONS=/run/lumenos/ui/conditions.json
+ExecStart=/usr/bin/python3 -I /usr/local/lib/lumenos-ui/lumenos-brief.py
+Restart=no
+TimeoutStopSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run/lumenos/ui
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

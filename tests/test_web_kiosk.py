@@ -1,0 +1,193 @@
+"""Offline packaging/HTTP/launch tests. No target ELF, Wayland, GPU or camera."""
+import copy
+import hashlib
+import importlib.machinery
+import importlib.util
+from http.server import ThreadingHTTPServer
+import io
+import json
+import os
+from pathlib import Path
+import stat
+import tempfile
+from threading import Thread
+from types import SimpleNamespace
+import unittest
+from unittest import mock
+import urllib.error
+import urllib.request
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def load(name, relative):
+    loader = importlib.machinery.SourceFileLoader(name, str(REPO / relative))
+    spec = importlib.util.spec_from_loader(name, loader)
+    mod = importlib.util.module_from_spec(spec); loader.exec_module(mod)
+    return mod
+
+
+PREP = load('web_prepare', 'image/prepare-web-kiosk.py')
+LAUNCH = load('web_launch', 'services/lumenos-kiosk/lumenos-kiosk-launch')
+WEB = load('web_server', 'services/lumenos-kiosk/lumenos-web')
+CONDITIONS = load('web_conditions', 'ui/lumenos-ui/lumenos-conditions.py')
+BRIEF = load('web_brief', 'ui/lumenos-ui/lumenos-brief.py')
+
+
+def staged(root):
+    (root / 'home/mirror').mkdir(parents=True)
+    zone = root / 'usr/share/zoneinfo/America/New_York'
+    zone.parent.mkdir(parents=True); zone.write_bytes(b'fixture tzdata')
+    return PREP.install(root)
+
+
+class Packaging(unittest.TestCase):
+    def test_source_install_receipt_modes_links_and_no_owner_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); receipt = staged(root)
+            PREP.validate(root, receipt, owner=os.geteuid())
+            self.assertEqual(receipt['state'], 'installed')
+            self.assertFalse(receipt['hardware_qualified'])
+            self.assertEqual(os.readlink(root / 'home/mirror/lumenos'), '/usr/share/lumenos/www')
+            self.assertEqual((root / 'etc/timezone').read_text(), 'America/New_York\n')
+            self.assertFalse(list((root / PREP.WEB).rglob('*.json')))
+            self.assertFalse((root / 'etc/lumenos/settings.json').exists())
+            self.assertFalse(list(root.glob('etc/lumenos/sensors/enable-*')))
+            self.assertNotIn('tests/', '\n'.join(receipt['files']))
+            self.assertNotIn('192.168.', (root / 'etc/lumenos/kiosk.conf').read_text())
+
+    def test_source_mutation_and_permissions_fail_root_check(self):
+        for change in ('bytes', 'mode'):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp); receipt = staged(root)
+                target = root / 'usr/local/sbin/lumenos-kiosk-launch'
+                if change == 'bytes': target.write_text('changed')
+                else: target.chmod(0o777)
+                with self.assertRaises(ValueError): PREP.validate(root, receipt, os.geteuid())
+
+    def test_receipt_cannot_omit_a_required_asset_or_claim_hardware_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); receipt = staged(root)
+            for field in ('file', 'hardware', 'link', 'input'):
+                bad = copy.deepcopy(receipt)
+                if field == 'file': bad['files'].pop(next(iter(bad['files'])))
+                elif field == 'hardware': bad['hardware_qualified'] = True
+                elif field == 'link': bad['symlinks']['etc/localtime'] = '/etc/shadow'
+                else: bad['url'] = bad['url'].replace('input=native', 'input=browser')
+                with self.subTest(field=field), self.assertRaises(ValueError): PREP.validate_receipt(bad)
+
+    def test_destination_symlink_cannot_escape_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); (root / 'usr').symlink_to('/usr')
+            with self.assertRaisesRegex(ValueError, 'symlink'): PREP.install(root)
+
+    def test_operator_home_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); receipt = staged(root)
+            (root / PREP.RECEIPT).unlink()
+            with self.assertRaisesRegex(ValueError, 'operator home'): PREP.install(root)
+            self.assertTrue((root / 'home/mirror/lumenos').is_symlink())
+
+    def test_native_input_is_selected_and_services_cannot_activate_camera_dim(self):
+        for unit in PREP.UNITS:
+            text = (REPO / 'services/lumenos-kiosk' / (unit + '.service')).read_text()
+            self.assertIn('User=mirror', text); self.assertIn('Restart=no', text)
+            self.assertNotIn('Before=NetworkManager', text)
+            self.assertNotIn('Requires=lumenos-dim', text)
+            self.assertNotIn('WEBKIT_DISABLE_SANDBOX', text.replace('# RestrictNamespaces, a second PAM/VT session, or WEBKIT_DISABLE_SANDBOX.', ''))
+        script = (REPO / 'ui/lumenos-ui/gestures.js').read_text()
+        self.assertIn('get("input") === "native"', script)
+        self.assertNotIn('--set-permissions=all', (REPO / 'services/lumenos-kiosk/lumenos-kiosk-launch').read_text())
+
+    def test_missing_location_and_model_do_not_fetch_or_invent_data(self):
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(CONDITIONS, 'CONF', '/missing/config'):
+            cfg = CONDITIONS.load_conf()
+        with mock.patch.object(CONDITIONS, '_get') as fetch:
+            with self.assertRaisesRegex(ValueError, 'not configured'): CONDITIONS.fetch_weather(cfg)
+            with self.assertRaisesRegex(ValueError, 'not configured'): CONDITIONS.fetch_tide(cfg)
+            fetch.assert_not_called()
+        with mock.patch.object(BRIEF, 'LLM_URL', ''), mock.patch.object(BRIEF.urllib.request, 'urlopen') as fetch:
+            with self.assertRaisesRegex(ValueError, 'not configured'): BRIEF.ask_llm('fixture')
+            fetch.assert_not_called()
+
+    def test_missing_runtime_or_wrong_architecture_refused(self):
+        required = [p.strip() for p in (REPO/'image/required-web-packages.txt').read_text().splitlines()
+                    if p.strip() and not p.startswith('#')]
+        valid = {'target_architecture':'arm64', 'packages':[
+            {'package':p, 'version':'fixture', 'architecture':'arm64'} for p in required]}
+        PREP.validate_packages(valid)
+        for change in ('missing', 'arch', 'version'):
+            value=copy.deepcopy(valid)
+            if change=='missing':value['packages'].pop()
+            elif change=='arch':value['packages'][0]['architecture']='amd64'
+            else:value['packages'][0]['version']=''
+            with self.subTest(change=change),self.assertRaises(ValueError):PREP.validate_packages(value)
+
+
+class Readiness(unittest.TestCase):
+    def test_allowlisted_environment_no_parent_loader_camera_proxy_or_timezone(self):
+        info = SimpleNamespace(st_uid=1234, st_mode=stat.S_IFDIR | 0o700)
+        record = {'state': 'ready', 'uid': 1234, 'socket': '/run/user/1234/wayland-lumenos'}
+        with mock.patch.dict(os.environ, {'LD_AUDIT': '/evil', 'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS': '1',
+                                         'ETNA_MESA_DEBUG': 'x', 'TZ': 'UTC', 'HTTP_PROXY': 'x'}):
+            env = LAUNCH.client_environment(record, 1234, '/home/mirror', '/cache', '/data', info)
+        self.assertEqual(env['WAYLAND_DISPLAY'], 'wayland-lumenos')
+        self.assertFalse(set(env) & {'LD_AUDIT', 'TZ', 'HTTP_PROXY', 'ETNA_MESA_DEBUG',
+                                     'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS'})
+        with self.assertRaises(ValueError): LAUNCH.client_environment(record, 0, '/root', '/cache', '/data', info)
+
+    def test_registry_requires_advertised_interface_not_socket_or_error(self):
+        self.assertTrue(LAUNCH.registry_ready("interface: 'xdg_wm_base', version: 6, name: 17\n"))
+        for output in ('socket exists', "error: missing xdg_wm_base", "interface: 'wl_compositor', version: 5, name: 1"):
+            self.assertFalse(LAUNCH.registry_ready(output))
+
+    def test_retry_bounded_and_success_requires_registry_and_http(self):
+        now = [0.0]
+        def sleep(n): now[0] += n
+        with self.assertRaisesRegex(ValueError, 'bounded'):
+            LAUNCH.wait_ready({}, 'x', seconds=1, clock=lambda: now[0], sleep=sleep,
+                              run=lambda *a, **k: '', probe=lambda _: True)
+        self.assertLessEqual(now[0], 1.25)
+        LAUNCH.wait_ready({}, 'x', run=lambda *a, **k: "interface: 'xdg_wm_base', version: 1, name: 3\n",
+                          probe=lambda _: True)
+
+    def test_http_probe_binds_exact_component(self):
+        def opener(url, timeout):
+            self.assertEqual(timeout, 1)
+            return io.BytesIO(b'{"api":1,"component_sha256":"abc"}')
+        self.assertTrue(LAUNCH.http_ready('abc', opener))
+        self.assertFalse(LAUNCH.http_ready('other', opener))
+
+
+class Http(unittest.TestCase):
+    def test_only_allowlisted_assets_and_bounded_json_are_served(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); receipt = staged(root)
+            feed = root / 'scalar.json'; feed.write_text('{"awake":true}')
+            server = ThreadingHTTPServer(('127.0.0.1', 0), WEB.handler(root / PREP.WEB,
+                json.dumps(receipt).encode(), {'/ui/lumenos-ui/state.json': str(feed)}))
+            thread = Thread(target=server.serve_forever, daemon=True); thread.start()
+            base = f'http://127.0.0.1:{server.server_port}'
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            try:
+                with opener.open(base + '/ui/lumenos-ui/?kiosk=1') as response:
+                    self.assertIn(b'LumenOS', response.read())
+                    self.assertIn('camera=()', response.headers['Permissions-Policy'])
+                with opener.open(base + '/ui/lumenos-ui/state.json') as response:
+                    self.assertTrue(json.load(response)['awake'])
+                for path in ('/../../etc/passwd', '/ui/lumenos-ui/lumenos-brief.py', '/design/', '/ui/lumenos-ui/tests/browser.html'):
+                    with self.subTest(path=path), self.assertRaises(urllib.error.HTTPError) as error:
+                        opener.open(base + path)
+                    self.assertEqual(error.exception.code, 404)
+                feed.unlink(); feed.symlink_to('/etc/passwd')
+                with self.assertRaises(urllib.error.HTTPError) as error: opener.open(base + '/ui/lumenos-ui/state.json')
+                self.assertEqual(error.exception.code, 503)
+                asset = root / PREP.WEB / 'ui/lumenos-ui/index.html'; asset.write_text('tampered')
+                with self.assertRaises(urllib.error.HTTPError) as error: opener.open(base + '/ui/lumenos-ui/')
+                self.assertEqual(error.exception.code, 503)
+            finally:
+                server.shutdown(); server.server_close(); thread.join(timeout=2)
+
+
+if __name__ == '__main__':
+    unittest.main()

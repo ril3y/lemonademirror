@@ -130,6 +130,18 @@ class SystemContracts(unittest.TestCase):
         component['mesa_static_dependencies']=report
         (image/'mesa-static-dependencies.json').write_text(json.dumps(report))
         (image/'mesa-component.json').write_text(json.dumps(mesa))
+        spec = importlib.util.spec_from_file_location('release_web_fixture', REPO/'image/prepare-web-kiosk.py')
+        web_policy = importlib.util.module_from_spec(spec); spec.loader.exec_module(web_policy)
+        staged = root/'web-root'; (staged/'home/mirror').mkdir(parents=True)
+        zone=staged/'usr/share/zoneinfo/America/New_York';zone.parent.mkdir(parents=True);zone.write_bytes(b'tz fixture')
+        web=web_policy.install(staged)
+        component['web']=web
+        required={line.strip() for line in (REPO/'image/required-web-packages.txt').read_text().splitlines()
+                  if line.strip() and not line.startswith('#')}
+        component['web_packages']={'target_architecture':'arm64','packages':[
+            {'package':p,'architecture':'arm64','version':'fixture'} for p in sorted(required)]}
+        (image/'web-component.json').write_text(json.dumps(web))
+        (image/'image-web-packages.json').write_text(json.dumps(component['web_packages']))
         (image / 'build-components.json').write_text(json.dumps(component))
         (image / 'mirror-rootfs.img.xz').write_bytes(b'generic compressed image fixture')
         (image / 'mirror-boot.img').write_bytes(b'generic base boot fixture')

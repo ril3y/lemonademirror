@@ -1,0 +1,30 @@
+[Unit]
+Description=LumenOS web mirror face (sandboxed Cog Wayland client)
+After=lumenos-compositor.service lumenos-web.service
+Requires=lumenos-compositor.service lumenos-web.service
+BindsTo=lumenos-compositor.service
+PartOf=lumenos-compositor.service
+
+[Service]
+Type=exec
+User=mirror
+Group=mirror
+SupplementaryGroups=render audio
+ExecStart=/usr/local/sbin/lumenos-kiosk-launch
+Restart=no
+TimeoutStopSec=10
+KillMode=control-group
+CacheDirectory=lumenos-kiosk
+CacheDirectoryMode=0700
+StateDirectory=lumenos-kiosk
+StateDirectoryMode=0700
+Environment=XDG_CACHE_HOME=/var/cache/lumenos-kiosk
+Environment=XDG_DATA_HOME=/var/lib/lumenos-kiosk
+UMask=0077
+# Keep unprivileged bwrap user namespaces. Do not add PrivateDevices,
+# RestrictNamespaces, a second PAM/VT session, or WEBKIT_DISABLE_SANDBOX.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

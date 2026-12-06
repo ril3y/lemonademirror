@@ -1,0 +1,100 @@
+#!/usr/bin/python3
+"""Bounded preflight for the sandboxed Cog client; never starts a compositor.
+
+Registry/HTTP readiness is a launch precondition, not a visible-frame or browser
+renderer qualification. A failure exits once, leaving Weston/SSH available.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import time
+import urllib.request
+
+CONTROL_ENV = {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'}
+URL = 'http://127.0.0.1:8080/ui/lumenos-ui/?kiosk=1&input=native'
+
+
+def command(args, env=CONTROL_ENV, timeout=3):
+    return subprocess.run(args, env=env, check=True, capture_output=True,
+                          text=True, timeout=timeout).stdout
+
+
+def client_environment(health, uid, home, cache, data, runtime_info=None):
+    runtime = Path('/run/user') / str(uid)
+    if uid == 0 or health.get('state') != 'ready' or health.get('uid') != uid:
+        raise ValueError('Cog must share the ready unprivileged compositor UID')
+    if health.get('socket') != str(runtime / 'wayland-lumenos'):
+        raise ValueError('unexpected compositor socket')
+    info = runtime.lstat() if runtime_info is None else runtime_info
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700:
+        raise ValueError('invalid compositor runtime directory')
+    # Allowlist, rather than inheriting loader/GPU/WebKit/sandbox/proxy overrides.
+    # TZ is intentionally absent: system /etc/localtime + firstboot choice wins.
+    return {**CONTROL_ENV, 'HOME': home, 'USER': 'mirror', 'LOGNAME': 'mirror',
+            'XDG_RUNTIME_DIR': str(runtime), 'WAYLAND_DISPLAY': 'wayland-lumenos',
+            'XDG_SESSION_TYPE': 'wayland', 'XDG_CACHE_HOME': cache,
+            'XDG_DATA_HOME': data}
+
+
+def registry_ready(output):
+    # wayland-info's registry interface records, not incidental error text.
+    return re.search(r"^interface: 'xdg_wm_base',\s+version: [1-9][0-9]*,",
+                     output, re.MULTILINE) is not None
+
+
+def http_ready(component, opener=None):
+    if opener is None:
+        # Loopback probe must not route via inherited HTTP_PROXY.
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+    with opener('http://127.0.0.1:8080/healthz', timeout=1) as response:
+        body = response.read(1025)
+    return len(body) <= 1024 and json.loads(body) == {
+        'api': 1, 'component_sha256': component}
+
+
+def wait_ready(env, component, seconds=18, clock=time.monotonic, sleep=time.sleep,
+               run=command, probe=http_ready):
+    deadline = clock() + seconds
+    last = 'not ready'
+    while clock() < deadline:
+        try:
+            if registry_ready(run(['/usr/bin/wayland-info'], env, timeout=2)) and probe(component):
+                return
+            last = 'xdg_wm_base or matching local web component not ready'
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            last = type(error).__name__
+        sleep(0.25)
+    raise ValueError('bounded kiosk readiness failed: ' + last)
+
+
+def main():
+    import hashlib
+    import pwd
+    receipt = Path('/usr/share/lumenos/web-component.json').read_bytes()
+    health = json.loads(command(['/usr/local/sbin/mirror-compositor', '--health']))
+    user = pwd.getpwuid(os.geteuid())
+    env = client_environment(health, user.pw_uid, user.pw_dir,
+                             '/var/cache/lumenos-kiosk', '/var/lib/lumenos-kiosk')
+    profile = json.loads(command(['/usr/local/sbin/lumenos-graphics-profile']))
+    if profile['id'] != health.get('graphics_profile', 'stock'):
+        raise ValueError('Cog/compositor graphics profiles differ; restart session')
+    env.update(profile['environment'])
+    wait_ready(env, hashlib.sha256(receipt).hexdigest())
+    # Recheck process generation/seat/device health immediately before exec.
+    final = json.loads(command(['/usr/local/sbin/mirror-compositor', '--health']))
+    if final != health:
+        raise ValueError('compositor changed during kiosk readiness')
+    # WPE bwrap remains enabled; no camera permission or sandbox override.
+    args = ['/usr/bin/setpriv', '--inh-caps=-all', '--ambient-caps=-all',
+            '/usr/bin/cog', '-P', 'wl', URL]
+    os.execve(args[0], args, env)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        raise SystemExit('kiosk launch refused: ' + str(error))

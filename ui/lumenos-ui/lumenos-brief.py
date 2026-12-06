@@ -20,10 +20,10 @@ import json, os, re, sys, time, urllib.request, urllib.error
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-COND = os.path.join(HERE, "conditions.json")
-OUT = os.path.join(HERE, "brief.json")
+COND = os.environ.get("BRIEF_CONDITIONS", os.path.join(HERE, "conditions.json"))
+OUT = os.environ.get("BRIEF_OUT", os.path.join(HERE, "brief.json"))
 
-LLM_URL = os.environ.get("LUMENOS_LLM", "http://127.0.0.1:18090/v1/chat/completions")
+LLM_URL = os.environ.get("LUMENOS_LLM", "")
 LLM_MODEL = os.environ.get("LUMENOS_LLM_MODEL", "qwen3.8-flash")
 REFRESH = int(os.environ.get("LUMENOS_BRIEF_REFRESH", "900"))
 
@@ -74,6 +74,8 @@ def clean(text):
 
 
 def ask_llm(user_prompt):
+    if not LLM_URL:
+        raise ValueError("local model endpoint is not configured")
     body = json.dumps({
         "model": LLM_MODEL,
         "max_tokens": 80,

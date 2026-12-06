@@ -102,6 +102,7 @@ python3 "$REPO/image/check-image-packages.py" plan \
     --reference "$REPO/image/packages.txt" \
     --required "$REPO/image/required-gpu-packages.txt" \
     --required "$REPO/image/required-ui-packages.txt" \
+    --required "$REPO/image/required-web-packages.txt" \
     --required "$REPO/image/required-dim-packages.txt" \
     --required "$REPO/image/required-media-packages.txt" \
     --available "$WORK/available.txt" --output "$WORK/install.txt"
@@ -118,6 +119,10 @@ python3 "$REPO/image/check-image-packages.py" verify \
     --required "$REPO/image/required-ui-packages.txt" \
     --installed "$WORK/installed-packages.tsv" \
     --architecture arm64 --manifest "$OUT/image-ui-packages.json"
+python3 "$REPO/image/check-image-packages.py" verify \
+    --required "$REPO/image/required-web-packages.txt" \
+    --installed "$WORK/installed-packages.tsv" \
+    --architecture arm64 --manifest "$OUT/image-web-packages.json"
 
 echo "== 3/7 kernel modules"
 mkdir -p "$ROOT/lib/modules"
@@ -166,6 +171,7 @@ echo 'PermitRootLogin no' > "$ROOT/etc/ssh/sshd_config.d/10-mirror.conf"
 in_root useradd -m -s /bin/bash -G sudo,input,video,audio,render mirror
 in_root passwd -l mirror
 in_root passwd -l root
+python3 "$REPO/image/prepare-web-kiosk.py" --root "$ROOT" --receipt "$OUT/web-component.json"
 # Visible-console profile (codex panel-scope, 2026-12-05): a login prompt on the LVDS
 # panel for the first on-device test. getty@tty1 on the DRM framebuffer console; and
 # screen-off.service is MASKED (not enabled) so it cannot blank the backlight at boot.
@@ -175,6 +181,8 @@ in_root systemctl enable mirror-firstboot.service mirror-firstboot-optional.serv
     camhub.service lumenos-lightsensor.service lumenos-motion.service \
     lumenos-dim.service lumenos-presence-cam.service \
     getty@tty1.service lumenos-compositor.service \
+    lumenos-web.service lumenos-kiosk.service lumenos-ui-state.service \
+    lumenos-conditions.service lumenos-brief.service \
     mirror-buttond.service bluetooth.service ssh.service NetworkManager.service \
     systemd-timesyncd.service serial-getty@ttymxc1.service
 # screen-off.service ships as a REGULAR unit file in the overlay's /etc. `systemctl mask`
@@ -190,11 +198,9 @@ in_root systemctl mask systemd-backlight@backlight:backlight.service getty@ttymx
 python3 "$REPO/image/prepare-ui-release.py" --lock "$REPO/build/locks/lumenos-ui.json" \
     --root "$ROOT" --work "$WORK/ui-input" --receipt "$OUT/ui-component.json"
 UI_STATE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["state"])' "$OUT/ui-component.json")"
-if [[ "$UI_STATE" == installed ]]; then
-    in_root systemctl enable lumenos-ui.service
-else
-    echo "UI unavailable: no pinned release; compositor/console remain available"
-fi
+# This image selects the actual web face. The optional Qt artifact is recorded
+# separately and never competes for the kiosk surface without profile selection.
+echo "Qt artifact: $UI_STATE; source-packaged Cog web face selected"
 
 echo "== 5/7 OpenCV environment"
 in_root python3 -m venv /opt/mirror-cv
@@ -232,6 +238,7 @@ python3 "$REPO/image/check-image-profile.py" root --root "$ROOT" \
     --mesa-component "$OUT/mesa-component.json" \
     --mesa-dependencies "$OUT/mesa-static-dependencies.json" \
     --dim-component "$OUT/dim-component.json" \
+    --web-component "$OUT/web-component.json" --web-packages "$OUT/image-web-packages.json" \
     --manifest "$OUT/build-components.json"
 truncate -s ${ROOT_MIB}M "$OUT/mirror-rootfs.img"
 find "$ROOT" -xdev -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
@@ -261,7 +268,7 @@ python3 "$REPO/image/check-image-profile.py" artifacts --directory "$OUT"
     build-components.json image-gpu-packages.json artifact-manifest.json \
     userspace-inputs.json installed-packages.tsv > SHA256SUMS.files
   sha256sum ui-component.json image-ui-packages.json mesa-component.json \
-    mesa-static-dependencies.json dim-component.json >> SHA256SUMS.files
+    mesa-static-dependencies.json dim-component.json web-component.json image-web-packages.json >> SHA256SUMS.files
   if [[ -n "$KERNEL_DIST" ]]; then sha256sum kernel-build.json kernel-checks.json >> SHA256SUMS.files; fi )
 du -h "$OUT"/*
 echo "image ready: $OUT"

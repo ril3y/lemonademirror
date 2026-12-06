@@ -1,0 +1,22 @@
+[Unit]
+Description=LumenOS shared native display policy (read-only scalar bridge)
+After=systemd-tmpfiles-setup.service
+
+[Service]
+Type=exec
+User=mirror
+Group=mirror
+Environment=STATE_OUT=/run/lumenos/ui/state.json
+Environment=LUMENOS_DIM_CONF=/etc/lumenos/dim.conf
+ExecStart=/usr/bin/python3 -I /usr/local/lib/lumenos-ui/lumenos-ui-state.py
+Restart=no
+TimeoutStopSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run/lumenos/ui
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

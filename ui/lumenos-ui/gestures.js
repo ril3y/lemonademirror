@@ -34,6 +34,14 @@
   const KIOSK = document.body.classList.contains("kiosk") ||
     new URLSearchParams(location.search).get("kiosk") === "1";
 
+  // The generic image uses native camhub scalar/input hooks. Browser capture is
+  // a separate preview path; never seize a camera or fetch a model on image boot.
+  if (KIOSK && new URLSearchParams(location.search).get("input") === "native") {
+    root.setAttribute("data-input-source", "native");
+    if (pill) pill.hidden = true;
+    return;
+  }
+
   const visionBase = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304";
   const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
   const LIVENESS_MS = 2000;   // no fresh sample within this -> publish unknown (fail-bright)

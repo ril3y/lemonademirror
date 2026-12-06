@@ -130,7 +130,7 @@ def file_record(root, name, elf=False):
 
 def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
                  ui_component=None, ui_packages=None, mesa_component=None, dim_component=None,
-                 mesa_dependencies=None):
+                 mesa_dependencies=None, web_component=None, web_packages=None):
     root = Path(root).resolve(strict=True)
     # Refuse known per-unit data in generic output. Test lexically too: dangling
     # links at these paths are not acceptable substitutes for absent firmware.
@@ -293,9 +293,32 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
             got = file_record(root, item['path'], elf=True)
             if any(got[k] != item[k] for k in ('bytes', 'sha256')):
                 raise ValueError('static dependency report differs from actual image bytes')
+    web = {'state': 'not-inspected'}
+    web_runtime_packages = {'state': 'not-inspected'}
+    if web_component is not None or web_packages is not None:
+        if web_component is None or web_packages is None:
+            raise ValueError('web component and runtime package receipts required together')
+        spec = importlib.util.spec_from_file_location('web_image_policy', Path(__file__).with_name('prepare-web-kiosk.py'))
+        policy = importlib.util.module_from_spec(spec); spec.loader.exec_module(policy)
+        web = json.loads(Path(web_component).read_text())
+        policy.validate(root, web, owner=owner)
+        web_runtime_packages = json.loads(Path(web_packages).read_text())
+        policy.validate_packages(web_runtime_packages)
+        files.extend(file_record(root, name, elf=True) for name in policy.WEB_ELFS)
+        # Python GI/typelibs are data checks; do not execute a target interpreter.
+        for pattern in ('usr/lib/python3/dist-packages/gi/_gi.cpython-*-aarch64-linux-gnu.so',
+                        'usr/lib/aarch64-linux-gnu/girepository-1.0/Gst-1.0.typelib',
+                        'usr/lib/aarch64-linux-gnu/girepository-1.0/GstVideo-1.0.typelib'):
+            matches = list(root.glob(pattern))
+            if len(matches) != 1:
+                raise ValueError('missing/ambiguous web native diagnostic dependency: ' + pattern)
+            files.append(file_record(root, matches[0].relative_to(root).as_posix(), elf=pattern.endswith('.so')))
+        files.extend(file_record(root, name) for name in web['files'])
+        files.append(file_record(root, policy.RECEIPT))
     return {"schema_version": 1, "scope": "offline staged files; runtime GPU/audio untested",
             "kernel_release": kernel_release, "packages": packages["packages"], "files": files, "ui": ui, "mesa":mesa, "dim":dim,
             "mesa_static_dependencies": dependencies,
+            "web": web, "web_packages": web_runtime_packages,
             "boot_components": [{"name": p.name, "bytes": p.stat().st_size, "sha256": digest(p)}
                                 for p in (Path(image), dtb)]}
 
@@ -311,6 +334,8 @@ def main(argv=None):
     root.add_argument("--mesa-component")
     root.add_argument("--mesa-dependencies")
     root.add_argument("--dim-component")
+    root.add_argument("--web-component", required=True)
+    root.add_argument("--web-packages", required=True)
     artifacts = modes.add_parser("artifacts")
     artifacts.add_argument("--directory", required=True)
     args = parser.parse_args(argv)
@@ -319,12 +344,13 @@ def main(argv=None):
             data = inspect_root(args.root, args.kernel_release, args.packages, args.image, args.dtb,
                                 ui_component=args.ui_component, ui_packages=args.ui_packages,
                                 mesa_component=args.mesa_component,dim_component=args.dim_component,
-                                mesa_dependencies=args.mesa_dependencies)
+                                mesa_dependencies=args.mesa_dependencies,
+                                web_component=args.web_component, web_packages=args.web_packages)
             Path(args.manifest).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
         else:
             directory = Path(args.directory)
             names = ["mirror-rootfs.img.xz", "mirror-boot.img", "build-components.json", "image-gpu-packages.json",
-                     "mesa-component.json", "mesa-static-dependencies.json"]
+                     "mesa-component.json", "mesa-static-dependencies.json", "web-component.json", "image-web-packages.json"]
             names.extend(n for n in ("userspace-inputs.json", "installed-packages.tsv",
                                       "kernel-build.json", "kernel-checks.json", "ui-component.json",
                                       "image-ui-packages.json", "dim-component.json") if (directory / n).is_file())
