@@ -108,6 +108,9 @@ static int param(struct lt_context *c,uint32_t core,uint32_t p,uint64_t *v)
 }
 static int identify(struct lt_context *c,struct lt_result *r)
 {
+    /* This observed profile is distinct from the conditional customer0x204 hwdb
+     * entry. No flags are forced, and no operation is thereby qualified. */
+    static const uint32_t observed_features[13]={0xe02c7ecau, 0xe9399effu, 0xfe1fb2dbu, 0xceff0080u, 0x10000005u, 0x00000000u, 0x00020000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u};
     char name[32]={0};struct drm_version v={0};uint32_t i,found=0;
     v.name=name;v.name_len=sizeof(name);
     if(request(c,DRM_IOCTL_VERSION,&v))return -ENODEV;
@@ -123,10 +126,11 @@ static int identify(struct lt_context *c,struct lt_result *r)
        param(c,r->core,ETNAVIV_PARAM_GPU_PRODUCT_ID,&r->product) ||
        param(c,r->core,ETNAVIV_PARAM_GPU_CUSTOMER_ID,&r->customer) ||
        param(c,r->core,ETNAVIV_PARAM_GPU_ECO_ID,&r->eco))return -ENODEV;
-    if(r->revision!=0x5341u || r->product!=0x5202u || r->customer!=0x204u || r->eco)return -ENODEV;
+    if(r->revision!=0x5341u || r->product!=0x5202u || r->customer!=0u || r->eco)return -ENODEV;
     for(i=0;i<13;++i){uint64_t x;
         if(param(c,r->core,ETNAVIV_PARAM_GPU_FEATURES_0+i,&x) || x>UINT32_MAX)return -ENODEV;
         r->features[i]=(uint32_t)x;
+        if(r->features[i]!=observed_features[i])return -ENODEV;
     }
     if(!(r->features[0]&LT_FEATURE_2D) || !(r->features[1]&LT_FEATURE_PE20) ||
         (r->features[0]&(0x4u|0x04000000u)))return -ENODEV;

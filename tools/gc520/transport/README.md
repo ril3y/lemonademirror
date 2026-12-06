@@ -30,9 +30,10 @@ host sandbox's ptrace restriction; no leak-check claim is made.
   retained fd's DRM major/minor and exact etnaviv driver name. No card/KMS node,
   DRM master, modeset, ioctl for reset, camera, raw disk, PRIME or USERPTR.
 - Discover all four core indices and require exactly one GC520 with reviewed
-  identity model520/rev5341/product5202/customer204/eco0, PIPE_2D and PE2.0 set,
-  no PIPE_3D/VG. Read all13 effective feature words. The full identity is an
-  expected profile, **not a newly measured live fact**. Mismatch aborts before
+  identity model520/rev5341/product5202/customer0/eco0, PIPE_2D and PE2.0 set,
+  no PIPE_3D/VG. Require all13 effective feature words to match the captured profile in
+  `observed-profile.json`. This pins driver-reported evidence, not silicon
+  correctness or the conditional customer204 database variant. Mismatch aborts before
   allocation rather than guessing or forcing feature flags.
 - Re-encode validated M0 frames. Bind allocation identities/generations/sizes,
   reject aliases/stale metadata, deduplicate the wire BO table, union access,
@@ -98,3 +99,15 @@ preempt every kernel ioctl, cancel a queued job or guarantee recovery. Closing
 fds/process exit releases OS refs but **does not cancel** a GPU job; kernel job
 refs must retain allocations. An error/timeout means stop, preserve logs and
 review, not automatically run the next case or restart the service.
+
+## Live identity correction before the first submit
+
+The watched metadata-only preflight reported customer0 and a coherent set of
+13 effective words that differs from the original customer0x204 hwdb candidate.
+The earlier executable correctly aborted this variant before allocation. This
+revision accepts only the exact observed identity/vector; it rejects0x204 and
+every one-bit mutation of the13 captured words before any GEM allocation.
+Command packets, fixture bytes, relocation/cache/fence policy and no-retry
+quarantine behavior are unchanged. No device executable has run on our side.
+A new binary/hash and review are required; do not patch an executable or loosen
+its checks on-device. The capture does not qualify rotation, CSC or any new op.

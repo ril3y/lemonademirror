@@ -10,7 +10,7 @@ struct fake {
     unsigned calls,fail_at,hit,submits,closes,unmaps,new_count,bad;
     int driver_bad,core_missing,duplicate_core,revision_bad,product_bad,feature_bad,pe20_bad;
     int submit_error,fence_invalid,fence_status,wait_error,pixel_corrupt,source_corrupt;
-    int duplicate_handle,offset_bad,prep_intr,query_error,feature_wide,customer_bad,eco_bad;
+    int duplicate_handle,offset_bad,prep_intr,query_error,feature_wide,customer_bad,eco_bad,mutated_word;
     unsigned prep_total,fini_attempts;
     int live[2],mapped[2],prepped[2],fd_live,fence_live;
     uint64_t now;
@@ -119,12 +119,16 @@ static int f_request(void *u,int fd,unsigned long op,void *arg)
         if(a->pipe!=2)return bad(f);
         if(a->param==ETNAVIV_PARAM_GPU_REVISION){a->value=f->revision_bad?1u:0x5341u;return 0;}
         if(a->param==ETNAVIV_PARAM_GPU_PRODUCT_ID){a->value=f->product_bad?1u:0x5202u;return 0;}
-        if(a->param==ETNAVIV_PARAM_GPU_CUSTOMER_ID){a->value=f->customer_bad?0u:0x204u;return 0;}
+        if(a->param==ETNAVIV_PARAM_GPU_CUSTOMER_ID){a->value=f->customer_bad?0x204u:0u;return 0;}
         if(a->param==ETNAVIV_PARAM_GPU_ECO_ID){a->value=f->eco_bad?1u:0u;return 0;}
         if(a->param>=ETNAVIV_PARAM_GPU_FEATURES_0 && a->param<=ETNAVIV_PARAM_GPU_FEATURES_12){
             if(f->feature_wide){a->value=0x100000000ull;return 0;}
-            a->value=a->param==ETNAVIV_PARAM_GPU_FEATURES_0?(f->feature_bad?0u:LT_FEATURE_2D):
-                a->param==ETNAVIV_PARAM_GPU_FEATURES_1?(f->pe20_bad?0u:LT_FEATURE_PE20):0u;return 0;}
+            static const uint32_t live_words[13]={0xe02c7ecau, 0xe9399effu, 0xfe1fb2dbu, 0xceff0080u, 0x10000005u, 0x00000000u, 0x00020000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u};
+            uint32_t word=a->param-ETNAVIV_PARAM_GPU_FEATURES_0;
+            a->value=live_words[word];
+            if((word==0 && f->feature_bad) || (word==1 && f->pe20_bad))a->value=0;
+            if(f->mutated_word==(int)word+1)a->value^=1u;
+            return 0;}
         return bad(f);
     }
     if(op==DRM_IOCTL_ETNAVIV_GEM_NEW){struct drm_etnaviv_gem_new *a=arg;unsigned i=f->new_count++;
@@ -191,6 +195,10 @@ static int negative_modes(void)
         case 9:f.query_error=1;break;case 10:f.feature_wide=1;break;case 11:f.customer_bad=1;break;default:f.eco_bad=1;break;}
         CHECK(lt_execute(&c,"/dev/dri/renderD128",LE2D_COPY,500,&r)!=0);
         CHECK(!f.submits && !f.fd_live && !f.bad);
+    }
+    for(i=1;i<=13;++i){setup(&f,&c);f.mutated_word=(int)i;
+        CHECK(lt_execute(&c,"/dev/dri/renderD128",LE2D_CLEAR,500,&r)==-ENODEV);
+        CHECK(!f.new_count && !f.submits && !f.fd_live && !f.bad);
     }
     for(i=0;i<9;++i){setup(&f,&c);
         switch(i){case 0:f.submit_error=-ENOMEM;break;case 1:f.submit_error=-EINTR;break;

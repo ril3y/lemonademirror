@@ -56,5 +56,7 @@
       "path": "tests/mock.c",
       "sha256": "7c17282e96d5e68cc851b98f26d9a99060a40d329f2697d3cb0af880ef3efd8d"
     }
-  ]
+  ],
+  "live_profile_evidence_sha256": "9c48eb1265ec1370b2b48d4abe48d04ffd75070d2a2839609b96954b05a5757a",
+  "observed_profile_sha256": "2bd147183a8689d823870c6aa2e5cc36db163d7a5416dbff1f58a75501a0c259"
 }

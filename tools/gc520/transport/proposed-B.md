@@ -7,7 +7,9 @@ workload, and captures the baseline GPU/MMU/reset logs. No second compositor,
 raw camera stream, KMS master, output mode or eMMC action is needed.
 
 Build the ARM64 binary **offline**, freeze its SHA256 and ELF dependencies, then
-stage the approved bytes as an ordinary user file. Confirm the exact current
+stage the approved bytes as an ordinary user file. The original customer204 executable is obsolete for this observed unit; use
+the separately reviewed observed-profile revision and NEW binary hash.
+Confirm the exact current
 render fd mapping/permissions and expected GC520 identity. This code refuses any
 identity mismatch; preserve that result rather than changing constants live.
 Review current dirty-driver provenance and target loader compatibility before

@@ -30,3 +30,11 @@ operation qualification precedes compositor/KMS integration and full-portrait
 frame-time measurement. The GC600 GL default, held lemonshatter core and all
 image/service profiles are unchanged. No hardware action is authorized by this
 document or successful host tests.
+
+The first watched metadata preflight (no submit) reported customer0, whereas
+the initial binary pinned a conditional customer0x204 database candidate. It
+was correctly held before any allocation/submission. The observed-profile
+correction requires the captured identity AND exact13 effective feature words;
+it changes no commands/fixtures or operation scope. See
+`tools/gc520/transport/observed-profile.json`. The earlier ELF hash is obsolete
+for this device; review the rebuilt artifact before any separately authorized run.
