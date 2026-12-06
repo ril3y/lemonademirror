@@ -1,0 +1,39 @@
+{
+  "scope": "offline source constants/context only; no GPU trace or hardware validation",
+  "local_inputs": [
+    {
+      "path": "/fast-pool/build/arm64-trixie/work/build-r5/mesa-26.3.1/src/etnaviv/hw/cmdstream.xml.h",
+      "sha256": "f1f017f1f7d0dee9bef0613a47b1d68ce23dda61566056baedc9d8e02492d820"
+    },
+    {
+      "path": "/fast-pool/build/arm64-trixie/work/build-r5/mesa-26.3.1/src/etnaviv/hw/state.xml.h",
+      "sha256": "0ef3ee7ac72b1e19faefa862ae43f348dc00633a4b97fc8c4b4219c944dcb9e3"
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_gem_submit.c",
+      "sha256": "a29e829ce07c85f1354c08b493c1c5a431750db36ccab46fa374d1f76f05539b"
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_cmd_parser.c",
+      "sha256": "4cc0936916e9c4e100c9cdd2a0e6937ace36c355c17e15442840e079ed824d90"
+    },
+    {
+      "path": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60/drivers/gpu/drm/etnaviv/etnaviv_buffer.c",
+      "sha256": "90aee497e423552d9e4bc23614f5c7408d8b369da37fbd9341834e102225f72e"
+    }
+  ],
+  "pinned_remote_inputs": [
+    {
+      "repository": "https://android.googlesource.com/platform/external/libdrm",
+      "commit": "18dbf64e61e8952c602f2067c08a2121d6c38c80",
+      "path": "tests/etnaviv/etnaviv_2d_test.c",
+      "git_blob": "e774ce9c5dd2ccaeb8815e1595659994b1977403"
+    },
+    {
+      "repository": "https://android.googlesource.com/platform/external/libdrm",
+      "commit": "d8ed3020112ded2e210e652f5a8f367d5f847157",
+      "path": "tests/etnaviv/state_2d.xml.h",
+      "git_blob": "715eed445358a61e6ee333c85a2a20bac56ba7f1"
+    }
+  ]
+}

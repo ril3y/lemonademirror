@@ -1,0 +1,117 @@
+# GC520 M0: host-only recording and CPU reference foundation
+
+This isolated component has **no device transport**. It opens no DRM/render node,
+imports no DMA-BUF, submits no GPU command and cannot take over a display. There
+is no hidden `--device` or `--submit` option. It is not enabled by image build,
+systemd, a renderer profile or any managed player.
+
+## Delivered scope
+
+| Family | Semantic CPU reference | Experimental packet recorder | GC520 execution |
+|---|---|---|---|
+| Clear / same-format RGB copy | Implemented | Implemented | Not performed or qualified |
+| Premultiplied source-over + global opacity | Implemented | Explicitly unsupported | Not performed |
+| RGB 0/90/180/270 clockwise rotation | Implemented | Explicitly unsupported | Not performed |
+| LINEAR NV12 → RGB, limited-range601/709 | Implemented | Explicitly unsupported | Not performed |
+| Nearest-neighbor RGB scaling | Implemented | Explicitly unsupported | Not performed |
+| CSC → RGB rotate → scale → alpha chain | CPU-only sequence | No fused encoding | Not performed |
+
+The staged command words are a **draft for review**, not a tested GC520 program.
+The independent mock decoder checks recording semantics against RAM reference
+outputs; it cannot establish silicon behavior, cache ordering, fence correctness,
+fault handling or performance. In particular its X-byte handling is a chosen
+reference convention, not proof of how hardware stores XR24's unused byte.
+
+Alpha/rotation/CSC/scaling register sequences remain fail-closed rather than
+guessing their PE2.0 combination rules from a generic capability bit. This is
+the M0 host foundation, not completion of every later M0 hardware phase. No
+`rea` tool was available in the authoring environment; no rea run is claimed.
+
+## Build and check on the development host
+
+```sh
+make check
+```
+
+No library beyond the C runtime is linked. `tests/check_host.py` verifies the
+ELF architecture **before** execution, audits unexpected device/transport imports,
+runs the CPU suite, and checks that device/submit CLI modes do not exist. This
+prevents a cross-built executable from being automatically launched via binfmt.
+
+Cross-compile only (do not run):
+
+```sh
+make all BUILD=build-arm64 CC=aarch64-linux-gnu-gcc AR=aarch64-linux-gnu-ar
+```
+
+Both builds compile descriptor size/offset assertions in `tests/abi.c`. They are
+in-process C ABI checks, not a portable IPC format or proof of target linkage.
+The AArch64 artifacts must stay unexecuted until a separately authorized session.
+There is no install target or root requirement.
+
+For native address/undefined-behavior checking, build in another directory with
+Clang `-fsanitize=address,undefined` in compile/link flags and run `make check`.
+If LeakSanitizer cannot run under the host sandbox's ptrace restriction, record
+that limitation and use `ASAN_OPTIONS=detect_leaks=0`; do not claim a leak check.
+This library itself performs no heap allocation.
+
+## API and input contract
+
+`include/lumenos_etna2d.h` defines versioned immutable frame descriptors, typed
+images/planes, per-storage IDs and generations, half-open rectangles, and
+symbolic read/write relocations. Each plane describes its own storage/extent;
+NV12 planes can refer to one storage or separate storages. No integer FD value,
+GPU VA, physical address or pointer is accepted by the encoder. CPU-reference
+RAM pointers live in a separate API and are never encoded.
+
+The caller owns immutable descriptors for the duration of a synchronous call.
+Validation checks **every** operation before recording any packet. An unsupported
+topmost surface leaves the record empty. Unknown ABI, format, modifier, operation,
+color interpretation, dimensions, clipping, overflow, alias, offset or alignment
+fails rather than silently choosing a conversion or fallback. Initial recording
+requires LINEAR RGB,32-byte pitch alignment and64-byte plane offsets; these are
+conservative prototype restrictions, not measured maxima for every GC520 path.
+
+The record has bounded words/relocations and zero address placeholders. Storage
+ID + generation and offset remain symbolic. Destination relocations carry
+READ|WRITE; source relocations READ. A future adapter must resolve owned BOs,
+union per-BO access flags, validate actual layouts and retain leases. These
+records are **not** `drm_etnaviv_gem_submit` structs and cannot be passed directly
+to an ioctl. Kernel pipe selection, fences, deadlines and retirement are absent.
+Do not invent userspace END/LINK/interrupt packets to make them executable.
+
+The CPU reference uses byte-defined little-endian ARGB/XRGB storage, standard
+premultiplied source-over with nearest integer division by255, and explicit
+global opacity. It checks premultiplication before modifying a target. RGB
+rotation uses clockwise geometric mappings; scale is top-left-aligned nearest
+neighbor, not a promise of hardware filter quality. The601/709 limited-range
+oracle uses documented Q8 coefficient approximations and rounding in
+`src/reference.c`; future hardware comparison needs an explicit color/rounding
+tolerance. Full range, HDR, custom CSC and NV12 combined scaling are unsupported.
+
+RAM operations honor visible crop, clip, pitches and plane offsets. Both named
+storage aliasing and overlapping RAM source/target ranges are rejected. Guards,
+padding and untouched pixels are compared in the clear/copy mock tests. The
+mock decoder first validates the complete record before modifying mock RAM.
+
+## Compositor boundary and the next phases
+
+This is the pure validation/recording portion of the ACCEL-BACKEND proposal in
+`docs/lumenos-gc520-enablement.md` and `docs/lumenos-compositor-design.md`.
+It does **not** implement live `probe`, import/`prepare_frame`, asynchronous
+`compose` or `retire`. Adding those is a separately reviewed change. The shell
+continues owning layout, z-order, hit regions and damage; GC600 GL stays default.
+
+Before enabling another packet family, obtain pinned source/trace evidence for
+its actual state semantics, add independent decode/oracle tests, and keep its
+GC520 execution qualification distinct. Sequence: clear/copy → alpha → RGB
+rotation → NV12 CSC → scale → combinations. The feature database is a hypothesis
+input, not permission to promote all combinations at once.
+
+Before ANY future GPU transport exists: verify full live identity/effective
+features; review BO imports/relocations, fences and producer/consumer lifetime;
+handle the kernel's potentially queued-job-on-error case; enforce finite job
+deadlines and quarantined outputs; prohibit modeset/DRM master in a RAM-only
+client; and obtain the separate user-watched/tone-first test authorization.
+No target query, GPU workload, on-glass test, image or held Rust change is
+authorized by this host-only component or its successful mock checks.
