@@ -1,0 +1,8 @@
+0001-D3-FIX-ti-sn65dsi83-vendor-LVDS-output-stage-overrid.patch
+0002-D3-followup-FRAMEBUFFER_CONSOLE_ROTATION-y-LOCALVERS.patch
+0003-D4-D5-audio-vendor-exact-SAI-clocks-TDM-S16-codec-su.patch
+0004-D4-D5-audio-speakers-clean-mic-capture-working.patch
+0005-D10-camera-hub-cached-CSI-buffers-128-MiB-reusable-C.patch
+0006-reserved-memory-ranges-CMA-128-MiB-live-OP-TEE-honou.patch
+0007-D7-D8-Bluetooth-fixed-bottom-button-as-a-generic-key.patch
+0008-D3-match-the-vendor-LVDS-clock-range-and-panel-mode.patch

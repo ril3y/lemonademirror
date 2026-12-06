@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Kernel contracts with regular synthetic fixtures; no target or kernel execution."""
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), REPO / 'scripts' / (name + '.py'))
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod
+
+
+ck = load('check-kernel-build')
+builder = load('build-kernel')
+PROFILE = json.loads((REPO / 'kernel/config/profiles.json').read_text())['profiles']['mirror-cma256']
+
+
+def nodes():
+    out = {'/': {'compatible': b'lululemon,mirror-v1.1\0fsl,imx8mm\0'},
+           '/reserved-memory': {'ranges': b''},
+           '/reserved-memory/linux,cma': {'compatible': b'shared-dma-pool\0',
+                'reusable': b'', 'linux,cma-default': b'', 'size': struct.pack('>Q', 256 * 1024**2)},
+           '/reserved-memory/rpmsg@b8000000': {'reg': struct.pack('>4I', 0, 0xb8000000, 0, 0x400000), 'no-map': b''}}
+    for idx, item in enumerate(('vivante,gc', 'vivante,gc', 'nxp,imx8mm-vpu-g1', 'nxp,imx8mq-vpu-g2', 'fsl,imx8mm-lcdif',
+                'fsl,imx8mm-mipi-dsim', 'ti,sn65dsi83', 'panel-lvds',
+                'ovti,ov5640', 'brcm,bcm43455-fmac', 'brcm,bcm43438-bt')):
+        out['/component' + str(idx)] = {'compatible': item.encode() + b'\0'}
+    for addr in (0x2c, 0x2f):
+        out[f'/amp@{addr:x}'] = {'compatible': b'ti,tas5805m\0', 'reg': struct.pack('>I', addr)}
+    return out
+
+
+class KernelContracts(unittest.TestCase):
+    def test_locked_inputs_and_order(self):
+        lock = json.loads((REPO / 'build/locks/kernel-sources.json').read_text())
+        self.assertEqual(len(builder.verify_inputs(REPO, lock)), 8)
+        changed = copy.deepcopy(lock); changed['inputs']['kernel/kernel.config'] = '0' * 64
+        with self.assertRaisesRegex(builder.checks.Invalid, 'changed'):
+            builder.verify_inputs(REPO, changed)
+
+    def test_required_config_after_merge(self):
+        required = (REPO / 'kernel/config/mirror-required.config').read_text()
+        actual = builder.configure_text((REPO / 'kernel/kernel.config').read_text(), required, PROFILE)
+        ck.check_config(actual, required, PROFILE)
+        with self.assertRaisesRegex(ck.Invalid, 'DRM_ETNAVIV'):
+            ck.check_config(actual.replace('CONFIG_DRM_ETNAVIV=m', '# CONFIG_DRM_ETNAVIV is not set'), required, PROFILE)
+
+    def test_duplicate_config_rejected(self):
+        with self.assertRaisesRegex(ck.Invalid, 'duplicate'):
+            ck.config_values('CONFIG_CMA=y\nCONFIG_CMA=n\n')
+
+    def test_profile_changes_only_pool_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'board.dts'
+            original = (REPO / 'kernel/imx8mm-mirror.dts').read_text(); path.write_text(original)
+            builder.apply_profile(path, PROFILE)
+            result = path.read_text()
+            self.assertTrue(result.startswith(original))
+            self.assertIn('size = <0 0x10000000>;', result[len(original):])
+            self.assertNotIn('reg =', result[len(original):])
+
+    def test_dt_components_and_pool(self):
+        ck.check_dt(nodes(), PROFILE)
+        for change, reason in [('size', 'size'), ('reg', 'fixed')]:
+            bad = nodes(); bad['/reserved-memory/linux,cma'][change] = b'\0' * 8
+            with self.assertRaisesRegex(ck.Invalid, reason): ck.check_dt(bad, PROFILE)
+
+    def test_dt_inactive_parent_and_amp_roles_reject(self):
+        bad = nodes(); bad['/']['status'] = b'disabled\0'
+        with self.assertRaisesRegex(ck.Invalid, 'active'): ck.check_dt(bad, PROFILE)
+        bad = nodes(); del bad['/amp@2f']
+        with self.assertRaisesRegex(ck.Invalid, 'amp'): ck.check_dt(bad, PROFILE)
+
+    def test_dt_graph_must_be_reciprocal(self):
+        good = nodes()
+        good['/endpoint1'] = {'phandle': struct.pack('>I', 1), 'remote-endpoint': struct.pack('>I', 2)}
+        good['/endpoint2'] = {'phandle': struct.pack('>I', 2), 'remote-endpoint': struct.pack('>I', 1)}
+        ck.check_dt(good, PROFILE)
+        good['/endpoint2']['remote-endpoint'] = struct.pack('>I', 3)
+        with self.assertRaisesRegex(ck.Invalid, 'graph'): ck.check_dt(good, PROFILE)
+
+    def test_dt_conflicting_cmdline_rejected(self):
+        bad = nodes(); bad['/chosen'] = {'bootargs': b'console=tty0 cma=128M\0'}
+        with self.assertRaisesRegex(ck.Invalid, 'conflicting'): ck.check_dt(bad, PROFILE)
+
+    def test_dtb_short_bounds_and_tokens(self):
+        for data in (b'bad', struct.pack('>10I', 0xd00dfeed, 40, 200, 0, 0, 17, 16, 0, 0, 8)):
+            with self.assertRaises(ck.Invalid): ck.parse_fdt(data)
+        # Minimal externally formatted root-only structure.
+        body = struct.pack('>I', 1) + b'\0' * 4 + struct.pack('>2I', 2, 9)
+        header = struct.pack('>10I', 0xd00dfeed, 56 + len(body), 56, 56 + len(body), 40, 17, 16, 0, 0, len(body))
+        self.assertEqual(ck.parse_fdt(header + b'\0' * 16 + body), {'/': {}})
+
+    def test_deterministic_module_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); source = root / 'modules'; source.mkdir()
+            (source / 'sample').write_bytes(b'module')
+            builder.deterministic_archive(source, root / 'one.gz', 1793365601)
+            (source / 'sample').touch()
+            builder.deterministic_archive(source, root / 'two.gz', 1793365601)
+            self.assertEqual((root / 'one.gz').read_bytes(), (root / 'two.gz').read_bytes())
+
+    def test_module_wrong_vermagic_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); mods = root / 'lib/modules/new-release'; mods.mkdir(parents=True)
+            elf = bytearray(128); elf[:6] = b'\x7fELF\x02\x01'; struct.pack_into('<H', elf, 18, 183)
+            (mods / 'example.ko').write_bytes(elf + b'\0vermagic=old-release SMP\0')
+            with self.assertRaisesRegex(ck.Invalid, 'vermagic'): ck.check_modules(root, 'new-release')
+
+
+if __name__ == '__main__':
+    unittest.main()

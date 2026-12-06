@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "default": "mirror-cma256",
+  "profiles": {
+    "mirror-cma128": {
+      "cma_mib": 128,
+      "localversion": "-lumenos-cma128",
+      "qualification": "new source/toolchain rebuild; baseline pool size only, not binary-identical to legacy prebuilt"
+    },
+    "mirror-cma256": {
+      "cma_mib": 256,
+      "localversion": "-lumenos-cma256",
+      "qualification": "candidate; effective CMA and concurrent GPU/VPU/camera behavior require target validation"
+    }
+  },
+  "cma_authority": "dynamic reusable /reserved-memory/linux,cma size; no fixed physical address or cma= cmdline override",
+  "rotation_authority": "Weston LVDS-1 rotate-90; fbcon rotation remains console-only",
+  "panel_geometry": "pending exact evidence; preserve existing timings"
+}

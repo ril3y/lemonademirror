@@ -1,5 +1,11 @@
 # 2. Build the kernel, device tree and modules
 
+The automated source build is now documented in
+[source-kernel-build.md](source-kernel-build.md). It locks sources and patches,
+builds external modules together, and gives the new CMA profile its own release
+name. The manual commands below describe the legacy GCC13.3/prebuilt baseline;
+do not mix that module set with a new source-built kernel.
+
 Mainline **Linux 6.18.60** + the patches in [`kernel/patches/`](../kernel/patches/). Cross-compile on
 any x86/ARM Linux box with an `aarch64` toolchain (the real unit's builds were done on a separate
 build machine, not the mirror).
