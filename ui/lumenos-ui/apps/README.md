@@ -1,11 +1,11 @@
 # App modules and shell attachment
 
-Offline app scaffolding. The active home (`app.js`, `theme.css`, `index.html`) is
-owned by Claude's polish pass and is **not yet attached to these modules**. The
-separate browser fixture exercises the actual registry and full-app DOM without
-changing the home preview or making any device capability available.
+Offline app platform attached to the existing polished home after its explicit
+file handoff. The home keeps sensor/network polling, scene/layout/wordmark and
+briefing ownership; Weather/Tides have one renderer each through this registry.
+No native device capability is made available by this browser attachment.
 
-## Attach after the home files are frozen
+## Existing home attachment / reuse
 
 Import `widgets.css` plus `apps/platform.css`, add an initially hidden
 `<section class="platform-sheet" hidden>` within the existing screen, and call:
@@ -118,4 +118,14 @@ Serve the checkout with an ordinary local static server and open
 `ui/lumenos-ui/tests/browser.html` for fourteen synthetic DOM checks, including
 safe text, home/full/back, keyboard/gesture navigation and controls. This fixture
 does not load the production home, request a camera or fetch weather/models.
+`tests/home-browser.html` separately loads the actual home in a same-origin frame
+and checks thirteen integration behaviors with synthetic injected conditions;
+do not run weather/LLM producers or enable the preview camera for these checks.
 Target runtime/web-host selection and user-watched on-glass validation stay open.
+
+To run both browser fixtures automatically with an isolated loopback server,
+blocked external sources and captured DOM evidence (host Chromium required):
+
+```sh
+python3 -I ui/lumenos-ui/tests/run-browser.py --output /absolute/new/work-directory
+```

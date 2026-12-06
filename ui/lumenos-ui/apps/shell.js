@@ -50,10 +50,16 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
     blocked:()=>disposed||!store.snapshot().awake||store.snapshot().quiet,
     onSwipe:(event)=>{
       store.publish("gesture",event);
-      if(active){const ids=registry.list().map(app=>app.id);const index=ids.indexOf(active);open(ids[(index+(event.direction==="left"?1:-1)+ids.length)%ids.length]);}
+      if(active)navigateApp(event.direction==="left"?1:-1);
       else onScene(event.direction==="left"?1:-1);
     },
   });
+  function navigateApp(delta){
+    const state=store.snapshot();
+    if(!active||!state.awake||state.quiet)return false;
+    const ids=registry.list().map(app=>app.id),index=ids.indexOf(active);
+    return open(ids[(index+(delta<0?-1:1)+ids.length)%ids.length]).ok;
+  }
   const release=store.onChange((state)=>{if(!state.awake||state.quiet)close();});
   const gestures={
     registerSource(id){
@@ -89,7 +95,7 @@ export function createAppShell({fullHost = null, onScene = () => {}, onSettings 
       const live=freshRecord(record,now(),1_200_000)&&record.ok===true;
       store.set({conditions:live?{...record,temperatureUnit:"F"}:null,conditionsStatus:live?"live":"unavailable"});
     },
-    open,close,
+    open,close,navigateApp,
     dispose(){if(disposed)return;close();disposed=true;release();registry.unmountAll();router.sources.clear();home=[];},
   };
 }

@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<title>LumenOS real-home integration test</title>
+<body style="margin:0;background:#000;color:white;font:14px system-ui">
+<output id="result">RUNNING · real home, synthetic conditions only</output>
+<iframe id="home" title="Real home UI" src="../index.html?kiosk=1" style="border:0;width:540px;height:960px;display:block"></iframe>
+<script type="module">
+const output=document.querySelector("#result"),frame=document.querySelector("#home");let count=0;
+const check=(value,label)=>{if(!value)throw Error(label);count++;};
+frame.addEventListener("load",async()=>{
+  try{
+    await new Promise(resolve=>setTimeout(resolve,250));
+    const w=frame.contentWindow,d=w.document,api=w.lumenos,apps=api?.apps;
+    check(!!apps,"App shell attached to real home");
+    check(d.documentElement.dataset.layout==="mirror","Mirror default preserved");
+    check(d.documentElement.dataset.wordmark==="onwake","Wake wordmark preserved");
+    check(d.querySelector("#greeting").textContent.length>0&&d.querySelector("#date").textContent.length>0,"Morning layout preserved");
+    check(d.querySelector("#weather").textContent.includes("unavailable"),"Missing feed is honestly unavailable");
+    apps.updateConditions({ts:Date.now()/1000,ok:true,weather:{temp:"68°",desc:"<img src=x onerror=alert(1)>"},tide:{text:"Rising · TEST DATA",loc:"TEST STATION",phase:.2}});
+    check(d.querySelector("#weather .temp").textContent==="68°F","Weather app owns real glance");
+    check(!d.querySelector("#weather img"),"Weather text is never markup");
+    d.querySelector("#weather").click();check(d.querySelector("#fullApp h1").textContent==="Weather","Real home opens Weather");
+    api.cycle(1);check(d.querySelector("#fullApp h1").textContent==="Tides","Existing scene-controller hook routes full-app navigation");
+    d.querySelector("#fullApp .back").click();check(d.querySelector("#fullApp").hidden,"Real home back navigation");
+    d.querySelector("#appsButton").click();check(d.querySelector("#fullApp h1").textContent==="Settings","Settings launcher attached");
+    check(apps.store.snapshot().capabilities.nativePip===false&&apps.store.snapshot().capabilities.settingsPersistence===false,"Missing device capabilities stay unavailable");
+    const now=new Date(),end=new Date(now.getTime()+60000),hm=date=>String(date.getHours()).padStart(2,"0")+":"+String(date.getMinutes()).padStart(2,"0");
+    const quiet={quietHours:{enabled:true,start:hm(now),end:hm(end)}};
+    apps.updateSettings(quiet);const before=api.current;api.cycle(1);
+    check(api.current===before&&d.querySelector("#fullApp").hidden,"Quiet policy prevents controller navigation/wake");
+    output.dataset.status="pass";output.textContent=`PASS ${count} real-home DOM checks · synthetic test data only`;
+  }catch(error){output.dataset.status="fail";output.textContent="FAIL "+error.message;console.error(error);}
+},{once:true});
+</script></body></html>

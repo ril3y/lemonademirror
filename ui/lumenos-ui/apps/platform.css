@@ -9,3 +9,5 @@
 .platform-sheet .row { flex-wrap:wrap; }
 .platform-sheet .sub { color:var(--muted); }
 [role="button"]:focus-visible { outline:2px solid var(--accent); outline-offset:6px; }
+.platform-apps-button { position:absolute; right:12px; bottom:12px; z-index:5; width:44px; height:44px; border:0; border-radius:50%; background:transparent; color:var(--muted); cursor:pointer; }
+.platform-apps-button svg { width:22px; height:22px; }

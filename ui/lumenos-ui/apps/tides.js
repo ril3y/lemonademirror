@@ -28,8 +28,9 @@ function create() {
       const view=tideView(ctx);
       if(text.textContent!==view.text)text.textContent=view.text;
       if(location.textContent!==view.location)location.textContent=view.location;
-      dot.setAttribute("visibility",view.phase===null?"hidden":"visible");
-      if(view.phase!==null){dot.setAttribute("cx",(view.phase*200).toFixed(1));dot.setAttribute("cy",(20-14*Math.sin(view.phase*Math.PI*2-.4)).toFixed(1));}
+      const attributes={visibility:view.phase===null?"hidden":"visible"};
+      if(view.phase!==null){attributes.cx=(view.phase*200).toFixed(1);attributes.cy=(20-14*Math.sin(view.phase*Math.PI*2-.4)).toFixed(1);}
+      for(const[name,value]of Object.entries(attributes))if(dot.getAttribute(name)!==value)dot.setAttribute(name,value);
     },
     unmount(){if(open){host.removeEventListener("click",open);host.removeEventListener("keydown",keys);host.removeAttribute("role");host.removeAttribute("tabindex");host.removeAttribute("aria-label");}},
   };

@@ -11,7 +11,7 @@ The sensors drive it:
 |---|---|---|
 | Ambient light | `/run/lumenos/light.json` → `level` 0..1 (`lumenos-lightsensor`) | picks Day / Sunset / Night |
 | Motion | `/run/lumenos/presence` → epoch of last motion (`lumenos-presence-cam`) | wakes / sleeps the display |
-| Camera gesture | MediaPipe hand swipe (design-kit demo) | next / previous scene *(port pending — see Status)* |
+| Camera gesture | explicit browser MediaPipe preview / future trusted shared-source bridge | next/previous scene or full app; device source still unavailable |
 
 ## Pieces
 
@@ -25,8 +25,15 @@ The sensors drive it:
 
 The UI polls two JSON files relative to where it's served — `state.json`
 (every 2 s) and `conditions.json` (every 60 s) — and degrades gracefully: no
-state → time-of-day scene; no conditions → sample values; no presence → stays
+fresh state → time-of-day scene; no fresh conditions → unavailable; no presence → stays
 awake. It never hard-fails if a sensor or the network is down.
+
+Weather and Tides are registry apps with glance/full views; click either widget
+to open it and use Back to return. The small Settings button launches the existing
+Settings app. See [`apps/README.md`](apps/README.md) for app lifecycle, subscription
+hooks, gesture ingress, unavailable capabilities and offline tests. DOM views do
+not qualify native Wayland PiP or hardware video, and local preferences do not
+prove device settings were applied.
 
 ## Preview (no mirror, no camera needed)
 
@@ -43,7 +50,7 @@ Weather/tide location lives in `/etc/lumenos/location.conf` (or env):
 Palm Island reference from the design kit — **set your real values there.**
 `lumenos-conditions.py` sends *only* that lat/lon + station id to the public
 APIs, with a generic User-Agent. No name, email, host, or other identity is
-ever transmitted, and the mirror works offline (sample values).
+ever transmitted, and the mirror works offline (conditions marked unavailable).
 
 ## Status (overnight build)
 
@@ -51,8 +58,11 @@ ever transmitted, and the mirror works offline (sample values).
 - ✅ Sensor bridge + real conditions fetcher wired to the existing sensor contracts.
 - ⏳ **On-glass**: not validated on the physical panel (needs a user-watched,
   tone-first session). The image stays on safe defaults until then.
-- ⏳ **Gesture**: the design-kit MediaPipe swipe is to be ported into `app.js`
-  (needs the hand model; keyboard/drag works now).
+- **Gesture preview**: `gestures.js` enables the viewing browser's camera only
+  after a deliberate tap in a secure context, then fetches its MediaPipe model
+  from the named public CDN. This is separate from the inert local-model/shared
+  source adapter in `apps/gestures.js`; it is not the mirror's device camera path.
+  Device gesture and camera-to-portrait calibration remain unqualified.
 - ⏳ **Compositor/kiosk integration**: codex-mirror-2 is wiring the Weston mirror
   shell + kiosk web runtime + HW-accel path (see `docs/lumenos-compositor-design.md`).
 - ⏳ **HW video/overlay accel**: codex's GC520 2D-core lane (`docs/lumenos-gc520-enablement.md`).
