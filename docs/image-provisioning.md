@@ -45,6 +45,18 @@ health result. Runtime receipts are diagnostic, not an authorization boundary.
 
 ### Validation on the Mirror
 
+On 2026-12-05, Claude reported a successful on-device test of this unit, helper
+and configuration (agent-mail `20261205T195653-5728d4d7`). The unit was staged
+under `/run/systemd/system`; this was not a fresh image-build deployment.
+`systemctl start` completed in about one second with Type=notify readiness.
+The fresh record identified `Vivante GC600 rev 4653`, LCDIF at `/dev/dri/card1`,
+etnaviv FDs, the current boot ID and mirror UID1000; `--health` passed.
+The active local session was seat0/tty2. NetworkManager and SSH stayed up;
+stopping the service restored tty1 and its getty. This qualifies that startup,
+live-renderer/health and stop path on this unit. It does not qualify failure
+injection on hardware, a fresh built image, clipping or playback throughput.
+No application drew a surface during this test, as expected for the gate alone.
+
 The source/offline tests exercise discovery, renderer classification, session
 refusal, timeout and process-exit paths. They do not qualify PAM/VT/DRM behavior
 on the board. Before starting the graphical service on an authorized test unit:
