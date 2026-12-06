@@ -77,6 +77,16 @@ class MesaImage(unittest.TestCase):
         lock['archive_sha256']='0'*64
         with self.assertRaises(ValueError):PREP.check_lock(lock)
 
+    def test_producer_license_and_qualification_mutations_refuse(self):
+        approved=json.loads((REPO/'build/locks/mesa.json').read_text())
+        for key,value in (('source_sha256','0'*64),('extra_commit','0'*40),
+                          ('patch_sha256','0'*64),('version','26.3.99'),
+                          ('license_files',{}),('qualification',{'relocated_prefix':'PASS'})):
+            bad=copy.deepcopy(approved);bad[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):PREP.check_lock(bad)
+        bad=copy.deepcopy(approved);bad['license_files']['license.rst']['sha256']='0'*64
+        with self.assertRaisesRegex(ValueError,'license'):PREP.check_lock(bad)
+
     def test_bad_archive_refused_before_unpack(self):
         lock=json.loads((REPO/'build/locks/mesa.json').read_text());p=self.root/'bad';p.write_bytes(b'bad')
         with self.assertRaisesRegex(ValueError,'SHA256'):PREP.source_bytes(lock,p)

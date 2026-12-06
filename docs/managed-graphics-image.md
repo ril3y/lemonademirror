@@ -38,6 +38,15 @@ SHA256SUMS.files; the staged-image checker rechecks their actual installed bytes
 Image hashes must come from a real completed image build; this integration did
 not rebuild a rootfs or claim new flashable-image hashes.
 
+Producer metadata is constrained independently of the candidate lock: source
+archive, extra commit, patch, version, exact qualification scope and the complete
+eight-record license manifest must match reviewed evidence. Installed receipts
+include archive size, patch identity and the license-manifest digest. The image
+checker and release packager use the same receipt validator. A release requires
+a hash-declared `mesa-component.json` equal to `build-components.json`'s Mesa
+component and its approved producer/license fields, before creating output.
+An older image cannot acquire a Mesa claim merely by copying a newer source lock.
+
 Local archives must be regular files: nonblocking/no-follow open, held-fd fstat,
 exact size and change checks precede/guard the bounded read. FIFOs/directories/
 symlinks refuse promptly. Recursive installed directories are normalized0755,

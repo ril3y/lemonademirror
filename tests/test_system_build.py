@@ -104,6 +104,22 @@ class SystemContracts(unittest.TestCase):
         (kernel / 'kernel-build.json').write_text(json.dumps(kman))
         component = {'kernel_release': release, 'boot_components': [
             {'name': name, 'sha256': pkg.digest(kernel / name)} for name in ('Image', 'imx8mm-mirror.dtb')]}
+        lock=json.loads((REPO/'build/locks/mesa.json').read_text())
+        mesa={'schema':1,'id':lock['id'],'state':'installed','prefix':lock['install_prefix'],
+              'archive_sha256':lock['archive_sha256'],'archive_bytes':lock['archive_bytes'],
+              'version':lock['version'],'source_sha256':lock['source_sha256'],
+              'extra_commit':lock['extra_commit'],'patch_sha256':lock['patch_sha256'],
+              'qualification':lock['qualification'],'default_profile':'stock',
+              'symlinks':{},
+              'files':{n:{'bytes':64,'sha256':'0'*64} for n in (
+                  'lib/libEGL_mesa.so.0.0.0','lib/libgbm.so.1.0.0',
+                  'lib/libgallium-26.3.1.so','lib/gbm/dri_gbm.so')}}
+        mesa['files'].update({'share/licenses/mesa/'+n:r for n,r in lock['license_files'].items()})
+        # This is a metadata-only package fixture, not a real rootfs/ARM artifact.
+        import hashlib
+        mesa['license_manifest_sha256']=hashlib.sha256(json.dumps(lock['license_files'],sort_keys=True,separators=(',',':')).encode()).hexdigest()
+        component['mesa']=mesa
+        (image/'mesa-component.json').write_text(json.dumps(mesa))
         (image / 'build-components.json').write_text(json.dumps(component))
         (image / 'mirror-rootfs.img.xz').write_bytes(b'generic compressed image fixture')
         (image / 'mirror-boot.img').write_bytes(b'generic base boot fixture')
@@ -120,6 +136,37 @@ class SystemContracts(unittest.TestCase):
             self.assertIn('source/kernel/config/profiles.json', result['files'])
             self.assertFalse(result['per_unit_firmware_shipped'])
             self.assertFalse(any('prebuilt/' in p or p.endswith('boot_a-snapshot.img') for p in result['files']))
+
+    def test_bundle_refuses_image_without_mesa_component(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);kernel,image=self.fixture(root)
+            (image/'mesa-component.json').unlink()
+            data=json.loads((image/'build-components.json').read_text());data.pop('mesa')
+            (image/'build-components.json').write_text(json.dumps(data))
+            manifest=json.loads((image/'artifact-manifest.json').read_text())
+            manifest['artifacts']=[x for x in manifest['artifacts']if x['name']!='mesa-component.json']
+            for item in manifest['artifacts']:item['sha256']=pkg.digest(image/item['name'])
+            (image/'artifact-manifest.json').write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError,'required'):
+                pkg.package(kernel,image,root/'dist')
+            self.assertFalse((root/'dist').exists())
+
+    def test_bundle_refuses_mesa_mismatch_or_false_producer_even_with_updated_hashes(self):
+        for change in ('mismatch','false-producer','missing-license'):
+            with self.subTest(change=change),tempfile.TemporaryDirectory()as tmp:
+                root=Path(tmp);kernel,image=self.fixture(root)
+                receipt=json.loads((image/'mesa-component.json').read_text())
+                if change=='missing-license':receipt['files'].pop('share/licenses/mesa/license.rst')
+                else:receipt['source_sha256']='0'*64
+                (image/'mesa-component.json').write_text(json.dumps(receipt))
+                if change!='mismatch':
+                    components=json.loads((image/'build-components.json').read_text())
+                    components['mesa']=receipt;(image/'build-components.json').write_text(json.dumps(components))
+                manifest=json.loads((image/'artifact-manifest.json').read_text())
+                for entry in manifest['artifacts']:entry['sha256']=pkg.digest(image/entry['name'])
+                (image/'artifact-manifest.json').write_text(json.dumps(manifest))
+                with self.assertRaises(ValueError):pkg.package(kernel,image,root/'dist')
+                self.assertFalse((root/'dist').exists())
 
     def test_bundle_refuses_stale_release(self):
         with tempfile.TemporaryDirectory() as tmp:

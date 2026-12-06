@@ -83,6 +83,15 @@ class ImageProfile(unittest.TestCase):
         state={'id':'mesa-26.3.1-nv12-r1','prefix':'/'+prefix.rstrip('/'),
                'archive_sha256':'71de3e04dac44500128e1d004bad4f394394c05b18548c71cd9fe9ca5d0ae8ee',
                'files':records,'symlinks':{}}
+        lock=json.loads((REPO/'build/locks/mesa.json').read_text())
+        state.update(schema=1,state='installed',archive_bytes=lock['archive_bytes'],
+                     default_profile='stock',qualification=lock['qualification'],
+                     license_manifest_sha256=PROFILE.MESA_POLICY.license_manifest_sha256(lock['license_files']))
+        for key in ('version','source_sha256','extra_commit','patch_sha256'):state[key]=lock[key]
+        for name,record in lock['license_files'].items():
+            data=(REPO/'licenses/mesa-26.3.1'/name).read_bytes()
+            dest='share/licenses/mesa/'+name
+            self.put(prefix+dest,data);records[dest]=record
         for name in ('mesa.json',prefix+'component.json'):
             self.put(name,json.dumps(state).encode())
         self.assertEqual(self.inspect(mesa_component=self.root/'mesa.json')['mesa']['id'],state['id'])

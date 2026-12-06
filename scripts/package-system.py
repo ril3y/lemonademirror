@@ -2,6 +2,7 @@
 """Assemble a generic source-built installer bundle. No device-specific data."""
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import shutil
@@ -32,11 +33,19 @@ def package(kernel, image, output):
     # Verify every declared generic image artifact, not only neighboring filenames.
     declared = json.loads((image / 'artifact-manifest.json').read_text())['artifacts']
     names = [entry['name'] for entry in declared]
-    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json'} <= set(names):
+    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json', 'mesa-component.json'} <= set(names):
         raise ValueError('missing/duplicate required image artifact records')
     for entry in declared:
         if Path(entry['name']).name != entry['name'] or (image / entry['name']).is_symlink() or digest(image / entry['name']) != entry['sha256']:
             raise ValueError('image artifact hash/name mismatch')
+    # A pre-integration image must not acquire a Mesa claim from a new source lock.
+    spec = importlib.util.spec_from_file_location('release_mesa_policy', REPO / 'image/prepare-mesa.py')
+    mesa = importlib.util.module_from_spec(spec); spec.loader.exec_module(mesa)
+    lock = json.loads((REPO / 'build/locks/mesa.json').read_text())
+    component = json.loads((image / 'mesa-component.json').read_text())
+    if components.get('mesa') != component:
+        raise ValueError('image Mesa receipt/producer policy mismatch')
+    mesa.validate_receipt(component,lock)
     output.mkdir(parents=True, exist_ok=False)
     for source, subdir in ((kernel, 'kernel'), (image, 'image')):
         dest = output / subdir; dest.mkdir()

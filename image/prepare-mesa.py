@@ -8,6 +8,7 @@ import lzma
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import re
 import stat
 import struct
 import tarfile
@@ -22,19 +23,67 @@ ID = 'mesa-26.3.1-nv12-r1'
 PREFIX = '/opt/lumenos/mesa/26.3.1-nv12-r1'
 LIBRARIES = ('lib/libEGL_mesa.so.0.0.0', 'lib/libgbm.so.1.0.0',
              'lib/libgallium-26.3.1.so', 'lib/gbm/dri_gbm.so')
+PRODUCER = {
+    'version':'26.3.1',
+    'source_sha256':'4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961',
+    'extra_commit':'91675a984a60c361cf3a7dd63811b64d04287bea',
+    'patch_sha256':'a17c9cc778cf6323a5e213d2e34f043676542902ac8bbb73dd23565a3b2c96cc',
+}
+QUALIFICATION={'default_profile':'stock','original_prefix':'scoped-display-runtime-pass',
+               'relocated_prefix':'unqualified'}
+# Canonical JSON SHA256 of the eight reviewed source-license records, verified
+# independently against Mesa26.3.1 source. Neither candidate metadata nor a
+# freely edited lock may silently reduce the license set or promote its scope.
+LICENSE_MANIFEST_SHA256='0e8ad33a9499df12cbf49b136a913b466affafc15e76043f2648e1d3aeb6dd84'
 
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def license_manifest_sha256(files):
+    return sha(json.dumps(files,sort_keys=True,separators=(',',':'),allow_nan=False).encode())
+
+
 def check_lock(lock):
+    if not isinstance(lock,dict):raise ValueError('Mesa lock must be an object')
     if lock.get('schema') != 1 or lock.get('id') != ID or lock.get('install_prefix') != PREFIX:
         raise ValueError('unsupported Mesa identity/prefix')
     if lock.get('archive_sha256') != '71de3e04dac44500128e1d004bad4f394394c05b18548c71cd9fe9ca5d0ae8ee' or lock.get('archive_bytes') != 3853576:
         raise ValueError('Mesa archive differs from reviewed identity')
     if lock.get('archive_prefix') != 'home/mirror/mesa-candidates/' + ID:
         raise ValueError('unsupported archive prefix')
+    if any(lock.get(key)!=value for key,value in PRODUCER.items()):
+        raise ValueError('Mesa producer metadata differs from reviewed source/patch')
+    if lock.get('qualification')!=QUALIFICATION:
+        raise ValueError('Mesa qualification scope differs from reviewed evidence')
+    if license_manifest_sha256(lock.get('license_files'))!=LICENSE_MANIFEST_SHA256:
+        raise ValueError('Mesa license manifest differs from reviewed source files')
+
+
+def validate_receipt(receipt,lock):
+    """Validate build/release metadata against the independently approved lock."""
+    check_lock(lock)
+    expected={'schema':1,'id':ID,'state':'installed','prefix':PREFIX,
+              'archive_sha256':lock['archive_sha256'],'archive_bytes':lock['archive_bytes'],
+              **PRODUCER,'license_manifest_sha256':LICENSE_MANIFEST_SHA256,
+              'qualification':QUALIFICATION,'default_profile':'stock'}
+    if not isinstance(receipt,dict) or any(receipt.get(k)!=v for k,v in expected.items()):
+        raise ValueError('Mesa receipt producer/qualification differs from approved identity')
+    files=receipt.get('files');links=receipt.get('symlinks')
+    if not isinstance(files,dict) or not isinstance(links,dict) or not set(LIBRARIES)<=set(files):
+        raise ValueError('Mesa receipt missing four libraries/file inventory')
+    for name,record in files.items():
+        canonical(name)
+        if not isinstance(record,dict) or type(record.get('bytes'))is not int or not 0<record['bytes']<=LIMIT or not re.fullmatch(r'[0-9a-f]{64}',str(record.get('sha256',''))):
+            raise ValueError('Mesa receipt invalid file record')
+    for name,record in lock['license_files'].items():
+        if files.get('share/licenses/mesa/'+name)!=record:
+            raise ValueError('Mesa receipt incomplete/different license inventory')
+    for name,target in links.items():
+        canonical(name)
+        if len(canonical(target).parts)!=1:raise ValueError('Mesa receipt symlink escapes directory')
+    return receipt
 
 
 def source_bytes(lock, archive=None):
@@ -72,6 +121,7 @@ def source_bytes(lock, archive=None):
 
 
 def canonical(name):
+    if not isinstance(name,str):raise ValueError('Mesa path must be text')
     path = PurePosixPath(name)
     if not name or '\\' in name or '\0' in name or path.is_absolute() or '..' in path.parts or str(path) != name:
         raise ValueError('noncanonical Mesa archive path')
@@ -159,8 +209,9 @@ def install(root, lock, body, license_root=REPO/'licenses/mesa-26.3.1'):
         for path in staging.rglob('*'):
             if path.is_dir() and not path.is_symlink():path.chmod(0o755)
         receipt={'schema':1,'id':ID,'state':'installed','prefix':PREFIX,
-                 'archive_sha256':lock['archive_sha256'],
-                 'source_sha256':lock['source_sha256'],'extra_commit':lock['extra_commit'],
+                 'archive_sha256':lock['archive_sha256'],'archive_bytes':lock['archive_bytes'],
+                 **{key:lock[key]for key in PRODUCER},
+                 'license_manifest_sha256':license_manifest_sha256(lock['license_files']),
                  'qualification':lock['qualification'],'default_profile':'stock',
                  'files':{n:{'bytes':len(d),'sha256':sha(d)}for n,d in sorted(files.items())},
                  'symlinks':links}

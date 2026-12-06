@@ -3,6 +3,7 @@
 import argparse
 import configparser
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -10,6 +11,9 @@ from pathlib import Path, PurePosixPath
 import stat
 import struct
 import sys
+
+_mesa_spec=importlib.util.spec_from_file_location('mesa_image_policy',Path(__file__).with_name('prepare-mesa.py'))
+MESA_POLICY=importlib.util.module_from_spec(_mesa_spec);_mesa_spec.loader.exec_module(MESA_POLICY)
 
 GPU_FILES = (
     "usr/bin/weston",
@@ -228,6 +232,8 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
     mesa={'state':'not-inspected'}
     if mesa_component is not None:
         mesa=json.loads(Path(mesa_component).read_text())
+        lock=json.loads((Path(__file__).resolve().parents[1]/'build/locks/mesa.json').read_text())
+        MESA_POLICY.validate_receipt(mesa,lock)
         prefix='opt/lumenos/mesa/26.3.1-nv12-r1/'
         if mesa.get('id')!='mesa-26.3.1-nv12-r1' or mesa.get('archive_sha256')!='71de3e04dac44500128e1d004bad4f394394c05b18548c71cd9fe9ca5d0ae8ee':
             raise ValueError('Mesa image receipt differs from pinned input')
