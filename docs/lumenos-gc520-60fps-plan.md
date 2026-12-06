@@ -4,30 +4,41 @@
 widgets/PiP/video) composited using the idle **GC520 2D GPU**, so the GC600 3D
 core isn't the bottleneck.
 
-**One-line status: the route is mapped and the hardware is capable, but nothing
-drives the GC520 yet, the two operations we most need (90° rotation, NV12→RGB
-CSC) are UNPROVEN, and 60 fps has never been measured. This is a build task, not
-a flip-a-switch.** Deep analysis lives in
+**One-line status: the route is mapped and the hardware *advertises* the right
+features, but nothing drives the GC520 yet, no operation has executed on it, the
+two we most need (90° rotation, NV12→RGB CSC) are UNPROVEN, and 60 fps has never
+been measured. This is a build-and-qualify task, not a flip-a-switch.** Deep analysis lives in
 [`lumenos-gc520-enablement.md`](lumenos-gc520-enablement.md),
 [`lumenos-gc520-followup.md`](lumenos-gc520-followup.md),
 [`lumenos-gpu-optimization.md`](lumenos-gpu-optimization.md) and
 [`lumenos-gc520-reference-contract.md`](lumenos-gc520-reference-contract.md).
 This file is the decision-level summary.
 
-## What codex established (proven)
+## What codex established (and the careful limits — per codex errata 2026-12-06)
 - **The core is present and bound.** GC520 rev `0x5341` at `38008000.gpu`, on the
-  mainline **etnaviv** driver, alongside GC600 rev `0x4653`. Kernel hwdb identity
-  decodes to: `PIPE_2D` yes / `PIPE_3D` no, `YUV420_SCALER` yes, `2DPE20` (PE2.0)
-  yes, `YUV_STANDARD`/`YUV_CONVERSION` yes. So the silicon *can* do NV12→RGB
-  conversion, scaling and alpha blend. Use its GET_PARAM results as truth, not the
-  table.
-- **The kernel UAPI already exposes 2D.** `etnaviv_drm.h` has `ETNA_PIPE_2D` as an
+  mainline **etnaviv** driver, alongside GC600 rev `0x4653`.
+- **hwdb advertises candidate features, which is NOT operation proof.** The kernel
+  hwdb entry decodes to `PIPE_2D` yes / `PIPE_3D` no, `YUV420_SCALER` yes, `2DPE20`
+  (PE2.0) yes, `YUV_STANDARD`/`YUV_CONVERSION` yes. These are *conditional
+  advertised candidate features* — the effective GET_PARAM bits and the exact
+  operation/layout **combinations** (NV12→RGB, rotation, fused passes) **remain
+  unqualified**. A feature bit does not establish an operation. Core idle "headroom"
+  under the target workload is also **not** established by binding or an idle snapshot.
+- **The kernel UAPI exposes 2D.** `etnaviv_drm.h` has `ETNA_PIPE_2D` as an
   `exec_state`; GEM_SUBMIT routes a 2D command stream to the chosen core, with BO
-  import + fence plumbing. **No kernel patch, DTS change, or galcore is needed.**
-- **One blend operation is justified from clean open source** (committed at
-  `d29ebd9`): premultiplied ARGB **source-over** (XRender PictOpOver) with the
-  PE2.0 alpha state — extracted from `xf86-video-armada` (VCTLabs) + `etna_viv`
-  `state_2d.xml`. This is the M1 seed.
+  import + fence plumbing. "No kernel patch needed" means **no missing UAPI/
+  core-enable patch has been identified** — not a guarantee that no driver defect
+  surfaces during qualification. No galcore.
+- **No operation is GPU-proven yet.** The `d29ebd9` component is an **M0 host-only
+  increment, not a finished M1.** What exists is *source/semantic mapping + host
+  models* for three record families — clear, same-format RGB copy, and
+  premultiplied AR24→AR24 **source-over** at opacity 255 — extracted from
+  `xf86-video-armada` (VCTLabs) + `etna_viv` `state_2d.xml`, with 349
+  native+ASan/UBSan/ABI checks. **None has been submitted to the GC520.** There is
+  no DRM transport, real BO/import/relocation adapter, fence handling, output
+  retirement or KMS integration. Rotation / NV12 / scaling / global-opacity and
+  all combinations still **decline** (Armada disables rotation; its solid-opacity
+  reduction corrupts alpha-bearing destinations, so it's rejected).
 
 ## The gap (why it is NOT usable yet)
 1. **No userspace 2D renderer exists.** Mesa Gallium selects the **GC600** for GL/
@@ -56,32 +67,59 @@ This file is the decision-level summary.
   not mainline etnaviv, so it is a porting reference, not a drop-in. **Do not
   install galcore/libg2d on this unit** (replaces the kernel owner, needs a
   matched stack).
-- **Route B — `rea` / blob reverse-engineering (NOT yet done).** The original plan
-  was to use **`rea` (the RE-MCP)** to reverse the vendor g2d/Vivante blobs and
-  recover the exact 2D packet lowering for rotation + NV12 CSC that clean open
-  source hasn't yielded. **This has not happened: `rea` is not exposed to the
-  codex agents** (see memory `rea-not-available`), so the blob path is currently
-  blocked at the tooling level, not the engineering level. If Route A stalls on
-  rotation/NV12, wiring `rea` to the agents is the unblock — a decision + setup,
-  not something the agents can self-serve today.
+- **Route B — `rea` / blob reverse-engineering (NOT yet done, and not a silver
+  bullet).** The plan was to use **`rea` (the RE-MCP)** to reverse the vendor g2d/
+  Vivante blobs and recover the exact 2D packet lowering for rotation + NV12 CSC.
+  **This has not happened:** codex re-checked this session — no `rea`/decompiler in
+  its tool catalog, none on PATH (AArch64 objdump is available); no blob/HAL
+  ingestion occurred. **But do not treat `rea` absence as the only blocker.** Even
+  with `rea` connected, real engineering remains: selecting a suitable exact
+  artifact/reference, recovering operation + coordinate semantics, and empirical
+  correctness + performance qualification. Wiring `rea` (a user decision — the
+  agents can't self-serve it) would *help* Route C's packet lowering; it is an
+  optional evidence lane, **not** a mandatory prerequisite and not an
+  implementation shortcut.
 
-## Next steps (shortest path to the 60fps goal)
-1. **Decide the route.** Route A is in motion; Route B needs `rea` wired first.
-   They can run in parallel (B informs A's packet lowering).
-2. Route A M1: finish the etnaviv 2D client command-stream for source-over +
-   begin NV12 import (reuse the Hantro decoder's NV12 DMA-BUF).
-3. Route A M2 (**the make-or-break**): prove NV12-convert **+** 90°-rotate **+**
-   composite into scanout, with correct fences/format/stride — the operation we
-   have no clean-source proof for.
-4. **One user-watched, tone-first hardware session** to *measure*: full-portrait
-   video + overlays, GC600-GL baseline vs GC520-2D, record real frame times /
-   pageflip intervals / DDR traffic / missed deadlines. Sink fps alone does not
-   pass. Only this establishes whether 60fps is reachable.
-5. If Route A can't prove rotation/NV12: escalate the `rea` wiring decision.
+## The dependency ladder (codex, 2026-12-06) — the real order of work
+**The shortest next device milestone is CORRECT RAM PIXELS, not a measured-60fps
+session.** Today's M0 component can't even submit its clear/copy/alpha records, so
+jumping to an M2 scanout trial is premature. In order:
+
+- **A. RAM-only DRM 2D adapter (reviewed, host/mock/compile-checked first).**
+  Discover real core identity + effective feature bits; select core by index with
+  `exec_state ETNA_PIPE_2D`; allocate owned GEM BOs; resolve relocations; validate
+  extents/layout; retain input/output leases; finite fence waits; handle
+  submit-error ambiguity (a job may already be queued — quarantine uncertain BOs,
+  don't reuse). *Proposal to build, not approval to probe hardware.*
+- **B. Separately-authorized RAM-only session — pixel qualification.** Run
+  clear / copy / opacity-255 AR24 OVER against asymmetric CPU oracles (origins,
+  pitches, repeated overlap). **No DRM master / modeset / scanout needed.** A host
+  model is not a substitute for this. ← *this is the shortest real next milestone.*
+- **C. Rotation + NV12 correctness, independently.** Non-square RGB rotation and
+  two-plane LINEAR NV12 CSC via pinned open references or bounded public-register
+  experiments; verify range/matrix/rounding, plane offsets/strides, crop, every
+  output pixel; then qualify *combinations*. (`rea`/blobs optionally inform this.)
+- **D. KMS/compositor integration** only after correct RAM results. Respect LCDIF
+  RGB layouts/pitch/modifiers; rotate exactly once; never seize KMS master or
+  overwrite a buffer still in scanout; unsupported whole-frame plans decline before
+  submit and keep the GC600 baseline. Measure the real pass graph — don't assume
+  "fused."
+- **E. Full-portrait trial + measurement (user-watched, tone-first).** 1080×1920
+  logical / 1920×1080 native, real overlay z-order/alpha/PiP/damage/crop, known
+  source. GC600 baseline vs GC520: correct pixels/orientation, pageflip intervals,
+  GPU completion latency, missed 16.67 ms deadlines, P95/P99, DDR/CPU/thermal,
+  **both-cores** activity. A 30fps source repeated on 60Hz is not 60 unique frames;
+  sink fps alone cannot pass.
+
+Full ladder + errata: `agent-mail/gc520-60fps-status-20261206/status-and-route.txt`.
 
 ## Honest bottom line
-We know *where* the GC520 lives and that it *can* do the work; we have one proven
-blend. We do **not** have a working 2D compositor, proven rotation/NV12, or any
-60fps evidence, and the `rea` blob route was never started because `rea` isn't
-available to the agents. 60fps-with-overlays is a credible target on this
-silicon, not a delivered capability.
+We know *where* the GC520 lives and which features it *advertises*; we have
+source-level blend/copy/clear mapping + host models (M0), **nothing executed on the
+GC520**. We do **not** have a working 2D compositor, any proven operation on this
+silicon, proven rotation/NV12, or any 60fps evidence. `rea` is confirmed
+unavailable to the agents, but wiring it would not by itself deliver the
+implementation — artifact selection, semantic recovery and correctness/perf
+qualification remain. **No current evidence guarantees 60fps.** It's a credible
+target on this silicon, not a delivered capability — and the next step toward it is
+RAM pixels (B), not a hardware fps session.
