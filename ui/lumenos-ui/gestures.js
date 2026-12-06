@@ -49,6 +49,16 @@
                                // tracks intent across async gaps where `stream` is still undefined
   let cameraBlocked = false;   // getUserMedia reported no/denied device -> stop auto-retrying it
 
+  // A model can finish after cancellation, or be retired by stop(). Release it
+  // once and keep teardown failures from skipping camera/fail-bright cleanup.
+  const releasedModels = new WeakSet();
+  function releaseModel(model) {
+    if (!model || (typeof model !== "object" && typeof model !== "function") || releasedModels.has(model)) return;
+    releasedModels.add(model);
+    try { if (typeof model.close === "function") model.close(); }
+    catch (error) { console.warn("[gestures] model cleanup failed", error); }
+  }
+
   /* ---------- presence (motion) from the same stream ---------- */
   const mcanvas = document.createElement("canvas"); mcanvas.width = 64; mcanvas.height = 48;
   const mctx = mcanvas.getContext("2d", { willReadFrequently: true });
@@ -91,7 +101,9 @@
     cancelAnimationFrame(frame);
     if (stream) stream.getTracks().forEach((t) => t.stop());
     camera.srcObject = null;
-    stream = undefined; tracker = undefined; origin = undefined; prevPixels = null;
+    stream = undefined;
+    const retired = tracker; tracker = undefined; releaseModel(retired);
+    origin = undefined; prevPixels = null;
     present = undefined; fresh = undefined;  // reset cache so a restart re-publishes
     root.removeAttribute("data-presence");
     setActive(false);
@@ -169,11 +181,11 @@
         const fileset = await FilesetResolver.forVisionTasks(visionBase + "/wasm");
         if (cancelled()) return;
         t = await HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: modelUrl }, runningMode: "VIDEO", numHands: 1 });
-        if (cancelled()) { if (t && t.close) t.close(); return; }   // release the model we just built for a dead run
+        if (cancelled()) { releaseModel(t); return; }   // release the model we just built for a dead run
         tracker = t;
         setLabel("Swipe to change scene");
       } catch (e) {
-        if (t && t.close) t.close();                                // release a partially-built/cancelled model
+        releaseModel(t);                                // release a partially-built/cancelled model
         console.warn("[gestures] hand model unavailable (presence still active):", e);
         if (!cancelled()) setLabel("Presence active (swipe offline)");
       }

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-const source=readFileSync('/fast-pool/projects/lumenos/ui/lumenos-ui/gestures.js','utf8');
+const source=readFileSync(new URL('../gestures.js',import.meta.url),'utf8');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function harness({kiosk=true,pendingCamera=false,pendingModel=false}={}){
   let settings={},resolveCamera,stops=0,now=0,next=0;

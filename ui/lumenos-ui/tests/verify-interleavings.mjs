@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-const source=readFileSync('/fast-pool/projects/lumenos/ui/lumenos-ui/gestures.js','utf8');
+const source=readFileSync(new URL('../gestures.js',import.meta.url),'utf8');
 const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
 function harness({pendingCamera=false,pendingPlay=false}={}){
   let settings={},resolveCamera,next=0;
