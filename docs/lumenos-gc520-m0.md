@@ -30,3 +30,28 @@ NV12/filter packet semantics and source/trace provenance, then a separately
 reviewed RAM-only DRM transport with layout/lifetime/fence/deadline handling.
 GPU tests remain later authorized user-watched/tone-first sessions. No implied
 approval of hardware execution, production integration or held Rust changes.
+
+## Residual gates from the pinned legacy references
+
+The next source slice is documented in
+[the pinned reference contract](lumenos-gc520-reference-contract.md). Four
+specific limits remain before translating examples into new M0 packet families:
+
+- `filterblt2d_fromplanar.c` uses three-plane YV12 and two-pass filtering through
+  an RGB intermediate. It is not a direct two-plane NV12 recipe or proof of
+  combined CSC/scale/rotation.
+- `bitblt2d_rotate.c` demonstrates older source-rotation state on a square canvas
+  with ROT_ANGLE zero. It does not establish arbitrary portrait crops,270degrees
+  or the compositor's precise logical-to-native mapping.
+- `bitblt2d_alpha.c` supplies straight-alpha pixels and enables premultiplication.
+  Our widget surface contract is already premultiplied; constant/global opacity
+  and translucent destinations also need separate state/equation validation.
+- `doc/2d.md` has a truncated601 green equation and coefficients that differ from
+  the explicit generic CPU reference. Do not silently reconstruct or replace the
+  oracle; establish target matrix/range/rounding with an independent comparison.
+
+The new source audit checks selected constant state words; it does not execute
+those programs or qualify a GPU operation. Keep all current packet-family
+refusals and the no-device-transport boundary. The rasterizer's launch/window
+model and modern relocation/fence handling are additional constraints detailed
+in the linked contract. These findings do not change image or build readiness.
