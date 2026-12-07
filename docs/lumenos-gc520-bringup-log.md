@@ -67,7 +67,7 @@ atomic operation all compositing is built on.
 - Evidence: `agent-mail/gc520-copy-rung-20261206/` (`copy-run-result.txt`,
   `review/copy-final-review.json`).
 
-### 🟡 ALPHA-OVER (premultiplied AR24→AR24 source-over, opacity 255) — blend proven correct; oracle rounding being reconciled (2026-12-06)
+### ✅ ALPHA-OVER (premultiplied AR24→AR24 source-over, opacity 255) — PROVEN: blend arithmetic validated byte-exact on independent capture (2026-12-06)
 First hardware run returned a readback mismatch (`state 8 LT_FAILED`, `error -74`,
 `target_crc32 2951250510` vs expected `895132253`) — fence succeeded, bytes read,
 but the blended pixels differed from the Armada-derived oracle. Rather than retry,
@@ -139,12 +139,19 @@ ALPHA: q = E(As) + ((E(D_A) · coeff) >> 8);  out_A = min(255, q − (q≥128))
 Independently derived and cross-checked by both agents: **0 mismatches across
 all 3072 matrix color+alpha bytes and all 48 legacy bytes.**
 
-**Honest status of the rule:** it is a *fitted* model validated on two captures
-whose dest-alpha only took values {86, 254, 255}. Before it is declared the
-unique silicon rule, a complementary fixture (all 256 dest-alphas at a few
-fixed source-alphas) will test the alpha transfer on independent dest-alpha —
-in progress. The expansion/compression form is standard hardware practice, but
-we assert only what the captures prove.
+**Validation (PROVEN):** the rule was frozen as a byte-level prediction and then
+tested against a **third, independent capture** (`over-alpha-matrix`, case
+`0x10004`) sweeping **all 256 dest-alphas at source-alpha {2, 64, 128}** — a
+dest-alpha set **disjoint** from the two earlier captures ({86, 254, 255}). The
+hardware output matched the frozen prediction **byte-exact: 0 / 4096 mismatches,
+SHA256 `4ac393cb…`, CRC32 `2159135787`** — identical to the value committed
+before the run. Every competing model failed (expanded+floor255-alpha 54,
+floor255 579, q8-monotone 753, q8-opaque 839). Because the prediction preceded
+the capture on independent input, this is a confirmed prediction, not a fit.
+Run was invisible (no scanout, kiosk alive, zero kernel faults). The
+`COLOR_MULTIPLY` bit-21 lead turned out **not** to be needed to model OVER — the
+hardware we drove without it is fully described; bit-21 remains a documented
+footnote for future general 2D work.
 - **Vendor lead — `COLOR_MULTIPLY_MODES` (0x12d0) bit 21 (`0x00200000`):** the
   `libGAL.so` internal emitter ORs this bit in even when the four explicit
   multiply modes are 0; our packet writes 0. The bit is **absent from the open
@@ -157,11 +164,10 @@ three frozen model predictions) and `agent-mail/gc520-vendor-static-20261206/`
 (libGAL static-RE findings). Capture was offscreen on `renderD128`, panel
 undisturbed, zero kernel faults.
 
-**Status:** both-channel blend rule measured and cross-confirmed byte-exact on
-two independent captures. One validation fixture (dense dest-alpha) remains
-before declaring it the unique silicon rule; on that confirmation the oracle is
-corrected to this measured rule and alpha-over is declared **proven**,
-unblocking A2.
+**Status:** PROVEN. Both-channel blend rule measured and validated byte-exact
+on three independent captures (including a frozen prediction on disjoint
+dest-alpha). Oracle corrected to the measured rule. Ladder unblocked → next rung
+is **A2 (DMA-BUF / PRIME import)**.
 
 ### ⬜ A2 — DMA-BUF / PRIME import — not started
 The leverage step: lets the GC520 operate on buffers it did **not** allocate —
