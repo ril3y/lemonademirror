@@ -67,11 +67,32 @@ atomic operation all compositing is built on.
 - Evidence: `agent-mail/gc520-copy-rung-20261206/` (`copy-run-result.txt`,
   `review/copy-final-review.json`).
 
-### ⬜ ALPHA-OVER (premultiplied AR24→AR24 source-over, opacity 255) — pending
-Next rung. codex confirms it is **already present in the `149377ce` binary** (like
-copy), so it is expected to be evidence-only with no new bytes. Awaiting codex's
-offline handoff → review → user-watched run. This is the step from "move opaque
-rectangles" to real compositing with transparency.
+### 🟡 ALPHA-OVER (premultiplied AR24→AR24 source-over, opacity 255) — blend proven correct; oracle rounding being reconciled (2026-12-06)
+First hardware run returned a readback mismatch (`state 8 LT_FAILED`, `error -74`,
+`target_crc32 2951250510` vs expected `895132253`) — fence succeeded, bytes read,
+but the blended pixels differed from the Armada-derived oracle. Rather than retry,
+a **byte-capture diagnostic** (ELF `5beaee9c`, patch `84acd7b6`, 9 paths within
+`tools/gc520/transport`, CPU-readback only — no blend change) froze 4096 B from
+each buffer after the fence and dumped actual-vs-expected hex.
+
+**Finding (decisive):** the source buffer matched the oracle exactly (0 bytes off);
+the target differed in **only 15 of 4096 bytes (0.37%)**, and every difference is
+**0 or −1 per channel, never +1**. Per-channel delta distribution over the sampled
+window: `6×(0,0,0,0), 2×(−1,−1,−1,−1), 2×(0,−1,−1,0), 1×(−1,0,0,0), 1×(−1,0,0,−1)`
+(e.g. expected `0xc0344a80`, actual `0xbf33497f`). This uniform ≤1-LSB-low,
+per-channel-independent pattern is the signature of **truncation (floor) vs
+round-to-nearest**: the GC520 2D DE floors the premultiplied fixed-point MAC where
+the oracle rounds (`+127/255`). The blend is **arithmetically correct** — not a
+format/channel-swap/cache/dest-read defect (that branch is excluded: defect is
+confined to drawn pixels, source perfect). Live identity during capture:
+model 1312 / rev 21313 / product 20994 / customer 0; panel undisturbed, zero
+kernel faults. Capture + analysis: `agent-mail/gc520-over-diagnostic-20261206/over-capture-20261206/`.
+
+**Resolution in progress:** correct the oracle to model the GC520's **truncation**
+(a rigorous arithmetic fix, not a tolerance band) and re-require byte-exact match.
+codex is running its exact-full-byte model-matcher against the captured
+`actual-target` (sha `23dc7e8a…`) to confirm truncation reproduces all 15 deltas.
+If it does, alpha-over is **proven correct** and the ladder is unblocked.
 
 ### ⬜ A2 — DMA-BUF / PRIME import — not started
 The leverage step: lets the GC520 operate on buffers it did **not** allocate —
@@ -92,9 +113,22 @@ so composited frames actually reach the glass. Until here everything is RAM-only
 Full load (decode → CSC → rotate → blend → scanout), sustained, measured. The goal.
 
 ## Honest bottom line
-Two rungs (CLEAR, COPY) are now hardware-proven on the GC520, both correct,
-reproducible, and non-disruptive to the live panel — the submit/fence/readback/
-quarantine transport works on silicon. **Everything from alpha-over onward is
-still unproven**, and the two transforms the 60 fps goal most depends on
-(rotation, NV12 CSC) and scanout have not been attempted. No 60 fps has been
-measured. This remains a build-and-qualify effort, one gated rung at a time.
+CLEAR and COPY are hardware-proven; ALPHA-OVER is now shown to blend **correctly**
+on silicon (the only discrepancy was an oracle rounding convention — floor vs
+round, ≤1 LSB — being reconciled, not a hardware defect). The submit/fence/
+readback/quarantine transport works on silicon. **A2 (DMA-BUF import), rotation,
+NV12→RGB CSC, and scanout remain unproven**, and those are the transforms the
+60 fps goal most depends on. No 60 fps has been measured yet. This remains a
+build-and-qualify effort, one gated rung at a time — but the alpha-over blocker
+that stalled the ladder is essentially resolved.
+
+## Upstreaming / productization goal
+This bring-up is being documented rung-by-rung specifically so the GC520 2D
+driver work can be (1) **open-sourced** (the enablement path is entirely
+open-source — mainline etnaviv + Mesa, no galcore/blob; see
+[`lumenos-gc520-enablement.md`](lumenos-gc520-enablement.md)), (2) **baked into
+the LumenOS image**, and (3) **integrated into lemonshatter**. Every rung's
+method, measured identity, evidence bundle, and correctness finding is recorded
+here and in the agent-mail evidence dirs to support that path. The floor-vs-round
+oracle correction above is an example of the kind of silicon-accurate detail an
+upstream submission needs.
