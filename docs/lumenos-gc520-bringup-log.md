@@ -214,7 +214,47 @@ engine imposes on imported buffers — exactly the kind of undocumented corner t
 log exists to capture for upstream. Evidence bundle will land in
 `agent-mail/gc520-a2-*`.
 
-**Status:** not started. codex to deliver the A2 offline handoff; nudge sent.
+**Status:** A2a (cross-client PRIME **source**) PROVEN; foreign/VPU import and
+import-as-dest still ahead. See below.
+
+#### ✅ A2a — same-device cross-client PRIME source COPY — PROVEN (2026-12-06)
+First executable A2 rung. Producer context **A** allocates and CPU-initialises a
+linear AR24 source, exports it as a DMA-BUF (`CLOEXEC|RDWR`); an independently
+opened context **B** imports that exact fd and runs the already-proven AR24 COPY
+with the imported BO as **source** — B never CPU-initialises it, and there is no
+owned-source fallback. Measured on silicon (invisible, tone-first, one submit):
+
+```
+case 131074  state 7  error 0  cleanup_error 0  fence_status 1  pixel_match TRUE
+source_crc32 2044969099   target_crc32 442182194   (both == frozen expectation)
+byte-exact vs expected buffers: target 0/4096, source 0/4096
+prime_exports 1  prime_imports 1  producer_initialized 1
+prime_scope = same-device-cross-client-source
+scanout False · kiosk alive (weston/cog) · dmesg unchanged · ZERO etnaviv MMU/iova faults
+```
+
+This proves the **PRIME export/import/lease/fence/implicit-sync** path drives the
+GC520 2D core correctly: an imported buffer another context owns is a valid COPY
+source, byte-exact, with no cache/fence corruption and no MMU fault.
+
+**Honest scope limit (important, do not overclaim):** this is *same-device*
+cross-client sharing. DRM's same-device PRIME shortcut returns the **original GEM
+object**, so this run does **not** exercise a foreign scatter-gather layout,
+foreign cache protocol, or VPU/NV12 — i.e. it does **not** yet prove the real
+goal of importing a VPU-decoded frame. That is **A2b** (a genuine foreign
+exporter). Foreign imports are also write-combined (`ETNA_BO_WC`), so A1's cached
+`CPU_PREP/FINI` coherence assumptions will not carry over and must be re-proven
+there. **import-as-dest** (GC520 writing a buffer another context consumes) is a
+separate later one-shot. Evidence: `agent-mail/gc520-a2a-prime-source-20261206/`.
+
+#### ⬜ A2b — foreign-exporter import (the real VPU path) — not started
+The running kernel (`6.18.60-dirty`) has **`CONFIG_DMABUF_HEAPS` and
+`CONFIG_UDMABUF` unset** (no `/dev/dma_heap`, no `/dev/udmabuf`), confirmed by a
+read-only availability slice. So the foreign exporter will be the **VPU/v4l2
+decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
+— no kernel rebuild needed. A2b must re-prove cache coherence for the
+write-combined foreign import and capture any 2D-core pitch/tiling/alignment
+constraints on foreign buffers (an undocumented corner for upstream).
 
 ### ⬜ Rotation 90° + NV12→RGB CSC on silicon — not started
 The two heaviest, still-UNPROVEN per-frame transforms. Rotation is mandatory for
