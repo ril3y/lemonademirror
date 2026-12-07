@@ -326,6 +326,32 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ⏱ Full-size fused CSC + rotation TIMING — mean 5.76 ms (≈34% of a 60 Hz frame) (2026-12-07)
+This series reuses the exact 1774-word, 120-band packet and buffers proven
+correct below. It ran 17 serial jobs (1 warmup + 16 measured), one in flight,
+each submit gated on the previous fence. Bytes were validated once at the end.
+
+```
+host submit -> known fence, CLOCK_MONOTONIC, n=16:
+  mean 5.757 ms · median 5.605 · min 5.328 · max 6.904 · stdev 0.408
+  completion-to-completion mean 5.705 ms · submit ioctl ~44 µs · warmup 6.39 ms
+final 16,596,992 B exact · state 7 · 17/17 submits · zero faults · kiosk healthy
+```
+
+I recomputed these numbers myself from the raw timestamps, and they match the
+runner's summary. Evidence: `agent-mail/gc520-csc-rotate-timing-20261207/`
+(patch `a2bed5d7`, ELF `f9fa1d31`, `ctiming-capture/` capture sha `2d2ef089`).
+
+**Observation:** the fused NV12 path (5.76 ms) is *faster* than the RGB-only
+rotation (6.92 ms). A plausible explanation is that reads are bound by memory
+bandwidth: NV12 is 1.5 B/px against 4 B/px for RGB. That is **not proven**.
+
+**What this does and doesn't mean:** the per-frame image work for portrait video
+fits in about a third of the 16.7 ms budget. This is host-observed latency, not
+isolated GPU time. The buffers were hot and the burst was short and serial. No
+presentation was measured. So this is not sustained 60 fps. Still open:
+VPU-decoded frame import, scanout or presentation, and the end-to-end pipeline.
+
 ### ✅ FULL PANEL-SIZE fused NV12 CSC + CCW rotation — PROVEN (2026-12-07)
 This is a whole decoder-format frame turned into a portrait-panel frame in one
 submit. Source: 1080×1920 NV12, Y at +256 and UV at +2 093 056, pitch 1088 for
