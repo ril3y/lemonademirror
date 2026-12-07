@@ -264,6 +264,21 @@ despite its own one-event ZERO_COPY presentation. `test_native_visible.py`
 checks both outcomes, flags, geometry, receive ordering and scope. Broad
 renderer/scanout and 60fps flags remain false; no transport/default activation.
 
+`visible-stream33-captures.json` adds the exact preceding 19-frame watchdog STOP,
+the 33-frame software-correctness output and its frozen source/native-target CRC
+contract. All33frames are runner-reported exact; two native target slots are
+reused only after actual consumer release. One decoder, one render namespace,
+eleven recurring source storages and balanced17/16target commits/releases are
+checked by `test_visible_stream33.py`. No raw actual GPU images are included.
+
+This historical diagnostic run deliberately achieved about2.283presentations/s,
+not a60fps cadence result. Host submit-to-known-fence mean6.702854ms/max9.019114ms
+is recomputed separately. Its software/observer success does not pass its frozen
+clean-kernel gate: one893-page CMA allocation warning remains recorded, despite
+successful13pool creations. Lowest sampled CmaFree9664KiB is not a continuous
+floor or a caller-stack/fallback diagnosis. Broad renderer/60fps flags are not
+promoted from this case; later serial cadence evidence remains separate.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static

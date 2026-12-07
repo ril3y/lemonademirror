@@ -5,9 +5,12 @@ with the A2b3 allocator and fixed owned-rotation results recorded below,
 including the panel-size streaming comparison, separate host-latency burst,
 bounded owned-NV12 CSC prediction, small/full-size joint CSC/CCW cases, and
 the separate joint host-latency burst, paused decoded-frame import and
-bounded 32-frame source-pool turnover. It
+bounded 32-frame source-pool turnover and the two-target 33-frame visible
+correctness run. It
 packages already-recorded results; it does not change the transport, enable a renderer,
-or claim the 60 fps goal is reached. The serial hardware ladder remains owned
+or derive a 60 fps claim from these diagnostic captures. Later serial cadence
+evidence is recorded separately, including `c8b13a8`; this package does not
+downgrade that later result. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
 
 ## What can be proposed upstream now
@@ -884,6 +887,74 @@ renderer/scanout and 60fps qualification flags remain false; streaming, sustaine
 cadence, overlays, general compositor integration and exact observer-verified
 corner orientation remain open. No code/profile/default/image change follows
 from this evidence package; GC600/default readiness is unchanged.
+
+### Historical 33-frame visible correctness run: two reusable native targets
+
+Case 589826 extends the single-frame case to **33 presentations from one live
+G1 decoder and two mxsfb-native targets in one render namespace**. The fixture
+has 32 distinct synthetic images; index 32 repeats fixture image 0 with a new
+generation and PTS. It is not 33 distinct content images. All 33 decoded NV12
+sources were imported into the fixed fused CSC/CCW path and retired after known
+fences. Target slot reuse waits for the previous real Wayland buffer release.
+
+The saved successful software record reports state 7, errors 0, 33 submits,
+33 commits/presentations, kind 15 on every frame and no discarded feedback.
+The runner checked every frame against the frozen source/native-target CRC
+contract **and every target image/guard byte**, with unchanged sources.
+Those are runner-reported complete comparisons; raw actual GPU target snapshots
+were not retained for independent offline re-comparison. Eleven decoder storage
+identities recur across the 33 leases. Source imports/releases balance at 33;
+the two slots have 17/16 commits and actual releases, one allocation/map/export
+each. Role removal, release-driven retirement, final sync and private cleanup
+completed; the producer reached EOS. The actor reports a watched successful
+appearance and normal kiosk return (the user's report was "worked great").
+
+Host CLOCK_MONOTONIC submit-to-known-fence across all 33 jobs is **6.702854 ms
+mean, 9.019114 ms maximum**. This includes host submission/wait/observation;
+it is not isolated GPU hardware time. Full CPU readback/CRC/source diagnostics
+make 32 presentation intervals span 14.016527 s, about **2.283 presentations/s**.
+Nominal 60/1 PTS and 16,666,666 ns refresh feedback do not turn this deliberately
+slow correctness run into a cadence test. The later serial cadence result is
+independent evidence, not a reinterpretation of these intervals.
+
+**Software and observer success did not pass the frozen clean-kernel gate.**
+The actor log records one `cma_alloc` failure, 893 pages / 3,657,728 B, error -16.
+All 13 requested pool creations succeeded (two bitstream, eleven capture),
+without observed renegotiation. Higher-level DMA fallback is consistent with
+successful allocations, but these records do not identify a kernel caller
+stack or prove that this warning belongs to one particular G1 buffer/fallback.
+Thus this package preserves the external clean-kernel criterion as **STOP**;
+"no new GPU fault" must not become "no kernel warning" or an overall PASS.
+
+Linux memory samples report total CMA 131,072 KiB and a lowest sampled free
+value of **9,664 KiB (~9.44 MiB)**. This is three sampled contexts, not a
+continuous minimum, leak proof or complete allocation-lifetime trace. A third
+target was not authorized under that observed 128 MiB workload; this does not
+prove every possible three-target workload on 128 MiB is impossible. No CMA
+size, pool size, graphics default or image behavior changes in this package.
+
+The preceding run remains **STOP**: external watchdog expiry, child state 8 /
+error -125, 19 completed exact ZERO_COPY frames, no producer EOS. Twenty source
+leases were acquired/released during cleanup; the remaining frame records are
+not successful submissions. The old scalar WC readback was too slow for its
+watchdog. The corrected runner bulk-copies the same owner mapping into ordinary
+heap RAM inside the existing DMA_BUF_SYNC READ epoch, then compares the cached
+copy. It keeps the pixel/guard/source checks; no GPU packet or extra CMA buffer
+was added. Successful private teardown cannot retroactively complete old frames.
+
+| Identity | SHA256 |
+| --- | --- |
+| Preceding 19-frame STOP | `3e15cf94a5969297da2705a494e43b120e45de259a042d510764b5dd792e9446` |
+| Successful software 33-frame result | `550a1b42610ede8a5c85977b0cf011d10dd2ef065d8c5d19e96d490abb16052e` |
+| Full source patch | `21df29999e9175381a3bacb0625e57504e8f1823829594587ba996ba47e0b4bc` |
+| Client ELF | `39e53eb82ed1ed982c9f46c575b2b8f1f0d60648cfe4037fbd8bd395b5c345a2` |
+| Frozen 32-image source/native-target CRC contract | `b23ea2b32ca9a6e65fd61a64f3590542fd6a7645303fb01a09d95a22d93d35fe` |
+
+Original evidence: `agent-mail/gc520-visible-stream-33-20261207/` and
+`gc520-visible-stream-readback-20261207/`. The portable bundle retains exact
+result and contract bytes; local patch/ELF hashes were rechecked as data only.
+It introduces no device executable, hardware access, compositor/profile change,
+overlay qualification or sustained/cadence claim from this run.
 
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,
