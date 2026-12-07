@@ -338,7 +338,14 @@ prediction **failed**: 74 of 4096 bytes differed, with state 8 and target crc
 rows. There, out-of-range inputs saturate: Y 1/15/16 give identical output, as do
 Y 235/236/254 and U/V 0/1/16 and 240/254/255.
 
-**Post-hoc model, not a pass:**
+**Input-clamp model: frozen before capture as a diagnostic alternative; not a primary pass.**
+Correction: I first wrote "post-hoc" here, which was wrong. codex had frozen
+`clampY`, `clampUV` and `clampBoth` alternatives *before* capture, in
+`frozen-models.json`, `predictions/` and SHA256SUMS. The captured target matches
+`candidate-clampBoth.bin` **exactly** (sha `fc96a11d`, crc 1926754958), while
+`clampY` (61 B) and `clampUV` (62 B) do not. So clamping has independent
+predictive evidence. By contract a diagnostic alternative is still not a
+primary-test pass.
 
 ```
 Y' = clamp(Y,16,235);  U' = clamp(U,16,240);  V' = clamp(V,16,240)
@@ -347,8 +354,8 @@ then the q8 BT.601 transform below with chroma coeffs 410/101/209/519, +128 >> 8
 
 This reproduces **all three captures exactly**: smoke, matrix and unseen, 12 288
 bytes with 0 differences. Without the input clamp the unseen capture has 74
-differences. The clamp was found after seeing the output, so CSC is **still
-unqualified**. Qualification needs another fresh fixture predicted before capture
+differences. Because clamp+q8 was not the *primary* frozen prediction, CSC is
+**still unqualified**. Qualification needs another fresh fixture predicted before capture
 by "input clamp + q8", dense in the out-of-range bands and including a chroma
 siting check. Evidence: `agent-mail/gc520-csc-unseen-prediction-20261207/`
 (patch `460ffc4a`, ELF `6a228ca5`, `pred-capture/`).
