@@ -326,6 +326,29 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ⏱ Panel rotation TIMING — measured (2026-12-07)
+17 serial jobs of the full-panel rotation (1 warm-up + 16 measured): same two
+buffers, same 1764-word packet, one job in flight. All 17 completed, and the
+final 16.6 MB matched byte-for-byte with zero faults.
+
+```
+host CLOCK_MONOTONIC submit -> known fence, 16 measured (ms):
+ 6.66 7.25 7.47 6.39 6.85 6.75 8.08 6.78 6.61 6.63 6.61 6.75 7.95 6.66 6.62 6.61
+ min 6.39 · median 6.70 · mean 6.92 · max 8.08   (warm-up 7.64)
+ completion intervals: mean 6.94 · max 8.13
+```
+
+**What it means:** rotating a full portrait frame takes about 41% of a 16.7 ms
+(60 Hz) frame on average and about 48% at worst. That leaves roughly 2× headroom
+for rotation alone. The kiosk's GL load was running on the 3D core at the same time.
+
+**What it does not mean:** these are host-observed latencies, not isolated GPU
+hardware time. It was a short same-buffer burst, not a sustained or thermal
+test. Intermediate frames were not pixel-checked. It covers rotation only, so it
+says nothing yet about CSC, import, scanout or end-to-end 60 fps. Evidence:
+`agent-mail/gc520-rotation-timing-20261207/` (patch `d2b14f35`, ELF `42948943`,
+`timing-capture/`).
+
 ### ✅ Rotation 90° CCW at full PANEL size — PROVEN on silicon (2026-12-07)
 The portrait panel's actual need: a full **1080×1920** AR24 frame (pitch 4320)
 rotated to **1920×1080** (pitch 7680), CCW, in **one submit**. The packet is 120
