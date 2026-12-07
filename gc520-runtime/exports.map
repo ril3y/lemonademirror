@@ -1,0 +1,1 @@
+LUMENOS_GC520_1 { global: lumenos_gc520_*; local: *; };

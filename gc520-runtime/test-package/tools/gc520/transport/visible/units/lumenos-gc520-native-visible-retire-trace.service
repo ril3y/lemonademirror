@@ -1,0 +1,20 @@
+[Unit]
+Description=LumenOS GC520 one-frame visible proposal (explicit watched run only)
+Requisite=lumenos-kiosk.service
+After=lumenos-kiosk.service
+
+[Service]
+Type=exec
+User=mirror
+Group=mirror
+ExecStart=/home/mirror/gc520-native-visible-retire-trace/le2d-visible-launch
+Restart=no
+RuntimeMaxSec=38s
+TimeoutStopSec=8s
+KillMode=control-group
+NoNewPrivileges=yes
+UMask=0077
+LimitCORE=0
+StandardInput=null
+StandardOutput=journal
+StandardError=journal

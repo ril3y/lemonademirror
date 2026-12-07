@@ -1,0 +1,7 @@
+[Unit]
+Description=Stop only the one-frame GC520 visible client
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl stop lumenos-gc520-native-visible-retire-trace.service
+TimeoutStartSec=12s

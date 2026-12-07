@@ -1,0 +1,7 @@
+[Unit]
+Description=Independent SSH-loss bound for GC520 visible client
+
+[Timer]
+OnActiveSec=105s
+AccuracySec=100ms
+Unit=lumenos-gc520-visible-stream-readback-stop.service

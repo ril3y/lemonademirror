@@ -1,0 +1,46 @@
+{
+  "scope": "offline source evidence only; not a runtime policy or silicon qualification",
+  "repository": "xf86-video-armada",
+  "commit": "f6e3128e762f6541d3168fff166dc13c01ddbe58",
+  "etna_viv_commit": "e87206a8219ea661285c81d0f5aa98ea193aadeb",
+  "inputs": [
+    {
+      "path": "COPYING",
+      "sha256": "e69d01239a6b1f425fb58ccd8bd83e12146d14a62d31cf88117590108cb77330"
+    },
+    {
+      "path": "etnaviv/etnaviv_render.c",
+      "sha256": "34b7d2f075a2f3b710ad14ac226159de0c12f45d2bce8086d77439223d14e7f4"
+    },
+    {
+      "path": "etnaviv/etnaviv_op.c",
+      "sha256": "d5b838672fcc219a61939549f761e3fd314d2e924543b624d0a36dfa76d15dc0"
+    },
+    {
+      "path": "etnaviv/etnaviv_op.h",
+      "sha256": "168d11977135121c53ac91544d0b46f648d906cb567a1f1656e845a169bd64f7"
+    },
+    {
+      "path": "etna_viv/src/etnaviv/state_2d.xml.h",
+      "sha256": "bca4c6515babae1d895abd881e564c5f33dd0bcdf08eb7d7d541c54398712fa8"
+    }
+  ],
+  "source_binding": {
+    "operation_table": "etnaviv/etnaviv_render.c:141-160, OP(Over, ONE, INVERSED); static initializer zeroes alpha_mode/src_alpha/dst_alpha",
+    "emission": "etnaviv/etnaviv_op.c:184-216, etnaviv_set_blend; PE20 path disables all color multiplication",
+    "normal_consumer": "etnaviv/etnaviv_render.c:925-1055, no-mask AR24 path; XR24 destination fixups excluded",
+    "equation": "premultiplied source + destination * (1-source alpha), including alpha channel",
+    "host_rounding": "nearest integer /255; silicon rounding unqualified",
+    "geometry": "existing M0 absolute-coordinate BIT_BLT model, not a port of Xorg relative coordinates",
+    "source_alpha_fixup": "etnaviv/etnaviv_render.c:522-578; non-alpha source global-alpha fixup is excluded by AR24 source requirement"
+  },
+  "state_words": {
+    "ALPHA_CONTROL": "0x00000001",
+    "ALPHA_MODES": "0x31000000",
+    "GLOBAL_SRC_COLOR": "0x00000000",
+    "GLOBAL_DEST_COLOR": "0x00000000",
+    "COLOR_MULTIPLY_MODES": "0x00000000"
+  },
+  "qualified": false,
+  "device_execution": false
+}

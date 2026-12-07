@@ -1,0 +1,105 @@
+{
+  "scope": "NEW full-size fixedownedNV12601+CCW experiment, no timing/scanoutqualification",
+  "public_rnndb": {
+    "commit": "ee40262d76532dc89ede9a97412ea00fb6ce20c9",
+    "file": "rnndb/state_2d.xml",
+    "sha256": "2848ba4786ca60e14e33c32dd11a59f542bbf68cbfa667d1795399bf7c65651a"
+  },
+  "blob_sha256": "75bba34bce586d64ab07e1784820ecc5fdaf34ba4c9d47120f096ae0edf096a9",
+  "static_report_sha256": "e325dc78f345c05c038bed04f00a9fe11844ee6b5fddc7b2d464f42f15be3aca",
+  "original_ELF_VAs": true,
+  "format_mapper": "0xb8f30 -> format17/NV12",
+  "source_setter": "0x46538",
+  "source_emitter": "0xbabf8",
+  "format_factors": "0xb4260",
+  "plain_register_writer": "0xa2340",
+  "conditional_database_selector": "0x8b678",
+  "new_register_values": {
+    "SRC_CONFIG": "0x11000000",
+    "UPLANE_STRIDE": 1088,
+    "0x12980": 1088,
+    "0x129a0": 1088,
+    "PE_CONTROL": 0
+  },
+  "hardware_execution": false,
+  "REA_native_Evidence": false,
+  "raw_vendor_code_in_patch": false,
+  "source_files": "New MIT C/Python implementation from public state definitions plus recorded static facts; no vendor source copied",
+  "parent_source_contract_sha256": "1c8e0dc79a14664ff1ace2a2f62113604851643618f928748ec0e31941a16da4",
+  "case": 393218,
+  "fixture": {
+    "source_crc32": 1748131220,
+    "source_sha256": "c571f4394fd4911cda200b5e78cdbad6dde4d6e630c625f7c3ed80daeec67948",
+    "target_crc32": 3052559025,
+    "target_sha256": "57e7555790eb009194a4ca71d46e92260ab540a670585562a5b4709b45ac3b94",
+    "bytes_each": 8298496,
+    "independent_full_byte_parity": true,
+    "packet_words": 1774
+  },
+  "coefficients": {
+    "Y": 298,
+    "R_V": 410,
+    "G_U": -101,
+    "G_V": -209,
+    "B_U": 519,
+    "bias": 128,
+    "divisor": 256,
+    "input_preclamp": true,
+    "output_clip": [
+      0,
+      255
+    ],
+    "Y_range": [
+      16,
+      235
+    ],
+    "UV_range": [
+      16,
+      240
+    ]
+  },
+  "generic_M0_reference_unchanged": true,
+  "limits": "Selectedexactrowalignment only; physicalwidth1080not padded1088, fullsizejointunqualified. No generic/import/performance/scanout claim",
+  "physical_source": [
+    1080,
+    1920
+  ],
+  "physical_target": [
+    1920,
+    1080
+  ],
+  "Y_offset": 256,
+  "UV_offset": 2093056,
+  "source_pitches": [
+    1088,
+    1088
+  ],
+  "target_pitch": 7680,
+  "source_angle_field": 4,
+  "destination_angle_field": 0,
+  "logical_view": [
+    1920,
+    1080
+  ],
+  "pixel_mapping": "sx=1079-dy;sy=dx;Y256+sy*1088+sx;UV2093056+(sy//2)*1088+2*(sx//2)",
+  "single_source_caller_review": {
+    "path": "/fast-pool/home-ril3y/agent-mail/gc520-csc-rotate-plan-20261207/caller-review/CALLER-GATES.md",
+    "sha256": "508432ee1774f18ebeb65d9e6ec256531ce4eef05cd7fcf7a3fd4451219c36c7",
+    "original_ELF_VAs": true,
+    "normal_writer": "0xb8808",
+    "setup": "0xa9060",
+    "worker": "0xa8288",
+    "scope": "conditionalvendorDB+boundedbranches, not runtime or allcallerproof",
+    "REA_native_Evidence": false
+  },
+  "bands": 120,
+  "packet_words": 1774,
+  "BO_bytes_each": 8298496,
+  "source_active_bytes": 3110400,
+  "source_padded_end": 3137536,
+  "fullsize_alignment_and_oracle_review": {
+    "path": "/fast-pool/home-ril3y/agent-mail/gc520-csc-panel-oracle-20261207/README.md",
+    "sha256": "49dda12a7bfc9c5405f5469ff040cbb4640f84255b8ec6ec93878163a81b789c",
+    "scope": "conditional selectedrow constraints andCPUgeometry/oracle only, not GPUexecution"
+  }
+}

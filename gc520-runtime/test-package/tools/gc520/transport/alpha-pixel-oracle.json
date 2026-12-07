@@ -1,0 +1,163 @@
+{
+  "scope": "12 visible pixels; independent integer premultiplied source-over, nearest /255; not silicon proof",
+  "equation": "out[k]=src[k]+round(dst[k]*(255-src[A])/255), all four channels",
+  "opacity": 255,
+  "pixels": [
+    {
+      "dst": [
+        3,
+        1
+      ],
+      "src": [
+        2,
+        1
+      ],
+      "source_argb": "0x80242a40",
+      "initial_argb": "0x80204080",
+      "expected_argb": "0xc0344a80"
+    },
+    {
+      "dst": [
+        4,
+        1
+      ],
+      "src": [
+        3,
+        1
+      ],
+      "source_argb": "0xfe6c547f",
+      "initial_argb": "0xff3f7fff",
+      "expected_argb": "0xff6c5480"
+    },
+    {
+      "dst": [
+        5,
+        1
+      ],
+      "src": [
+        4,
+        1
+      ],
+      "source_argb": "0xff91557f",
+      "initial_argb": "0x01000001",
+      "expected_argb": "0xff91557f"
+    },
+    {
+      "dst": [
+        3,
+        2
+      ],
+      "src": [
+        2,
+        2
+      ],
+      "source_argb": "0xfe48547f",
+      "initial_argb": "0xfe3f7ffe",
+      "expected_argb": "0xff485480"
+    },
+    {
+      "dst": [
+        4,
+        2
+      ],
+      "src": [
+        3,
+        2
+      ],
+      "source_argb": "0xff6d557f",
+      "initial_argb": "0x00000000",
+      "expected_argb": "0xff6d557f"
+    },
+    {
+      "dst": [
+        5,
+        2
+      ],
+      "src": [
+        4,
+        2
+      ],
+      "source_argb": "0x00000000",
+      "initial_argb": "0x7f1f3f7f",
+      "expected_argb": "0x7f1f3f7f"
+    },
+    {
+      "dst": [
+        3,
+        3
+      ],
+      "src": [
+        2,
+        3
+      ],
+      "source_argb": "0xff48557f",
+      "initial_argb": "0xff3f7fff",
+      "expected_argb": "0xff48557f"
+    },
+    {
+      "dst": [
+        4,
+        3
+      ],
+      "src": [
+        3,
+        3
+      ],
+      "source_argb": "0x00000000",
+      "initial_argb": "0x01000001",
+      "expected_argb": "0x01000001"
+    },
+    {
+      "dst": [
+        5,
+        3
+      ],
+      "src": [
+        4,
+        3
+      ],
+      "source_argb": "0x01000000",
+      "initial_argb": "0x80204080",
+      "expected_argb": "0x8020407f"
+    },
+    {
+      "dst": [
+        3,
+        4
+      ],
+      "src": [
+        2,
+        4
+      ],
+      "source_argb": "0x00000000",
+      "initial_argb": "0x00000000",
+      "expected_argb": "0x00000000"
+    },
+    {
+      "dst": [
+        4,
+        4
+      ],
+      "src": [
+        3,
+        4
+      ],
+      "source_argb": "0x01000000",
+      "initial_argb": "0x7f1f3f7f",
+      "expected_argb": "0x801f3f7f"
+    },
+    {
+      "dst": [
+        5,
+        4
+      ],
+      "src": [
+        4,
+        4
+      ],
+      "source_argb": "0x7f482a3f",
+      "initial_argb": "0xfe3f7ffe",
+      "expected_argb": "0xfe686abe"
+    }
+  ]
+}

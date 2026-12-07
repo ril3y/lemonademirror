@@ -1,0 +1,38 @@
+{
+  "scope": "driver-reported live profile for isolated A1 qualification experiment; not GPU correctness or fused-operation proof",
+  "evidence_sha256": "9c48eb1265ec1370b2b48d4abe48d04ffd75070d2a2839609b96954b05a5757a",
+  "query_tool_sha256": "f170a8151234b46be71edb6cef6ee1aa7109d1879a22a3e0dea24c4265324597",
+  "kernel_reported": "6.18.60-dirty",
+  "identity": {
+    "model": "0x520",
+    "revision": "0x5341",
+    "product_id": "0x5202",
+    "customer_id": "0x0",
+    "eco_id": "0x0"
+  },
+  "effective_words": [
+    "0xe02c7eca",
+    "0xe9399eff",
+    "0xfe1fb2db",
+    "0xceff0080",
+    "0x10000005",
+    "0x00000000",
+    "0x00020000",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000"
+  ],
+  "required_bits": {
+    "PIPE_2D": true,
+    "PIPE_3D": false,
+    "PIPE_VG": false,
+    "PE20": true
+  },
+  "old_customer_0x204_candidate": "still a conditional database entry, not this observed variant; do not rewrite historical hwdb evidence",
+  "gate": "identity AND all13 effective words exactly match; mismatch aborts before GEM allocation",
+  "command_packets_changed": false,
+  "codex_device_execution": false
+}

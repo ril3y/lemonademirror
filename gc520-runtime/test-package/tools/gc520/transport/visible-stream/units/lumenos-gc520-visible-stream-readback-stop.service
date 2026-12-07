@@ -1,0 +1,7 @@
+[Unit]
+Description=Stop only the 33-frame GC520 visible client
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl stop lumenos-gc520-visible-stream-readback.service
+TimeoutStartSec=15s

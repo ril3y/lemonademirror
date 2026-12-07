@@ -1,0 +1,24 @@
+{
+  "linux_source": "/fast-pool/home-ril3y/agent-mail/lemonshatter-install-assessment-20261205/kernel-full-02/linux-source/linux-6.18.60",
+  "headers_install_script_sha256": "2fd3ab10e53bbdcff132e81e86af2abbe3b76b3b5251a5ba1d4b171cf0ed5378",
+  "unifdef_host_ELF_x86_64_only": true,
+  "files": {
+    "videodev2.h": {
+      "source_sha256": "1d48da8fa2db7930bff2e6d75c8f32489eabb153ff4ef25a8985453a51158910",
+      "installed_sha256": "df700516e002bf51c226b4f751fc4b8c22d7c65902318cba2190ef3dd2c589d1"
+    },
+    "v4l2-common.h": {
+      "source_sha256": "d8f299f7aa92ad182d82ba721cc546e4a93421259bc1c19fbd676d4c6f6de47d",
+      "installed_sha256": "db7d65a8a88a520f43abc3821109a60e600ced91756027362059a16945802427"
+    },
+    "v4l2-controls.h": {
+      "source_sha256": "dd81a8654b85f1b3ca95451c689b59a015a465d0c02fa96589af0322d5bb7db0",
+      "installed_sha256": "a813e4fcdbec93108ada0bc495971d5cbf492ec4d8c026f750a635562374a4d9"
+    },
+    "dma-buf.h": {
+      "source_sha256": "01b82c25b8b8b5d287422010374e6f84082795af8d0a53d760aabda938681dd3",
+      "installed_sha256": "01b82c25b8b8b5d287422010374e6f84082795af8d0a53d760aabda938681dd3"
+    }
+  },
+  "unifdef_source_sha256": "3d3523b648e4f8a76d443e8b3e0bc9b1a286a24736dc12c21c6d8379ff265dde"
+}

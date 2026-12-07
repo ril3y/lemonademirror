@@ -1,0 +1,39 @@
+LumenOS
+Copyright (c) 2026 the LumenOS / lemonshatter contributors
+
+This product is a derivative work and includes components from the projects
+below. Their copyright and license notices are preserved; see LICENSE and
+CREDITS.md for details.
+
+------------------------------------------------------------------------------
+1. lemonademirror
+   Source : https://github.com/ikiiftekhar2/lemonademirror
+   Author : ikiiftekhar2 (and contributors)
+   Use    : LumenOS is a fork of lemonademirror. Its device tree, kernel
+            patches, driver bring-up (D1-D10), Debian rootfs build, and the
+            reuse-the-GPT flash/persist method are incorporated and extended.
+   License:
+     - Kernel patches (kernel/patches/) and the device tree
+       (kernel/imx8mm-mirror.dts) are GPL-2.0-only, as derivatives of the
+       Linux kernel. See https://www.kernel.org/ for the full GPL-2.0 text.
+       Corresponding source for any distributed binaries is offered per
+       GPL-2.0.
+     - Remaining documentation and scripts are MIT. The original MIT
+       copyright and permission notice is retained in LICENSE.
+
+------------------------------------------------------------------------------
+2. Locked-unit access research
+   Author : gouda-percha  (Discord: gouda-percha)
+   Write-up: https://failedattempts.neocities.org/
+   Use    : The method to obtain bootloader/root access on the HAB-locked
+            hardware originates with gouda-percha. This project depends on
+            that work and credits it; no code is copied from it here.
+
+------------------------------------------------------------------------------
+Additions by this project (native Rust SDP / lemonshatter installer, verified
+3-area backup, writable-UMS restore, A/B RAUC updates) are original work added
+without removing or modifying any upstream notice above.
+
+Trademarks: "lululemon" and "Mirror" are trademarks of their respective
+owners and are used only to describe the compatible hardware. This project is
+not affiliated with or endorsed by lululemon or NXP.

@@ -1,0 +1,46 @@
+{
+  "kind": "offline source trace; not runtime qualification",
+  "SDK_manifest_sha256": "95330ceadb072263fe480da7fa51bb2db38eaea1660761c18eb26387528e6b0e",
+  "extracted_source_manifest_sha256": "7dd252c521610f176df99d5b34098e30179ac5c987057adeff8eadce8402e348",
+  "wayland_version": "1.23.1-3",
+  "weston_version": "14.0.2-1",
+  "protocols_version": "1.44-1",
+  "files": {
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/shared/matrix.c": "6f0c301a97154b8556d29cbc27680a1378ae9c8f394fbaddec90a400e79004aa",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/kiosk-shell/kiosk-shell.c": "2858a220cbcf8adcffbf5928079cc13b1ed427fd1de1edc2e92d249fd669e18e",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/compositor.c": "a2b9a752e2343fa26fa3d108e9b5f27a77a248d117f70b1dd966503e42bd0266",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/backend-drm/state-propose.c": "f0b163bb023d9a24ea07a2108ad1780426b6b85ccc064781549785fcf05042c3",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/backend-drm/fb.c": "d135aff66247ccd2c7dcf33679e7b1cde19a35a73b65566baa4cf0e3ebb5d5d7",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/backend-drm/state-helpers.c": "e8af9b33cb3f7445b1c41564c032e795479598abd22b07800ca72850c33e458e",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/backend-drm/kms.c": "bc7533ef8e6d435e28be6b4ab60f114928e185f12b2519af1ae85d1ca0ce80d8",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/backend-drm/drm-internal.h": "69b516ec337644b0cc3590bb990e698c2ca0be352a61b0108cd373765154ccd6",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/linux-dmabuf.c": "5449c5632a492281fdf48cbd9251307b2260f8785d20390dae1f1ad1190faa90",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/renderer-gl/gl-renderer.c": "c0f22e2eda1a3a360333af41834aafdc4df28950671106b102c1c9be52323a15",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/desktop/xdg-shell.c": "ebd523486fca20af2e14597f6859dcc74f1c9be6e878e67f0708e8d184bb0a58",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/desktop/surface.c": "8145c3e34887e64e5554238347d5b7ca0f24b56fb907722a6adcd3229657ece5",
+    "/fast-pool/home-ril3y/agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/backend-drm/drm.c": "555685820a63258d35504f525ae15c8ba92ba789308081d3a988b79641c04a3a"
+  },
+  "protocols": {
+    "scanner_sha256": "0f7477063779fe135b34219e38329da40a4a0b0710e139edfc531d1d61792439",
+    "scanner_native_ELF_verified": true,
+    "source_package_versions": {
+      "wayland": "1.23.1-3",
+      "wayland-protocols": "1.44-1",
+      "weston": "14.0.2-1"
+    },
+    "XML_sha256": {
+      "xdg-shell": "9d9e27038ca722f159a361293f8c6cd270dab907ab52de5b8ecfbb8d6b9651c2",
+      "presentation-time": "dffac93bcb2bb1d8c385e72b8a8c2c0d4d79a336866322f3ba886dce2b27b1e2",
+      "linux-dmabuf": "0681c01199393662229b0d9f71a4bd502350ea8f782a7049fa30e392b50fb2c8"
+    }
+  },
+  "matrix_CPU_checks": {
+    "pass": true,
+    "assertions": 6673,
+    "all_eight_matching_transforms_cancel": true,
+    "GC520_CCW_matches_output90_pixel_centers": true,
+    "device_execution": false
+  },
+  "device_execution": false,
+  "r1_capture_sha256": "2d5847534c35146ee87d9499e5ac399afdbb24ff017c76c4d60a62329e9c6629"
+}

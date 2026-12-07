@@ -1,0 +1,20 @@
+{
+  "scope": "static source inputs; no operation qualification",
+  "etna_viv_commit": "ee40262d76532dc89ede9a97412ea00fb6ce20c9",
+  "armada_commit": "f6e3128e762f6541d3168fff166dc13c01ddbe58",
+  "inputs_sha256": {
+    "etna_viv/rnndb/state_2d.xml": "2848ba4786ca60e14e33c32dd11a59f542bbf68cbfa667d1795399bf7c65651a",
+    "etna_viv/src/etnaviv/state_2d.xml.h": "8b1bc5913c75d2ed6ffbb775d1ff5428e97143f68ef487bd0bf33caf2c1145c0",
+    "etna_viv/attic/test2d/bitblt2d_rotate.c": "4b9a84df2d30513e38299624d586ae9fe51472d74d38a5d328971eb651af7e6d",
+    "xf86-video-armada/etnaviv/etnaviv_op.c": "d5b838672fcc219a61939549f761e3fd314d2e924543b624d0a36dfa76d15dc0",
+    "xf86-video-armada/etnaviv/etnaviv_render.c": "34b7d2f075a2f3b710ad14ac226159de0c12f45d2bce8086d77439223d14e7f4"
+  },
+  "vendor_blob_inspected_not_linked_or_copied": {
+    "libGAL.so_sha256": "75bba34bce586d64ab07e1784820ecc5fdaf34ba4c9d47120f096ae0edf096a9",
+    "symbols": [
+      "gco2D_SetColorSourceEx@0x43930",
+      "gco2D_SetTargetEx@0x44300"
+    ],
+    "conclusion": "setters store state; they do not settle emitted rotation geometry"
+  }
+}

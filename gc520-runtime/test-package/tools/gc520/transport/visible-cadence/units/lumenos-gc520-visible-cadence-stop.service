@@ -1,0 +1,7 @@
+[Unit]
+Description=Stop only the 333-frame cadence GC520 visible client
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl stop lumenos-gc520-visible-cadence.service
+TimeoutStartSec=15s

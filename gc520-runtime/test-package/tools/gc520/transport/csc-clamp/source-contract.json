@@ -1,0 +1,61 @@
+{
+  "scope": "NEW pre-capture clamp+Q8/bias128 boundary prediction, unchanged GPU packet/runtime",
+  "public_rnndb": {
+    "commit": "ee40262d76532dc89ede9a97412ea00fb6ce20c9",
+    "file": "rnndb/state_2d.xml",
+    "sha256": "2848ba4786ca60e14e33c32dd11a59f542bbf68cbfa667d1795399bf7c65651a"
+  },
+  "blob_sha256": "75bba34bce586d64ab07e1784820ecc5fdaf34ba4c9d47120f096ae0edf096a9",
+  "static_report_sha256": "e325dc78f345c05c038bed04f00a9fe11844ee6b5fddc7b2d464f42f15be3aca",
+  "original_ELF_VAs": true,
+  "format_mapper": "0xb8f30 -> format17/NV12",
+  "source_setter": "0x46538",
+  "source_emitter": "0xbabf8",
+  "format_factors": "0xb4260",
+  "plain_register_writer": "0xa2340",
+  "conditional_database_selector": "0x8b678",
+  "new_register_values": {
+    "SRC_CONFIG": "0x11000000",
+    "UPLANE_STRIDE": 64,
+    "0x12980": 64,
+    "0x129a0": 64,
+    "PE_CONTROL": 0
+  },
+  "hardware_execution": false,
+  "REA_native_Evidence": false,
+  "raw_vendor_code_in_patch": false,
+  "source_files": "New MIT C/Python implementation from public state definitions plus recorded static facts; no vendor source copied",
+  "parent_source_contract_sha256": "1c8e0dc79a14664ff1ace2a2f62113604851643618f928748ec0e31941a16da4",
+  "case": 327684,
+  "fixture": {
+    "source_crc32": 1013582537,
+    "target_crc32": 3441560614,
+    "source_sha256": "b29b503a46dc5e7fbc99d90503a31b5c1eb02c29a619f114afb7000c691a3a46",
+    "target_sha256": "2594f441031fe6078d211e2883fe414dbca4250582bf35bd18fdb79b9e2bd915",
+    "scope": "PRE-CAPTURE new inputclamp+Q8 primary with targetedbiasdiscriminators"
+  },
+  "coefficients": {
+    "Y": 298,
+    "R_V": 410,
+    "G_U": -101,
+    "G_V": -209,
+    "B_U": 519,
+    "bias": 128,
+    "divisor": 256,
+    "input_preclamp": true,
+    "output_clip": [
+      0,
+      255
+    ],
+    "Y_range": [
+      16,
+      235
+    ],
+    "UV_range": [
+      16,
+      240
+    ]
+  },
+  "generic_M0_reference_unchanged": true,
+  "limits": "Bounded predictive validation pending, no generic capability/geometry/precision claim"
+}

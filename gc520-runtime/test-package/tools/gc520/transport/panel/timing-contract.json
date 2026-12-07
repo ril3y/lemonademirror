@@ -1,0 +1,30 @@
+{
+  "scope": "Fixed17-job timing prototype; source/packet/byte oracles reused without promotion",
+  "parent_full_patch_sha256": "5b554d122f7da37d529d47f282899ea745472300c16073d24540db0f8259f2f3",
+  "parent_hardware_capture_sha256": "0b81b70cff9558a9d72912e229908dcbd2372d1ea37c02f7e139e29d1f3fff3b",
+  "parent_panel_sources_sha256": {
+    "Makefile": "764a19df2a0199a8c779669739b203ed5c300cddbeb6829ac8c273a5ea550e09",
+    "README.md": "ba5ba42539a70de0161c186274061c6e9635df7069e15f11060c4edd5c2a2a47",
+    "check_host.py": "271f2dc35405d94075a48b4b38444c038117c1f8810fb901f1da6304e6951da1",
+    "device.c": "45d17edfa095c0e0b350b13d60a017bbe6c4014f8085ef828dc31935d0d1a75e",
+    "execute.c": "1d7fb098e3772d29be1dbf5a54a2d3a7b1e4f324123ffb1b26e3a09b3b87a3f5",
+    "geometry.c": "55feff91aa0d1e190550b1e73040a80c19b47dffa117c8d2ee2615b39143d015",
+    "golden.h": "51c9c7b3ff20addfeefa2d814df99f69d96140e23a53455d9fa0f4cf75536125",
+    "host.c": "f72eeab5fdbc29f223788a0cde5c3f988d568673b8a687aa7bc49630513186a8",
+    "json.c": "ef325c2b14301dde6600e3fba0a22b74fb4b2ff4fc956376abedd8eeb8eb2a6b",
+    "linux.c": "3481728caa28f7e0a19af4d4828d5f1360d221a5cfe931385d8a3049878c1e5e",
+    "panel.h": "1fb817e13be8334170fb01558d6a4a10b08520b1e6d4a6e78b97211aa5b23853",
+    "source-contract.json": "9e0ed22254c8b45e91c821dc3b8a269b8a65e9366c7a55c257c341479a8eda03",
+    "vectors.py": "c36ced82e1fd3d216b2d772ce3677fb6ba4c9f3e398e62a977e65b05003f0cf2"
+  },
+  "planned_jobs": 17,
+  "warmup_jobs": 1,
+  "measured_jobs": 16,
+  "unchanged_full_byte_oracle": true,
+  "scope_limits": [
+    "host wall latency, not hardware GPU time",
+    "final-only full byte comparison, not per-intermediate checks",
+    "same-buffer short burst, not presentation or sustained60fps"
+  ],
+  "device_execution": false
+}

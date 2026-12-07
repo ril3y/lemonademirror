@@ -1,0 +1,95 @@
+{
+  "scope": "Static grounding for ONE experimental owned8x16->16x8 AR24 packet; no runtime qualification",
+  "binary_sha256": "75bba34bce586d64ab07e1784820ecc5fdaf34ba4c9d47120f096ae0edf096a9",
+  "source_coordinates": "original ELF VA; raw Ghidra image base0x100000 must be added to exported procedure addresses",
+  "analysis": "raw Ghidra12.2/JDK25 file-only exports plus GNU binutils; not REA native Evidence",
+  "source_setter": {
+    "VA": "0x43930",
+    "width_store": "engine+index*0x810+0x5c <- argument6",
+    "height_store": "engine+index*0x810+0x60 <- argument7",
+    "rotation_store": "engine+index*0x810+0x6c <- argument5",
+    "stride_store": "engine+index*0x810+0x80 <- argument3"
+  },
+  "state_base": {
+    "blit_VA": "0x44ac0",
+    "state": "engine+0x20",
+    "wrapper": "0xb1b48",
+    "command_setup": "0xa9060"
+  },
+  "source_emitter": {
+    "VA": "0xbabf8",
+    "width": "state+index*0x810+0x3c -> reg0x1208",
+    "height": "state+index*0x810+0x40 -> reg0x12b8",
+    "angle": "state+index*0x810+0x4c -> table0x27628 -> reg0x12bc",
+    "stride": "state+index*0x810+0x60 -> reg0x1204"
+  },
+  "target": {
+    "setter": "0x44300",
+    "descriptor": "state+0x4090 ==engine+0x40b0",
+    "width": "engine+0x40dc ==descriptor+0x2c ->reg0x1230",
+    "height": "engine+0x40e0 ==descriptor+0x30 ->reg0x12b4",
+    "angle": "engine+0x40ec ==descriptor+0x3c ->table0x27830 ->reg0x12bc"
+  },
+  "source_rect": {
+    "setter": "0x440a8",
+    "storage": "state+index*0x810+0x77c",
+    "command_setup": "0xa9060 passes that rectangle directly to0xb9c08",
+    "emitter": "0xb9c08 packs left/top and width/height into regs0x1210/0x1214",
+    "qualification": "Final emitter packs current rectangle; higher worker normalization/band splitting must be considered, not a generic no-CPU-transform claim."
+  },
+  "direction_inference": {
+    "function": "NatureRotateTranslation0x47f60",
+    "condition": "arg1 !=0 and arg2==1",
+    "observation": "rectangle arg7 becomes(top,Width-right,bottom,Width-left); output angle arg9=1,arg10=0",
+    "source_angle_table": [
+      0,
+      4,
+      5,
+      6,
+      1,
+      2
+    ],
+    "prediction": "source angle4 with transformed full view16x8 produces mathematical CCW of physical8x16",
+    "status": "source-grounded prediction, not silicon proof"
+  },
+  "packet_state": "explicit source physical width8/height16/pitch32; target width16/height8/pitch64; rotated source window16x8; both angles/mirrors owned/reset, angle word4; PE2D pre/postflush8; three IDLE_STATE0 padding writes after DRAW",
+  "limitations": [
+    "Ghidra emits incomplete type/call signatures and jumptable warnings; selected offsets/words corroborated with disassembly",
+    "vendor feature branches not exhaustively emulated; no feature overrides",
+    "only fixed full-crop aligned case proposed; no nonzero crop/clip/blend/scale/NV12/import or generic M0 promotion"
+  ],
+  "analysis_exports_sha256": {
+    "file-export/export-manifest.json": "2e190f2220bfcf7e602a4952c8ce267261d3011a984da84591bf625166861af0",
+    "file-export/fn-00043000.c": "3f0ad5d16af28c022a6253da55fda942c4b5982f2489f9a27d8dc120c03f2557",
+    "file-export/fn-00043258.c": "754c706a6db44b540fbdc59078ebc84c300d1703b1ef2385fbb95c15de13166f",
+    "file-export/fn-00043930.c": "45f16b7b679ebbedfe0299f0602102348f8d6930ba8d73f1382932d00395327d",
+    "file-export/fn-000440a8.c": "9484da1daef0ad2660cff05dc10341eb54104391c0b15f79c38cbd616dcb24c2",
+    "file-export/fn-00044300.c": "97e8175921c036d772a9d5c599a846a14dfcf01b09cf05c204dd3529533e523f",
+    "file-export/fn-00047f60.c": "e1879a5f93a89644411cf4be14f63540153a07e69d96a12131f312ea1de87172",
+    "file-export/fn-0004a360.c": "c54a45790ef9879d159b44dcf072498641ed61d617015d8e55b224482fd9c8b9",
+    "file-export/fn-000560d0.c": "2946edeb72463596608fc24a961b5b7272e333a282a8690457362b97536a2bdb",
+    "file-export/fn-00056288.c": "779e69cf9fbf449463450ec50d666ea9b3a090ca62f4c747b90998614db4efd3",
+    "file-export/fn-000a8288.c": "1e17693599fd4a5507edd1e17028b9512ff22fc8417d07dfe7bbbea9a2a9f54d",
+    "file-export/fn-000babf8.c": "38a3afc53ad43397fdc006be14268bf26574ce34a2ad04f2ff49ae407a40b9ab",
+    "file-export/fn-000bcb30.c": "67056d636c93a86268924e15ed53751cffdc53d7e2beee6328bb6567c1302061",
+    "file-export-r2/export-manifest.json": "0fa7de56707d4d3d9b31195f8a0c7daeea8111b3f0a55daec9ec31a46309a58b",
+    "file-export-r2/fn-00044ac0.c": "379d6af63b64eab5eb2a278c29b8bcc0dc4cc17ded7a1cefa3e9d04ee558676e",
+    "file-export-r2/fn-000a9060.c": "def56c406e2a7c621889d15602b99fe8cce3445a762c48bb62a870af7e0f06b0",
+    "file-export-r2/fn-000b1b48.c": "d36dd4eddc28ddffdec39ed248a639a37f02fd5154b31098a5be0f4aaf702c79",
+    "file-export-r2/fn-000b9c08.c": "e6e9d3e4769cdd5205dc16563109cc91934f5c53f6acf4554b4d97bbfeab5102",
+    "file-export-r3/export-manifest.json": "c544e168bd928e7d29a6e42a1501804e790abb92c57f78dae040cb9640c90618",
+    "file-export-r3/fn-0008b260.c": "809f6e0d97e4e73515614c51cb93cfd7a0e2b663e5d4144cc54d322abed3b39a",
+    "file-export-r3/fn-000aab68.c": "d4e1bdcbe5b0515c6d34ca931348ea04cea40d1c7033ff2932b4717b1bde33fe",
+    "file-export-r4/export-manifest.json": "2a4d77521fe8fd0a64eb0b01fe63d0c278c3424be5fb39e23b51848dbc2b929d",
+    "file-export-r4/fn-0008b678.c": "64e28d09a6ab617656d78f30fe232fe295d1324b64a5f27b3529b9105262be2d",
+    "file-export-r4/fn-000a8d10.c": "ae32549628ad61c13459da9ec0d3bd04e82c82e316b88884ea5b25187f90fd41"
+  },
+  "higher_worker": {
+    "VA": "0xa8288",
+    "candidate": "source enum1/dest enum0 remains source1/dest0 after relative-angle normalization; full logical16x8 rectangle",
+    "band_helper": "0xaab68 kind1: 16-pixel X bands, aligned0..16 is one band; gcsRECT_Rotate from1->1 and0->0 are identities",
+    "padding": "three reg0x0004 IDLE_STATE0=0 writes follow each DRAW (also in direct branch)",
+    "constructor": "0x8b678 initializes ctx+0x1bb8=1, ctx+0x1bbc=0; latter only set1 by shown GC320/rev5007 branch",
+    "size_helper": "0xa8d10 accounts command-buffer reservation; not the normalizer"
+  }
+}

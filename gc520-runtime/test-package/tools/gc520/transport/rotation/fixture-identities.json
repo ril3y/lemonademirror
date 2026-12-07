@@ -1,0 +1,35 @@
+{
+  "scope": "CPU fixtures frozen before any rotation GPU submission",
+  "fixtures": {
+    "ccw": {
+      "bytes": 4096,
+      "crc32": 3882730957,
+      "sha256": "a7ef075300339e134074851a89a32e0b49b9c0f9b0de6e8d94f9a537ee37f06d"
+    },
+    "ccw_clipped": {
+      "bytes": 4096,
+      "crc32": 1482119856,
+      "sha256": "50ecefb233e88559734ea2b2d65f05be06f57764a332682f8024bec96c6268b6"
+    },
+    "cw": {
+      "bytes": 4096,
+      "crc32": 4210104125,
+      "sha256": "62160b5051fb8ea14e665401f5a0ca42ff1803b56e8b270783195c296cbbec33"
+    },
+    "cw_clipped": {
+      "bytes": 4096,
+      "crc32": 1513998764,
+      "sha256": "f49c9d4d51cf88b77c5bae0e15e1fb89c77a0b22bec2c067eb0c54a113a826ed"
+    },
+    "initial": {
+      "bytes": 4096,
+      "crc32": 1251817158,
+      "sha256": "f600eca824e84a43f0691b267bd620e462c50da165c5b80e17aecb7a924f1fa8"
+    },
+    "source": {
+      "bytes": 4096,
+      "crc32": 874720883,
+      "sha256": "bae894466e2d87293cc71ebf5e0f4023b2c5a20f87759a9b7583dfcb93ad9729"
+    }
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "input_sha256": "40f778deebd6eb3300a2c5aa3ac817f72ee518ee6fbc4d05cadd7f9f647cb9fd",
+  "predictions": [
+    {
+      "source_crc32": 2316238690,
+      "target_crc32": 1638409764
+    },
+    {
+      "source_crc32": 1202690439,
+      "target_crc32": 3003841300
+    },
+    {
+      "source_crc32": 2622406868,
+      "target_crc32": 2919539201
+    },
+    {
+      "source_crc32": 1428879454,
+      "target_crc32": 521102767
+    },
+    {
+      "source_crc32": 103376229,
+      "target_crc32": 2663417862
+    },
+    {
+      "source_crc32": 3831112325,
+      "target_crc32": 24044840
+    },
+    {
+      "source_crc32": 2580189312,
+      "target_crc32": 2642316613
+    },
+    {
+      "source_crc32": 3193907560,
+      "target_crc32": 2770413445
+    },
+    {
+      "source_crc32": 562318426,
+      "target_crc32": 2642382196
+    },
+    {
+      "source_crc32": 1424094772,
+      "target_crc32": 2023002921
+    },
+    {
+      "source_crc32": 1718770600,
+      "target_crc32": 910843066
+    },
+    {
+      "source_crc32": 3944799925,
+      "target_crc32": 2188560565
+    },
+    {
+      "source_crc32": 1388100015,
+      "target_crc32": 3347198273
+    },
+    {
+      "source_crc32": 2759612799,
+      "target_crc32": 23120484
+    },
+    {
+      "source_crc32": 34968975,
+      "target_crc32": 4029688832
+    },
+    {
+      "source_crc32": 3343583084,
+      "target_crc32": 55094089
+    },
+    {
+      "source_crc32": 562856425,
+      "target_crc32": 1233818906
+    },
+    {
+      "source_crc32": 3026101420,
+      "target_crc32": 3811066170
+    },
+    {
+      "source_crc32": 284754757,
+      "target_crc32": 73290905
+    },
+    {
+      "source_crc32": 1020629972,
+      "target_crc32": 2200363717
+    },
+    {
+      "source_crc32": 1667423836,
+      "target_crc32": 3937490049
+    },
+    {
+      "source_crc32": 1653210065,
+      "target_crc32": 1336645632
+    },
+    {
+      "source_crc32": 1583169997,
+      "target_crc32": 3934572558
+    },
+    {
+      "source_crc32": 1571184682,
+      "target_crc32": 1943525239
+    },
+    {
+      "source_crc32": 3245401796,
+      "target_crc32": 3694268357
+    },
+    {
+      "source_crc32": 1604480277,
+      "target_crc32": 987861020
+    },
+    {
+      "source_crc32": 4122229951,
+      "target_crc32": 916827617
+    },
+    {
+      "source_crc32": 3113251327,
+      "target_crc32": 2348031586
+    },
+    {
+      "source_crc32": 1467564519,
+      "target_crc32": 4245988810
+    },
+    {
+      "source_crc32": 2361238925,
+      "target_crc32": 1556757124
+    },
+    {
+      "source_crc32": 3589252942,
+      "target_crc32": 3722025234
+    },
+    {
+      "source_crc32": 816639802,
+      "target_crc32": 3529670915
+    }
+  ],
+  "kind": "333-frame cadence saved-evidence contract",
+  "case": 589827,
+  "count": 333,
+  "measured_first": 32,
+  "measured_count": 300,
+  "diagnostic_indices": [
+    0,
+    332
+  ]
+}

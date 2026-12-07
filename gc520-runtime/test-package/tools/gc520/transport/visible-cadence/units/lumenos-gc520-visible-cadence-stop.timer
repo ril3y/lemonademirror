@@ -1,0 +1,7 @@
+[Unit]
+Description=Independent SSH-loss bound for GC520 visible client
+
+[Timer]
+OnActiveSec=35s
+AccuracySec=100ms
+Unit=lumenos-gc520-visible-cadence-stop.service

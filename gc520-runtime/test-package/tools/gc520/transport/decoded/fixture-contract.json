@@ -1,0 +1,30 @@
+{
+  "encoded_fixture": {
+    "encoded_sha256": "71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4",
+    "encoded_bytes": 24962,
+    "decoded_sha256": "cc6974a34c026fc41b80333a47be8fe119ae24399482f447fff0ca426fec7d6b",
+    "decoded_bytes": 3110400,
+    "decoded_crc32": 2022052628,
+    "width": 1080,
+    "height": 1920,
+    "matrix": "BT601",
+    "range": "limited",
+    "chroma_site": "left",
+    "single_idr": true,
+    "primaries": "SMPTE170M",
+    "transfer": "SMPTE170M"
+  },
+  "target_reference": {
+    "scope": "Independent NumPy CSC then forward rotation vs C scalar inverse byte oracle, no GStreamer/device execution",
+    "source_bytes": 3110400,
+    "source_sha256": "cc6974a34c026fc41b80333a47be8fe119ae24399482f447fff0ca426fec7d6b",
+    "source_crc32": 2022052628,
+    "target_bytes": 8298496,
+    "target_sha256": "ac804ecbedea6df2c370a0d13be7823aaf4da809a303ddf95eb774a4874f28f2",
+    "target_crc32": 4004207176,
+    "full_bytes_equal": true,
+    "device_execution": false
+  },
+  "runtime_path": "/home/mirror/gc520-decoded-vui/portrait-601-vui4.h264",
+  "scope": "Fixed reference only, not a device result"
+}
