@@ -326,6 +326,35 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ Fused NV12→RGB CSC + 90° CCW rotation in ONE draw — PROVEN (2026-12-07)
+The video path's core operation: convert a decoder-format frame **and** rotate it
+for the portrait panel in a single GPU operation, with no RGB intermediate. Source
+was owned 32×16 linear NV12 (Y at +256, UV at +2048, both strides 64). Target was
+16×32 AR24 (+64, pitch 64). One 16-wide band, 104-word packet. Relative to the
+proven CSC packet, only 8 payload values and the UV relocation offset change.
+
+```
+case 393217  state 7  error 0  exit 0  cleanup 0  fence 1  pixel_match TRUE
+source crc 3368645937 · target crc 2005692926 (== frozen pre-capture) · 0/4096 diffs
+dmesg unchanged · kiosk alive before+after · zero etnaviv faults
+```
+
+Before the run I checked the expected image independently. I converted the whole
+source to RGB with the proven CSC model, then rotated it with the proven CCW map.
+That reproduced the frozen target exactly. On silicon this confirms that NV12 UV
+addressing survives rotation, with 2×2 chroma groups staying intact, and that the
+CSC arithmetic is unchanged under rotation.
+
+Grounding: in the pinned libGAL, the normal `BIT_BLT2` writer (`0xb8808`)
+programs UV address/stride *and* source height/angle in the same path. No ban on
+combining NV12 with rotation was found in the reviewed branches. Evidence:
+`agent-mail/gc520-csc-rotate-owned-20261207/` (patch `5a1ff540`, ELF
+`45e49f32`, `joint-capture/` capture sha `ee38ffa5`).
+
+**Scope:** one fixed, aligned, owned case in one band. Not proven: the hardware's
+internal pass count, panel size (120 bands), timing, VPU-decoded or imported
+frames, odd crop or interpolation, scanout, 60 fps.
+
 ### ✅ NV12→RGB CSC — PROVEN: primary pre-capture prediction byte-exact (2026-12-07)
 This was a new, unseen 32×8 boundary fixture with 256 distinct YUV triplets.
 228 were out of the nominal range, covering 0…15, 236/241…255 and 254/255, and
