@@ -326,6 +326,41 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### 🛑 VPU-decoded frame import — STOP before submit: caps negotiation (2026-12-07)
+This was the first run with a real Hantro G1 decode: one paused IDR, portrait
+1080×1920 BT.601 limited, fixture `f2451aa5`. The intended chain was the
+decoder's DMA-BUF imported straight into the proven fused 1774-word packet. The
+GPU was never reached.
+
+```
+exit 1 · case 458753 · state 8 · error -5 · stage 3 · producer_stage 5
+submit 0 · imports 0 · allocations 0 · producer: "Unsupported pixel format"
+dmesg unchanged (incl. hantro/vb2) · kiosk alive before+after
+```
+
+Pre-run gates passed. My independent numpy oracle matched the expected target
+(`ac804ecb`). The Mirror's GStreamer and GLib libraries are byte-identical to the
+image's. `/dev/video1` is the G1 decoder and had no other users.
+
+**Root-cause hypothesis (source-grounded, pending codex confirmation):**
+1. In GStreamer 1.26.2 `v4l2codecs`, the decoder's offered caps carry the
+   **coded** size from `VIDIOC_G_FMT` (`gstv4l2decoder.c:453-477`).
+2. For portrait 1080 wide, G1 MB-aligns the width to **1088**. Upstream 6.18
+   `imx8m_vpu_hw.c` allows up to UHD, so size is not the limit.
+3. The adapter's appsink pinned `width=1080`, so the caps intersection was empty.
+4. `select_src_format` then fails, raising "Unsupported pixel format", before
+   the display-size and crop output state is applied.
+
+The landscape clip never hit this, because 1920 is already MB-aligned. The
+proposed fix is to leave width and height unpinned at negotiation and keep the
+strict post-negotiation checks on the real sample.
+
+Evidence: `agent-mail/gc520-decoded-producer-20261207/decoded-capture/`.
+
+**Lesson for the upstream docs:** the coded size and the display size differ
+whenever a dimension isn't a multiple of 16. Negotiation must not pin the
+display size.
+
 ### ⏱ Full-size fused CSC + rotation TIMING — mean 5.76 ms (≈34% of a 60 Hz frame) (2026-12-07)
 This series reuses the exact 1774-word, 120-band packet and buffers proven
 correct below. It ran 17 serial jobs (1 warmup + 16 measured), one in flight,
