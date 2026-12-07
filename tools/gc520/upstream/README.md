@@ -7,7 +7,7 @@ kernel patch, hardware runner, or proof of a 60 fps compositor.
 Run from the repository root:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/gc520/upstream -p test_over.py -v
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/gc520/upstream -p 'test_*.py' -v
 ```
 
 `over-vectors.json` contains 1,536 **observed** synthetic pixels from two saved
@@ -24,6 +24,17 @@ PRIME source/destination results. Saved-data checks cannot independently prove
 which binary ran or operator/kernel-health observations. The actor's full
 evidence and [bring-up log](../../../docs/lumenos-gc520-bringup-log.md) retain
 that context. Their original failures are not rewritten by this package.
+
+`foreign-copy-capture.json` adds the exact saved A2b3 synthetic arena result,
+capture SHA256 `3dbdd97212b48499dc095d1804c0f3ff5f9b21b2240ecfc09c41dbb29523905b`.
+Its two 4 KiB snapshots match the already-frozen A2a COPY bytes. This proves the
+recorded foreign Hantro-allocator prefix COPY, with foreign CPU sync epochs;
+it is not a decoded NV12 frame, decoder completion, CSC, scanout or performance
+test. `test_foreign_copy.py` checks saved bytes and scope only. Page-rounded
+backing (8192 B by source contract) is distinct from QUERYBUF's logical 7200 B;
+only a 4096 B CPU-initialized AR24 arena prefix was mapped/captured. The raw
+record does not independently measure full backing size. Earlier client-gate
+aborts remain preserved in `evidence.json`, not rewritten as kernel limits.
 
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,

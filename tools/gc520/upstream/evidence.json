@@ -165,7 +165,6 @@
   ],
   "scanout_qualified": false,
   "fps60_qualified": false,
-  "foreign_exporter_qualified": false,
   "rnndb": {
     "commit": "ee40262d76532dc89ede9a97412ea00fb6ce20c9",
     "path": "rnndb/state_2d.xml",
@@ -257,6 +256,162 @@
       "path": "agent-mail/gc520-vendor-static-20261206/static-report.json",
       "bytes": 3408,
       "sha256": "8b8978e6f4849932e575f384d7ffa1e01051b351618e294f5af5f8b25b8037be"
+    },
+    {
+      "path": "agent-mail/gc520-a2b-querybuf-length-20261206/a2b3-capture/capture-clean.json",
+      "bytes": 18043,
+      "sha256": "3dbdd97212b48499dc095d1804c0f3ff5f9b21b2240ecfc09c41dbb29523905b"
+    },
+    {
+      "path": "agent-mail/gc520-a2b-querybuf-length-20261206/HANDOFF.md",
+      "bytes": 4919,
+      "sha256": "3fbe89ac006e74b0750aab00ddf8d90377b19645e7ba54e969bd2b3735462cb7"
+    },
+    {
+      "path": "agent-mail/gc520-a2b-querybuf-length-20261206/review/length-contract-source.json",
+      "bytes": 1511,
+      "sha256": "0d7bb182363217fcb8c91c64b96c572805079abb943b04cd0b3d358b42f49acd"
+    },
+    {
+      "path": "agent-mail/gc520-a2b-querybuf-length-20261206/previous-abort-adjudication.json",
+      "bytes": 593,
+      "sha256": "efc5d36a63696261bfe1601f5a82c89763e378f6da2c4d350d282cb43f8b062f"
+    }
+  ],
+  "foreign_allocator_prefix_copy_qualified": true,
+  "decoded_frame_import_qualified": false,
+  "foreign_allocator_captures": [
+    {
+      "case": 196610,
+      "state": 7,
+      "error": 0,
+      "cleanup_error": 0,
+      "pixel_match": true,
+      "fence_checked": true,
+      "fence_status": 1,
+      "prime_scope": "foreign-v4l2-unqueued-source",
+      "prime_exports": 1,
+      "prime_imports": 1,
+      "producer_initialized": 1,
+      "foreign_allocator": "hantro-v4l2-vb2-dma-contig",
+      "foreign_stage": 11,
+      "allocation_width": 64,
+      "allocation_height": 64,
+      "allocation_fourcc": 842094158,
+      "allocation_pitch": 64,
+      "allocation_sizeimage": 7200,
+      "allocation_plane_bytes": 7200,
+      "allocation_buffers": 1,
+      "arena_bytes": 4096,
+      "arena_format": "AR24",
+      "decoder_started": false,
+      "foreign_write_start": 1,
+      "foreign_write_end": 1,
+      "foreign_read_start": 1,
+      "foreign_read_end": 1,
+      "foreign_sync_error": 0,
+      "scanout": false,
+      "gpu_qualified": false,
+      "capture_sha256": "3dbdd97212b48499dc095d1804c0f3ff5f9b21b2240ecfc09c41dbb29523905b",
+      "recorded_actor_artifact": {
+        "patch_sha256": "237a60b8b22952bd43c2c86488d01d562c8d34d3d5ead1695904e21917c0e179",
+        "elf_sha256": "3b6c019f211a001ed205fa9e7a059a6a1684f5b9107a3bd96ad6d631d4da5da2",
+        "local_artifact_bytes_verified_offline": true,
+        "runtime_staging_provenance": "external actor evidence; not established by saved-data replay"
+      },
+      "buffers": {
+        "source": {
+          "bytes": 4096,
+          "sha256": "e336a9b450a4190d626a3736a586dc12580797d727a8bdac26b515e3ebc5a38d",
+          "crc32": 2044969099
+        },
+        "target": {
+          "bytes": 4096,
+          "sha256": "5189ec51c650d18d97d6d24a84bed8cb0a85a0f0823cc4a1b58df238d8ef5e96",
+          "crc32": 442182194
+        }
+      },
+      "length_semantics": {
+        "querybuf_logical_bytes": 7200,
+        "source_inferred_page_rounded_backing_bytes": 8192,
+        "page_bytes_assumed_for_source_rounding": 4096,
+        "backing_size_measured_in_capture": false,
+        "mapped_and_captured_prefix_bytes": 4096,
+        "gpu_copied_pixels": 12,
+        "gpu_copied_bytes": 48,
+        "decode_or_queue_started": false
+      },
+      "source_contract": {
+        "description": "64x64 NV12 6144 bytes plus H264 MV/sync 1056 = 7200; QUERYBUF logical length remains separate from page-aligned allocator backing",
+        "files": [
+          {
+            "path": "drivers/media/common/videobuf2/videobuf2-core.c",
+            "sha256": "3910403dc6f8e1df11b0d95cfd456635a36f48c7984717e28497a0489de49ad5",
+            "lines": [
+              228,
+              254
+            ],
+            "meaning": "PAGE_ALIGN affects allocator argument, not plane length"
+          },
+          {
+            "path": "drivers/media/common/videobuf2/videobuf2-core.c",
+            "sha256": "3910403dc6f8e1df11b0d95cfd456635a36f48c7984717e28497a0489de49ad5",
+            "lines": [
+              508,
+              516
+            ],
+            "meaning": "plane_sizes assigned to logical length"
+          },
+          {
+            "path": "drivers/media/common/videobuf2/videobuf2-v4l2.c",
+            "sha256": "ff4fe7a81cc090ffdaf5e8ada3091122f96308b87f31a6a7d7f34a385601f0a2",
+            "lines": [
+              500,
+              519
+            ],
+            "meaning": "QUERYBUF returns logical psrc.length"
+          },
+          {
+            "path": "drivers/media/common/videobuf2/videobuf2-dma-contig.c",
+            "sha256": "88936b4afbc0ba93e04c9b5268e24534f582ceb808a6a362a26f6f76a7491610",
+            "lines": [
+              499,
+              510
+            ],
+            "meaning": "DMA-BUF export uses allocator buf.size separately"
+          },
+          {
+            "path": "drivers/media/platform/verisilicon/hantro_v4l2.c",
+            "sha256": "3aec3d5d523c310256370ef06036b529ed3b719897d29b15df789e7789c40ef6"
+          },
+          {
+            "path": "drivers/media/platform/verisilicon/hantro_hw.h",
+            "sha256": "730306939d09e6e13a6f743f983583247243432155320407bb5ca3ff9ace65fa"
+          }
+        ]
+      },
+      "preceding_aborts": [
+        {
+          "path": "agent-mail/gc520-a2b-v4l2-source-20261206/a2b-capture/a2b-stdout.json",
+          "sha256": "20b7392ae4b3d082369f00baea150d8f5699be462b3da0ed04318fa40270a555",
+          "recorded_state": 8,
+          "recorded_error": -95,
+          "prime_exports": 0,
+          "prime_imports": 0,
+          "client_expectation_correction": "client expected NV12-only sizeimage 6144; actual required H264 MV/sync storage",
+          "interpretation": "preserved failed client gate; not a kernel exporter limit"
+        },
+        {
+          "path": "agent-mail/gc520-a2b-h264-size-20261206/a2b2-capture/a2b2-stdout.json",
+          "sha256": "e0fb087a566add8f4f53c745e941144879cbdf0b0a2d9615ea2511d2dd3bff3e",
+          "recorded_state": 8,
+          "recorded_error": -95,
+          "prime_exports": 0,
+          "prime_imports": 0,
+          "client_expectation_correction": "client compared QUERYBUF logical length 7200 to page-rounded 8192",
+          "interpretation": "preserved failed client gate; not a kernel exporter limit"
+        }
+      ]
     }
   ]
 }

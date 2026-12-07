@@ -1,7 +1,8 @@
 # GC520 upstream evidence and product integration plan
 
-This is the offline parallel lane at evidence revision `d13c8a8`. It packages
-already-recorded results; it does not change the transport, enable a renderer,
+This is the offline parallel lane, initially at evidence revision `d13c8a8`,
+with the A2b3 allocator result recorded below. It packages already-recorded
+results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
 
@@ -71,7 +72,49 @@ or retirement interleaving. Metadata, buffer hashes and owner result are in
 `evidence.json`; staged binary/profile/operator and kernel-health provenance
 stay with the original actor evidence.
 
-Foreign VPU/NV12 import, pitch/modifier/plane handling, CSC, 90-degree transform,
+### A2b3: foreign Hantro allocator prefix COPY
+
+The new case 196610 passed on the recorded measured profile: state 7, exit 0
+(actor record), errors 0, fence status 1, exports/imports 1 and byte-exact source
+and target snapshots (0/4096 differing bytes each). The source is a fresh
+**foreign** Hantro V4L2 `vb2_dma_contig` CAPTURE allocation, exported through
+EXPBUF and imported by etnaviv. This extends the earlier same-device cached-GEM
+results; foreign-allocator sharing for this arena COPY is now established.
+
+The allocation was unqueued and CPU-initialized in a fixed 4096 B **AR24 test
+arena prefix**. The GC520 copied 12 pixels (48 GPU-read bytes); verification
+captured 4096 B from each BO, including guards. One foreign CPU WRITE start/end
+and READ start/end sync epoch each completed with error 0. No QBUF, STREAMON or
+decode occurred. This does not establish NV12 plane/layout or decoded-frame
+producer completion, general foreign exporters/modifiers, CSC, scanout or fps.
+
+Input identities: patch
+`237a60b8b22952bd43c2c86488d01d562c8d34d3d5ead1695904e21917c0e179`,
+ELF `3b6c019f211a001ed205fa9e7a059a6a1684f5b9107a3bd96ad6d631d4da5da2`,
+saved capture
+`3dbdd97212b48499dc095d1804c0f3ff5f9b21b2240ecfc09c41dbb29523905b`.
+Local artifact/capture bytes and the source contract were rechecked offline;
+the actor's zero-kernel-fault and healthy-panel observations remain external
+runtime evidence, not something a JSON replay independently proves. Original
+evidence: `agent-mail/gc520-a2b-querybuf-length-20261206/a2b3-capture/`.
+
+**Two useful client findings, not kernel limits:** the earlier 6144 B sizeimage
+gate omitted H264 MV/sync storage. For the negotiated 64x64 NV12 allocation,
+6144 B image data + 1056 B MV/sync storage = 7200 B. The second gate incorrectly
+expected QUERYBUF to return page-rounded backing length 8192 B; it reports the
+logical 7200 B plane length instead. vb2 passes PAGE_ALIGN(length) separately to
+the allocator; the 8192 B backing inference assumes 4 KiB pages and is not a
+full-backing measurement in this capture. Neither client abort reached export,
+import or GPU submission; their state 8/error -95 records remain failed attempts.
+The Hantro G1 path here is stateless; those aborts did not establish a stateful
+decoder requirement or a general inability to allocate/export CAPTURE buffers.
+
+`evidence.json` and `foreign-copy-capture.json` preserve the exact result and
+narrow qualification. The earlier blocked snapshot in the receipts-plan doc
+is historical; this rung supersedes only its foreign-allocator COPY status,
+not its still-open decoded-frame/display/renderer requirements.
+
+Decoded VPU/NV12 import, pitch/modifier/plane handling, CSC, 90-degree transform,
 scanout/retirement, compositor integration and sustained 60 fps remain separate
 rungs. Existing [whole-frame acceleration ownership](lumenos-compositor-design.md)
 and the GC600 GL baseline remain in force. A backend must decline an unsupported
