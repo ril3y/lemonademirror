@@ -2,7 +2,7 @@
 
 This is the offline parallel lane, initially at evidence revision `d13c8a8`,
 with the A2b3 allocator and fixed owned-rotation results recorded below,
-including the panel-size streaming comparison. It
+including the panel-size streaming comparison and separate host-latency burst. It
 packages already-recorded results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
@@ -197,6 +197,55 @@ establish frame time, sustained throughput or 60 fps. CW/180, arbitrary/wider/
 unaligned/cropped geometry, imported rotation, CSC, blend+rotate, KMS scanout
 and compositor integration remain unqualified. This was full panel-size RAM
 correctness, not a panel takeover or display presentation.
+
+### Full-size rotation latency: bounded same-buffer serial burst
+
+The separate timing runner (case 262147) completed 17 planned serial jobs:
+one warmup and 16 measured repetitions of the fixed full-frame owned CCW packet,
+queue depth one. The final complete 16,596,992 B streaming comparison reported
+zero byte/guard/FINI errors; the actor records zero kernel faults and a healthy
+kiosk. Intermediate-frame pixels were **not** checked. The two BOs were
+allocated/initialized once and reused without CPU reinitialization between jobs.
+
+CLOCK_MONOTONIC before-submit -> after-known-fence/status measures **host-observed
+component wall latency**, including submit/wait/observation/scheduling costs.
+It is not an isolated GPU hardware timer. Setup and final CPU comparison are
+outside that interval. Completion-to-completion intervals additionally include
+retirement/rebuild/host gaps and are retained separately in the saved samples.
+
+| Statistic, measured jobs 1..16 | Host submit -> known fence |
+| --- | ---: |
+| Minimum | 6.39 ms |
+| Median | 6.70 ms |
+| Mean | 6.92 ms |
+| Maximum | 8.08 ms |
+| Warmup, excluded from statistics | 7.64 ms |
+
+Table values are rounded to 0.01 ms. The saved runner's integer mean is
+6,917,652 ns (floor of the sum 110,682,439 ns divided by 16); the metadata also
+retains twice the median, 13,408,311 ns, without rounding. All timestamp
+equations and summary values were recomputed from
+the 17 samples. First start to last known completion spans 118.739326 ms;
+this is a short burst, not a sustained/thermal experiment. Largest observed
+completion interval is 8.126260 ms, distinct from submit latency.
+
+**Fair frame-budget comparison:** rotation alone fits within a 16.7 ms frame
+with roughly 2x headroom at the worst observed component latency in this burst
+(16.666667 / 8.081761 ~= 2.06). This is neither a measured end-to-end 60 fps
+result nor an additive budget guarantee for remaining pipeline stages. It
+does not qualify imports, decoded NV12, CSC, blend+rotate, scanout/presentation,
+different buffers/cache states, asynchronous pipelines or sustained throughput.
+
+Saved result SHA256:
+`092cf8ce726cd7ea8824c735574527b26336995cd8b7e3a68b6ae442319e31f1`;
+patch `d2b14f35ba2486058c9087d212ad3fe719727f611be271e6eea99c6184adfaed`;
+separate timing ELF
+`42948943add747be96f3ce9cb22959697d2eab6058c03a3808a54117156fd0a9`.
+Original evidence: `agent-mail/gc520-rotation-timing-20261207/timing-capture/`.
+Final expected source/target buffers are the unchanged frozen panel-correctness
+fixtures. Saved-data replay checks timestamps and the final runner-reported
+streaming result; it does not recover actual readback snapshots or establish
+actor staging, kernel-health or observed-display facts independently.
 
 The image-receipt plan's earlier rotation-unavailable snapshot is historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,

@@ -336,6 +336,26 @@
       "path": "agent-mail/gc520-rotation-panel-20261207/fixed/tools/gc520/transport/panel/vectors.py",
       "bytes": 1833,
       "sha256": "c36ced82e1fd3d216b2d772ce3677fb6ba4c9f3e398e62a977e65b05003f0cf2"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-timing-20261207/HANDOFF.md",
+      "bytes": 7843,
+      "sha256": "70a251f341700f1a7fef825e05a9630dcc52a5579cad3e449e8126f7eabdfb01"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-timing-20261207/TIMING-manifest.json",
+      "bytes": 7522,
+      "sha256": "04d4f6044262e578f9631e9e074208bb3d46b5e5a1bc5606d060a1305924aa27"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-timing-20261207/timing-capture/capture-clean.json",
+      "bytes": 4795,
+      "sha256": "092cf8ce726cd7ea8824c735574527b26336995cd8b7e3a68b6ae442319e31f1"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-timing-20261207/verify_timing.py",
+      "bytes": 3882,
+      "sha256": "adf9b625bf0d98b0ce91a2e73327408fa5b39f8b6e0b1ce1c75afb06fefb5b6a"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -684,6 +704,53 @@
           "crc32": 537638084,
           "role": "expected synthetic buffer, not actual GPU readback snapshot"
         }
+      }
+    }
+  ],
+  "owned_panel_rotation_host_latency_measured": true,
+  "rotation_timing_captures": [
+    {
+      "case": 262147,
+      "capture_sha256": "092cf8ce726cd7ea8824c735574527b26336995cd8b7e3a68b6ae442319e31f1",
+      "scope": "Fixed owned full-size CCW RAM rotation, serial repeated same-buffer short burst, host-observed component latency only",
+      "clock": "CLOCK_MONOTONIC",
+      "metric": "host-submit-to-known-fence",
+      "planned_jobs": 17,
+      "warmup_jobs": 1,
+      "measured_jobs": 16,
+      "completed_jobs": 17,
+      "recorded_jobs": 17,
+      "same_buffer_reuse": true,
+      "queue_depth": 1,
+      "initialization_and_final_cpu_comparison_in_latency": false,
+      "raw_actual_snapshots_available": false,
+      "intermediate_pixels_checked": false,
+      "gpu_hardware_time": false,
+      "presentation_measured": false,
+      "sustained_or_thermal_qualified": false,
+      "end_to_end_60fps_qualified": false,
+      "expected_buffers_reference": "owned_panel_rotation_captures[0].expected_buffers",
+      "statistics": {
+        "count": 16,
+        "min_ns": 6393410,
+        "median_twice_ns": 13408311,
+        "sum_ns": 110682439,
+        "mean_ns_floor": 6917652,
+        "max_ns": 8081761,
+        "warmup_ns": 7636017,
+        "series_span_ns": 118739326,
+        "max_completion_interval_ns": 8126260
+      },
+      "budget_comparison": {
+        "reference_60hz_frame_ns": 16666667,
+        "all_measured_host_submit_intervals_within_reference": true,
+        "interpretation": "Rotation alone fits within a 16.7ms frame with approximately 2x headroom at the worst observed component latency in this short burst, not an end-to-end throughput claim"
+      },
+      "recorded_actor_artifact": {
+        "patch_sha256": "d2b14f35ba2486058c9087d212ad3fe719727f611be271e6eea99c6184adfaed",
+        "elf_sha256": "42948943add747be96f3ce9cb22959697d2eab6058c03a3808a54117156fd0a9",
+        "local_artifact_bytes_verified_offline": true,
+        "runtime_staging_and_fault_health_provenance": "external actor evidence; not independently established by saved-data replay"
       }
     }
   ]

@@ -62,6 +62,18 @@ offline validation cannot independently replay the reported GPU-byte equality.
 No GPU timing was measured. Correctness for this tuple does not establish
 throughput/60 fps, other angles/geometry, imports, CSC, blend+rotate or scanout.
 
+`rotation-timing-result.json` adds a separate 17-job serial burst: one warmup,
+then 16 measured repetitions of that fixed full-frame rotation, reusing the
+same two buffers. CLOCK_MONOTONIC before submit -> known fence measures **host
+component wall latency**, not isolated GPU hardware time. Measured min/median/
+mean/max are 6.39/6.70/6.92/8.08 ms; warmup is 7.64 ms. `test_rotation_timing.py`
+recomputes timestamp equations, statistics and the final streaming-comparison
+record. Intermediate frame pixels were not checked; initialization and final
+CPU comparison are outside the latency. The approximately 119 ms burst provides
+neither sustained/thermal nor presentation/CSC/import/end-to-end 60 fps proof.
+Rotation alone fits within 16.7 ms with about 2x headroom at the worst observed
+latency **in this burst**. It is not a measured pipeline frame rate.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static
