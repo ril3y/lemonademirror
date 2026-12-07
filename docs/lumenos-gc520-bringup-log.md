@@ -326,6 +326,36 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ 60 fps CADENCE PASS on glass: 300 measured frames, 299/299 consecutive vblanks, 60.00 Hz, ZERO_COPY every frame (saved-cadence criterion; CMA warning still blocks clean-kernel) (2026-12-07)
+This is the same frozen artifact as the run below, with no code change. The
+only difference: the debug-probe camera reader was also stopped, at the user's
+explicit request. The user authorized the run and watched it. The Cog
+generation was unchanged (93360).
+
+```
+verify_cadence.py: saved_cadence_criterion PASS · capture e2e5d329
+measured 32..331: 299/299 seq+1 · mean 16.6666 ms · min 16.272 · max 17.062 · 60.0004 Hz
+ZERO_COPY on all 333 · endpoints 0/332 byte-exact · state 7 · exit 0 · clean teardown · kiosk restored
+GPU submit→fence mean 5.50 ms / max 6.99 · advisory enqueue margin min +1.97 ms (0 negative)
+```
+
+Comparison with the first run: the GPU tail dropped from 10.06 ms to 6.99 ms
+max, and every miss disappeared. All four misses in the first run correlate
+with co-tenant CPU load (the ffmpeg camera reader), not with the pipeline. One
+large client-side receive latency (max 164 ms) is the event for the last
+measured frame, received while the full-diagnostic endpoint frame ran. The
+hardware timestamps are authoritative and unaffected.
+
+Still open:
+- The 893-page CMA warning recurred, so this is not clean-kernel or fully
+  qualified. CmaFree went 66756 → 9664 → 55792 kB.
+- This is a video-only, short, all-IDR clip. It does not cover overlays,
+  general UI or a long soak. It is not `panel60_qualified`.
+- Camera and gesture CV running alongside will need CPU headroom. A third slot
+  or a shorter `repaint-window` would add margin.
+
+Evidence: `agent-mail/gc520-visible-cadence-20261207/visible-capture-r2/`.
+
 ### ⚠️ FIRST 60 fps CADENCE run on glass: 295/299 measured intervals on consecutive vblanks (59.21 Hz effective), ZERO_COPY every frame — strict criterion STOP (4 single-vblank misses) (2026-12-07)
 This was 333 live G1-decoded frames through GC520 (fused CSC+rot90) into a
 two-slot mxsfb ring on the kiosk Weston. Pixels were checked only on endpoint
