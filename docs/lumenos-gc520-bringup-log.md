@@ -326,6 +326,33 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### 🟥→🟡 Unseen-fixture CSC prediction — STOP; input-range clamp found (2026-12-07)
+The q8 model below was frozen **before** capture on a new pseudo-random 32×8
+fixture: seed `0x43534337`, 62 distinct UV pairs, and codes covering 0…255 in Y,
+U and V. The run was clean: fence 1, cleanup 0, zero faults, kiosk healthy. The
+prediction **failed**: 74 of 4096 bytes differed, with state 8 and target crc
+1926754958.
+
+**Localisation:** rows 0–5 (random nominal values and legal-boundary codes) were
+**exact**. Every mismatch was in rows 6–7, the deliberate raw 0…255 stress
+rows. There, out-of-range inputs saturate: Y 1/15/16 give identical output, as do
+Y 235/236/254 and U/V 0/1/16 and 240/254/255.
+
+**Post-hoc model, not a pass:**
+
+```
+Y' = clamp(Y,16,235);  U' = clamp(U,16,240);  V' = clamp(V,16,240)
+then the q8 BT.601 transform below with chroma coeffs 410/101/209/519, +128 >> 8
+```
+
+This reproduces **all three captures exactly**: smoke, matrix and unseen, 12 288
+bytes with 0 differences. Without the input clamp the unseen capture has 74
+differences. The clamp was found after seeing the output, so CSC is **still
+unqualified**. Qualification needs another fresh fixture predicted before capture
+by "input clamp + q8", dense in the out-of-range bands and including a chroma
+siting check. Evidence: `agent-mail/gc520-csc-unseen-prediction-20261207/`
+(patch `460ffc4a`, ELF `6a228ca5`, `pred-capture/`).
+
 ### 🟡 GC520 BT.601 CSC arithmetic — RECOVERED (pending unseen-fixture confirmation) (2026-12-07)
 A second diagnostic swept chroma: 256 pixels in 64 cells. It had 16 U-only cells,
 16 V-only cells (16…240, including 127/128/129), 16 neutral cells and 16 mixed
