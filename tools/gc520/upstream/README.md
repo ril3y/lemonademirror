@@ -244,6 +244,26 @@ framebuffer/scanout/presentation or 60fps. Owner epochs do not independently
 prove physical CMA contiguity or generic cache maintenance. No framebuffer,
 plane, CRTC or master operation, no renderer/default-profile change.
 
+`visible-captures.json` preserves both exact visible-client outputs: r1
+retirement STOP and the successful retirement trace. One G1-decoded frame,
+GC520 CSC/CCW and mxsfb-native XR24 LINEAR DMA-BUF were committed through the
+existing Weston with buffer_transform 90. One presented/kind 15 event reports
+ZERO_COPY, which pinned Weston 14.0.2 assigns to a non-cursor DRM plane; this
+is one update, not stream cadence, general overlays or an end-to-end copy-free
+pipeline. The actor/user saw a clean full-screen gradient and normal kiosk
+return; exact corner orientation was not confirmed.
+
+The trace holds 8s, detaches/syncs, destroys own roles/surface while retaining
+the buffer proxy/backing, acknowledges role removal, receives actual release,
+then destroys the buffer/final-syncs and cleans up privately. Release arrived
+62.423157 ms after role ack, a client receive-time delta, not flip time or last
+server-reference identification. Cog replacement presentation was not measured;
+raw observer-pending status stays unchanged, with the actor's visible-return
+report recorded separately. r1's release-before-destroy timeout stays failed,
+despite its own one-event ZERO_COPY presentation. `test_native_visible.py`
+checks both outcomes, flags, geometry, receive ordering and scope. Broad
+renderer/scanout and 60fps flags remain false; no transport/default activation.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static

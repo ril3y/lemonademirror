@@ -804,6 +804,87 @@ streaming reuse, timing, framebuffer acceptance, scanout, presentation, overlays
 or 60fps. Generic streaming/display flags remain false, and GC600/default
 readiness and the image bake plan are unchanged.
 
+### One visible Wayland frame and real consumer retirement
+
+Case 589825 presents one real G1-decoded frame after GC520 fused CSC+CCW into
+the private mxsfb-native target, through **the existing kiosk Weston**. The
+client commits an XR24 LINEAR 1920x1080 DMA-BUF, scale 1, buffer_transform 90
+(enum 1), with configured portrait surface 1080x1920. There is one GPU submit
+and one content-buffer commit. The actor reports the user watched a clean
+full-screen colored gradient, then saw the normal kiosk return. **Corner
+orientation was not noticed**, so exact upright/corner orientation is not
+claimed as observer-qualified.
+
+The saved successful trace reports **presented 1, discarded 0, kind 15**, refresh
+16,666,666 ns. The presentation-time flags are VSYNC(1), HW_CLOCK(2),
+HW_COMPLETION(4), ZERO_COPY(8). In pinned Weston 14.0.2
+`libweston/backend-drm/state-propose.c:1076-1085`, ZERO_COPY is assigned to
+non-cursor DRM-plane presentation, not renderer composition/cursor copying.
+Thus this event supports one non-cursor-plane zero-copy presentation of this
+client buffer. It does not identify the primary-vs-overlay plane, prove general
+overlay composition, or imply no earlier GPU conversion or CPU diagnostics.
+The precise source/protocol bytes are pinned in the evidence metadata.
+
+One feedback event and its refresh period are not sustained 60fps cadence.
+The immutable frame was held for **8.001574825 s** measured from local feedback
+receipt to detach request; it was not a stream of newly decoded frames. The
+saved report still records the prior source/target CRCs, exact 11,412,992-byte
+RAM comparison, known successful fence and unchanged source. Raw actual GPU
+snapshots remain unavailable; actor execution/observer context is external.
+
+The corrected teardown keeps the wl_buffer proxy and **all backing/import/
+export/GPU/producer references alive** while destroying only its own roles
+and surface:
+
+1. NULL detach/commit, then protocol sync acknowledgement.
+2. Destroy own xdg roles and wl_surface; keep wl_buffer/backing alive.
+3. Acknowledge role/surface-removal sync.
+4. Receive the genuine wl_buffer.release on the still-live proxy.
+5. Destroy wl_buffer, receive final sync, then perform private cleanup.
+
+In the captured client CLOCK_MONOTONIC receive timeline, release arrives
+**62.423157 ms after role-removal acknowledgement** (63.281750 ms after local
+role-request queuing ended); final sync follows release by 0.596727 ms.
+These are client callback/request times, **not pure page-flip latency or server
+refcount traces**. They do not identify the last server busy reference. The
+client did not observe another client's replacing presentation:
+`replacement_presentation_observed=false` remains unchanged. The separate
+operator report that the kiosk returned normal is not fabricated presentation
+feedback from Cog. Raw `software_restored_pending_observer=true` is preserved;
+the external report supports visible content/return, with corner orientation
+still unconfirmed.
+
+The earlier **r1 STOP remains failed**: state 9/error -110/cleanup -110, one kind 15
+presentation and detach acknowledgement, but zero releases, no final sync,
+no explicit private cleanup and no watched appearance/restoration. Waiting for
+release before destroying roles/surface formed a source-grounded circular
+lifetime prerequisite; the exact live GL/plane reference was not identified.
+The reorder removes that wait-before-destroy dependency without relaxing
+fences/timeouts or resetting Weston. r1 presentation feedback does not
+retroactively make its retirement or overall result PASS.
+
+| Identity | SHA256 |
+| --- | --- |
+| r1 STOP capture | `2d5847534c35146ee87d9499e5ac399afdbb24ff017c76c4d60a62329e9c6629` |
+| Successful retirement trace | `a009fc10c05b7b1a517810cfa6f456096cf93f9475447d13f866ea2a99ad1e6c` |
+| Successful full source patch | `faaea518cc9056542591ccd78b7cbbb90d799d6311d2cef7caec5fcf14b68c2c` |
+| Successful client ELF | `5aa5729db75f3f2ce0af14ed4b22fdbe779001f6a1cdfd66d3504c70a5fd47ed` |
+
+Evidence is under `agent-mail/gc520-native-visible-20261207/` and
+`agent-mail/gc520-native-visible-retire-trace-20261207/`. Host checks replay
+both exact saved outputs, recompute receive-time deltas and preserve r1 failure.
+The successful checker requires supplied exit 0, but parent health, observer
+report and hardware staging/fault context remain external. The actor reports
+Weston/Cog unchanged, kiosk normal and zero new faults. Client flags record
+no direct framebuffer or service/master control; Weston remains the display
+owner. This is not a claim that the server used no KMS operations.
+
+The new positive names **one presented and retired decoded frame**. Broad
+renderer/scanout and 60fps qualification flags remain false; streaming, sustained
+cadence, overlays, general compositor integration and exact observer-verified
+corner orientation remain open. No code/profile/default/image change follows
+from this evidence package; GC600/default readiness is unchanged.
+
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,
 generic decoded streaming/pool lifetime, general pitch/modifier/plane handling, generic CSC/layout combinations,

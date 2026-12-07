@@ -616,6 +616,61 @@
       "path": "agent-mail/gc520-native-decoded-20261207/native-capture/pure-stdout.json",
       "bytes": 2580,
       "sha256": "6747663f588424e564de63638df33dabf89d313f06344da07984a7130bb3e4c2"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-20261207/HANDOFF.md",
+      "bytes": 3997,
+      "sha256": "253e3d5914e0a9935d7800fe81d3d051ac65463c575a7893890881512bed92e6"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-20261207/VISIBLE-manifest.json",
+      "bytes": 11689,
+      "sha256": "3046de230a7ec5fb5425d49f374d17c570b9f88fe1b62fab8e3fdc764134fee9"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-20261207/visible-capture/pure-stdout.json",
+      "bytes": 1730,
+      "sha256": "2d5847534c35146ee87d9499e5ac399afdbb24ff017c76c4d60a62329e9c6629"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-retire-trace-20261207/HANDOFF.md",
+      "bytes": 3438,
+      "sha256": "cf8bd3f287aa253e6f247a8ec2a5e1f9d25f854c252081422f5d43a7068b2934"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-retire-trace-20261207/VISIBLE-manifest.json",
+      "bytes": 12968,
+      "sha256": "0beb6f329d21cee7b88c22f944f5e8123ce04f8d1d3f8d2cc4d19415357cfae5"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-retire-trace-20261207/visible-capture/pure-stdout.json",
+      "bytes": 2162,
+      "sha256": "a009fc10c05b7b1a517810cfa6f456096cf93f9475447d13f866ea2a99ad1e6c"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-retire-trace-20261207/fixed/tools/gc520/transport/visible/verify_visible.py",
+      "bytes": 5023,
+      "sha256": "3b8ebfc3800de806133c338dd2041b79ebc79eb7d4db326b3e9311e352504b26"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-retire-trace-20261207/fixed/tools/gc520/transport/visible/TRACE.md",
+      "bytes": 3057,
+      "sha256": "237983609d8e46f4a3e4892a81fd5c980c714cda0a4b4a39fb618a318355ca7c"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-retire-trace-20261207/fixed/tools/gc520/transport/visible/RETIREMENT-R2.md",
+      "bytes": 4984,
+      "sha256": "2c571ae57e540e220fd0f8043b8802d83011a92ad5f04cbfa660efd354917792"
+    },
+    {
+      "path": "agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/backend-drm/state-propose.c",
+      "bytes": 40441,
+      "sha256": "f0b163bb023d9a24ea07a2108ad1780426b6b85ccc064781549785fcf05042c3"
+    },
+    {
+      "path": "agent-mail/gc520-native-visible-retire-trace-20261207/fixed/tools/gc520/transport/visible/protocols/presentation-time.xml",
+      "bytes": 12890,
+      "sha256": "dffac93bcb2bb1d8c385e72b8a8c2c0d4d79a336866322f3ba886dce2b27b1e2"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -2209,5 +2264,96 @@
       "end_to_end_60fps_qualified": false,
       "hardware_and_numpy_oracle_context": "External actor reports byte-exact independent NumPy comparison, exit0, zero faults and healthy kiosk; saved records alone do not authenticate execution"
     }
-  ]
+  ],
+  "one_paused_g1_frame_wayland_presented_and_retired": true,
+  "visible_frame_captures": [
+    {
+      "label": "r1-retirement-stop",
+      "capture_sha256": "2d5847534c35146ee87d9499e5ac399afdbb24ff017c76c4d60a62329e9c6629",
+      "source_patch_sha256": "d4ed427ace7d7a6edfbc1f7beaf08cf8feb745ac7b13526d8bbbcf1d7c21ad13",
+      "client_elf_sha256": "a462b9915d6e682c24e17dcece3ba40c1947c9972b2de697e44724ccd07232a3",
+      "software_verdict": "STOP"
+    },
+    {
+      "label": "retire-trace",
+      "capture_sha256": "a009fc10c05b7b1a517810cfa6f456096cf93f9475447d13f866ea2a99ad1e6c",
+      "source_patch_sha256": "faaea518cc9056542591ccd78b7cbbb90d799d6311d2cef7caec5fcf14b68c2c",
+      "client_elf_sha256": "5aa5729db75f3f2ce0af14ed4b22fdbe779001f6a1cdfd66d3504c70a5fd47ed",
+      "software_verdict": "PASS"
+    }
+  ],
+  "visible_one_frame_scope": {
+    "case": 589825,
+    "bundle_path": "visible-captures.json",
+    "encoded_fixture_sha256": "71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4",
+    "decoded_reference_sha256": "cc6974a34c026fc41b80333a47be8fe119ae24399482f447fff0ca426fec7d6b",
+    "format": "XR24",
+    "modifier": "LINEAR",
+    "buffer_image": [
+      1920,
+      1080
+    ],
+    "buffer_transform": 1,
+    "buffer_transform_name": "90",
+    "configured_surface": [
+      1080,
+      1920
+    ],
+    "presented": 1,
+    "discarded": 0,
+    "kind": 15,
+    "kind_bits": [
+      "VSYNC",
+      "HW_CLOCK",
+      "HW_COMPLETION",
+      "ZERO_COPY"
+    ],
+    "refresh_ns": 16666666,
+    "zero_copy_scope": "Pinned Weston14.0.2 non-cursor DRM plane for this client update, not entire-pipeline zero CPU work or generic overlay composition",
+    "plane_identity_or_primary_vs_overlay_proven": false,
+    "retirement_order": [
+      "null-detach-and-sync",
+      "destroy-own-roles-and-surface-keep-buffer-and-backing",
+      "role-removal-sync",
+      "actual-buffer-release",
+      "destroy-buffer-and-final-sync",
+      "private-GPU-owner-producer-cleanup"
+    ],
+    "timing_clock": "Client CLOCK_MONOTONIC callback/request receipt, not server refcount or flip timing",
+    "receive_timing_deltas_ns": {
+      "hold": 8001574825,
+      "release_after_role_ack": 62423157,
+      "release_after_role_request_end": 63281750,
+      "release_to_final_sync": 596727
+    },
+    "last_server_busy_ref_identified": false,
+    "replacement_presentation_observed_by_client": false,
+    "raw_software_restored_pending_observer": true,
+    "actor_observer": {
+      "user_present": true,
+      "clean_fullscreen_gradient_seen": true,
+      "kiosk_returned_normal": true,
+      "corner_orientation_confirmed": false,
+      "evidence": "Claude message 20261207T083603-07657218; external report, not encoded by saved client feedback"
+    },
+    "framebuffer_or_master_control_by_client": false,
+    "original_weston_cog_untouched_reported_by_actor": true,
+    "zero_faults_reported_by_actor": true,
+    "r1_stays_failed": true,
+    "raw_actual_GPU_target_snapshots_available": false,
+    "streaming_qualified": false,
+    "sustained_cadence_qualified": false,
+    "overlays_qualified": false,
+    "end_to_end_60fps_qualified": false,
+    "generic_renderer_scanout_flag_unchanged_false": true,
+    "source_grounding": {
+      "weston_version": "14.0.2",
+      "zero_copy_source_path": "agent-mail/wayland-sdk-trixie-20261207/source/extracted/weston-14.0.2/libweston/backend-drm/state-propose.c",
+      "zero_copy_source_lines": [
+        1076,
+        1085
+      ],
+      "presentation_protocol_path": "agent-mail/gc520-native-visible-retire-trace-20261207/fixed/tools/gc520/transport/visible/protocols/presentation-time.xml"
+    }
+  }
 }
