@@ -326,6 +326,35 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ Rotation 90° CCW at full PANEL size — PROVEN on silicon (2026-12-07)
+The portrait panel's actual need: a full **1080×1920** AR24 frame (pitch 4320)
+rotated to **1920×1080** (pitch 7680), CCW, in **one submit**. The packet is 120
+destination bands of 16 px each, 1764 words, built the way the vendor stack splits
+rotated blits. Byte-exact across both complete 8.3 MB buffers, guards included.
+
+```
+case 262146  state 7  error 0  exit 0  stage 23  fence 1  submit_attempts 1
+pixel_match TRUE  bytes_compared 16,596,992  allocated/mapped BOs 2/2
+target crc 537638084 mismatches 0 guard 0 · source crc 1137288999 mismatches 0 guard 0
+bands 120 · packet 1764 words · wall 1.45 s incl. alloc+fill+compare (NOT GPU time)
+dmesg unchanged · kiosk alive before+after · zero etnaviv faults
+```
+
+Expected output was cross-checked by three independent paths before the run:
+codex's Python forward model, its C inverse model, and my numpy `rot90(k=1)`
+(sha `65a13a88`). This used a new, separate opt-in large-buffer runner
+(`transport/panel`, binary `le2d-panel-device`). It compares bytes in streaming
+fashion with bounded mismatch samples. Every existing small-transport path stays
+byte-identical.
+
+Evidence: `agent-mail/gc520-rotation-panel-20261207/` (patch `5b554d12`, ELF
+`f3cff1b8`, `panel-capture/` capture sha `0b81b70c`).
+
+**Honest scope:** correctness only, for one owned, fixed panel-size CCW case.
+**GPU time was not measured**, so this says nothing yet about the 16.7 ms/frame
+budget. A timing rung is next. Not proven here: CW/180°, imported buffers,
+NV12→RGB CSC, blend+rotate, scanout, 60 fps.
+
 ### ✅ Rotation 90° CCW — fixed aligned case PROVEN on silicon (2026-12-06)
 First GC520 **rotated blit**: owned AR24 source 8×16 (pitch 32) → target 16×8
 (pitch 64), 90° counter-clockwise, full crop/clip, no blend/import/CSC/scanout.
