@@ -326,6 +326,48 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ NV12→RGB CSC — PROVEN: primary pre-capture prediction byte-exact (2026-12-07)
+This was a new, unseen 32×8 boundary fixture with 256 distinct YUV triplets.
+228 were out of the nominal range, covering 0…15, 236/241…255 and 254/255, and
+28 were nominal. It also included targeted pixels to tell rounding bias 128 from
+129 and 127. The **primary** prediction was frozen before capture as the input
+clamp followed by the q8 transform, and it matched **exactly**:
+
+```
+case 327684  state 7  error 0  exit 0  cleanup 0  fence 1  pixel_match TRUE
+source crc 1013582537 · target crc 3441560614 (== frozen primary) · 0/4096 diffs
+dmesg unchanged · kiosk alive before+after · zero etnaviv faults
+```
+
+**The GC520's BT.601 YUV→RGB arithmetic, as proven on silicon:**
+
+```
+Y' = clamp(Y, 16, 235)      U' = clamp(U, 16, 240)      V' = clamp(V, 16, 240)
+R  = clamp((298·(Y'−16) + 410·(V'−128)                 + 128) >> 8)
+G  = clamp((298·(Y'−16) − 101·(U'−128) − 209·(V'−128)  + 128) >> 8)
+B  = clamp((298·(Y'−16) + 519·(U'−128)                 + 128) >> 8)
+```
+
+This differs from the textbook q8 BT.601 table (409/100/208/516) in its chroma
+coefficients. It also clamps inputs to the legal range before conversion. No
+coefficient table exists in `libGAL.so`, so the coefficients are most likely fixed
+in silicon. Both points are undocumented and worth upstreaming.
+
+How it was reached, step by step, all evidence preserved:
+1. Smoke STOP: R/B off by 1 LSB.
+2. Chroma-matrix diagnostic: centre 128, unique coefficient fit.
+3. Unseen STOP: the primary failed only on raw-stress rows, but it matched a
+   pre-capture `clampBoth` alternative.
+4. This primary PASS.
+
+Evidence: `agent-mail/gc520-csc-clamp-boundary-20261207/` (patch `e4778d85`, ELF
+`59aa40da`, `bnd-capture/` capture sha `850cd861`).
+
+**Scope:** owned linear NV12, one unblended draw, 32×8. Not proven here:
+imported or VPU-decoded frames, chroma interpolation and siting beyond this
+fixture, rotation or scaling combined with CSC, panel-size CSC, timing, scanout,
+60 fps.
+
 ### 🟥→🟡 Unseen-fixture CSC prediction — STOP; input-range clamp found (2026-12-07)
 The q8 model below was frozen **before** capture on a new pseudo-random 32×8
 fixture: seed `0x43534337`, 62 distinct UV pairs, and codes covering 0…255 in Y,
