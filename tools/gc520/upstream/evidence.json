@@ -301,6 +301,41 @@
       "path": "agent-mail/gc520-rotation-static-20261206/ghidra-geometry-report.json",
       "bytes": 4751,
       "sha256": "7708f8365ee72597306179fb837e391adb04f9f90a41a0c2cb53ad30106eb5f8"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-panel-20261207/HANDOFF.md",
+      "bytes": 8236,
+      "sha256": "b54bb8938574e856bc37d9df8410d1c4304f546f1577f881b4bdfd84aa9389cc"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-panel-20261207/PANEL-manifest.json",
+      "bytes": 6330,
+      "sha256": "3ad473055271b8b52b4a8da0f11354237aa3b53e221e087acdfd424a1f0ea413"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-panel-20261207/panel-capture/capture-clean.json",
+      "bytes": 910,
+      "sha256": "0b81b70cff9558a9d72912e229908dcbd2372d1ea37c02f7e139e29d1f3fff3b"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-panel-20261207/verify_panel.py",
+      "bytes": 3131,
+      "sha256": "95fb3496856a3b882f15702e6ebc2a521d15a869fa785cac6282e15487979653"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-panel-20261207/expected-source.bin",
+      "bytes": 8298496,
+      "sha256": "12e2e414c66e6169e7d2fd9e141eb8ee33b7d106bd52080c6f16bfcac9cb9b55"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-panel-20261207/expected-target.bin",
+      "bytes": 8298496,
+      "sha256": "65a13a88f2302282f26bb5154003f82d6701c1e449ea108d191b1400bdd3a68c"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-panel-20261207/fixed/tools/gc520/transport/panel/vectors.py",
+      "bytes": 1833,
+      "sha256": "c36ced82e1fd3d216b2d772ce3677fb6ba4c9f3e398e62a977e65b05003f0cf2"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -527,6 +562,128 @@
         "vendor_code_or_decompilation_shipped": false,
         "audited_organizational_clean_room_claim": false,
         "implemented_code": "Independent harness/oracles and public register definitions; no linked/compiled vendor implementation"
+      }
+    }
+  ],
+  "owned_ar24_1080x1920_ccw_copy_qualified": true,
+  "owned_panel_rotation_captures": [
+    {
+      "case": 262146,
+      "capture_sha256": "0b81b70cff9558a9d72912e229908dcbd2372d1ea37c02f7e139e29d1f3fff3b",
+      "scope": "ONE fixed owned AR24 1080x1920/pitch4320 ->1920x1080/pitch7680 CCW banded RAM case, no blending",
+      "verification_model": "saved-streaming-result-and-regenerated-expected-buffers",
+      "raw_actual_snapshots_available": false,
+      "actual_buffer_sha256_retained": false,
+      "gpu_timing_measured": false,
+      "geometry": {
+        "source_physical": [
+          1080,
+          1920
+        ],
+        "source_pitch": 4320,
+        "target_physical": [
+          1920,
+          1080
+        ],
+        "target_pitch": 7680,
+        "plane_offsets": 64,
+        "image_bytes_each": 8294400,
+        "allocation_bytes_each": 8298496,
+        "prefix_guard_bytes": 64,
+        "tail_guard_bytes": 4032,
+        "bands": 120,
+        "band_width": 16,
+        "rotation": "CCW /270 clockwise",
+        "source_angle_field": 4,
+        "target_angle_field": 0,
+        "kernel_relocations": [
+          188,
+          196
+        ]
+      },
+      "streaming_result": {
+        "case": 262146,
+        "state": 7,
+        "error": 0,
+        "cleanup_error": 0,
+        "stage": 23,
+        "core": 1,
+        "model": 1312,
+        "revision": 21313,
+        "product": 20994,
+        "customer": 0,
+        "eco": 0,
+        "features": [
+          3761012426,
+          3912867583,
+          4263490267,
+          3472818304,
+          268435461,
+          0,
+          131072,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_match": true,
+        "fence_checked": true,
+        "fence_status": 1,
+        "bytes_compared": 16596992,
+        "submit_attempts": 1,
+        "requested_allocation_bytes_each": 8298496,
+        "allocated_bos": 2,
+        "mapped_bos": 2,
+        "bands": 120,
+        "packet_words": 1764,
+        "scanout": false,
+        "gpu_qualified": false,
+        "expected_source_crc32": 1137288999,
+        "expected_target_crc32": 537638084,
+        "views": [
+          {
+            "role": "target",
+            "bytes": 8298496,
+            "crc32": 537638084,
+            "match": true,
+            "fini_error": 0,
+            "mismatches": 0,
+            "guard_mismatches": 0,
+            "samples": []
+          },
+          {
+            "role": "source",
+            "bytes": 8298496,
+            "crc32": 1137288999,
+            "match": true,
+            "fini_error": 0,
+            "mismatches": 0,
+            "guard_mismatches": 0,
+            "samples": []
+          }
+        ]
+      },
+      "recorded_actor_artifact": {
+        "patch_sha256": "5b554d122f7da37d529d47f282899ea745472300c16073d24540db0f8259f2f3",
+        "elf_sha256": "f3cff1b8d6cac54b930a96f176fe4df756c795178e19c2e73769e03ffa0f5ca7",
+        "local_artifact_bytes_verified_offline": true,
+        "runtime_staging_provenance": "external actor evidence; saved-data validation does not independently prove it"
+      },
+      "expected_buffers": {
+        "source": {
+          "bytes": 8298496,
+          "sha256": "12e2e414c66e6169e7d2fd9e141eb8ee33b7d106bd52080c6f16bfcac9cb9b55",
+          "crc32": 1137288999,
+          "role": "expected synthetic buffer, not actual GPU readback snapshot"
+        },
+        "target": {
+          "bytes": 8298496,
+          "sha256": "65a13a88f2302282f26bb5154003f82d6701c1e449ea108d191b1400bdd3a68c",
+          "crc32": 537638084,
+          "role": "expected synthetic buffer, not actual GPU readback snapshot"
+        }
       }
     }
   ]

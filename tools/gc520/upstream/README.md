@@ -49,6 +49,19 @@ vendor implementation or decompilation is packaged. The prior clean-room
 provenance limits below still apply. No imported rotation, CSC, panel-size,
 scanout, renderer or 60 fps capability follows from this fixed RAM case.
 
+`panel-rotation-result.json` records one fixed owned AR24 full-frame CCW case:
+1080x1920/pitch4320 -> 1920x1080/pitch7680, one submit with 120 16-pixel bands
+and 1764 packet words. Capture SHA256 is
+`0b81b70cff9558a9d72912e229908dcbd2372d1ea37c02f7e139e29d1f3fff3b`.
+The pinned runner reports complete byte comparisons across both BOs, including
+guards (16,596,992 B total), with zero mismatches. **No raw GPU-written frame
+snapshots were retained.** `test_panel_rotation.py` validates saved result
+fields and regenerates the expected source/CCW target, checking their frozen
+hashes and CRCs. Expected-byte hashes are not hashes of captured actual BOs;
+offline validation cannot independently replay the reported GPU-byte equality.
+No GPU timing was measured. Correctness for this tuple does not establish
+throughput/60 fps, other angles/geometry, imports, CSC, blend+rotate or scanout.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static

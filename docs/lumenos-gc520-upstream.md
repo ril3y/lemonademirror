@@ -1,7 +1,8 @@
 # GC520 upstream evidence and product integration plan
 
 This is the offline parallel lane, initially at evidence revision `d13c8a8`,
-with the A2b3 allocator and fixed owned-rotation results recorded below. It
+with the A2b3 allocator and fixed owned-rotation results recorded below,
+including the panel-size streaming comparison. It
 packages already-recorded results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
@@ -153,8 +154,52 @@ static-analysis provenance does not claim an audited organizational clean-room
 separation. Static analysis by itself was a prediction; the recorded byte-exact
 run supplies the direction evidence for this fixed geometry.
 
+### Fixed owned panel-size CCW rotation: streaming comparison
+
+Case 262146 extends correctness to one owned full-frame AR24 RAM tuple:
+source 1080x1920/pitch4320 -> target 1920x1080/pitch7680, byte64 offsets,
+full origin-zero crop/clip, no blend. The fixed command contains 120 destination
+X bands of 16 pixels, 1764 words in **one submit**, source-angle field4 and
+destination0. Both BOs are 8,298,496 B: 8,294,400 B of image plus a 64 B prefix
+and 4032 B tail guard. They are owned cached allocations, not imported buffers.
+
+The actor records exit 0, state 7, fence status 1, errors 0, pixel_match true,
+zero kernel faults and a healthy kiosk. After known completion, the pinned
+runner reports comparison of all **16,596,992 B** from both BOs inside balanced
+CPU read epochs: zero mismatches, zero guard mismatches and no FINI errors.
+This is a complete-byte comparison reported by the runner, not a CRC-only test.
+
+**Evidence format matters:** this run retains scalar streaming-comparison
+results, not raw 8 MB GPU-written snapshots. Offline replay checks the saved
+result and independently regenerates expected buffers; it cannot independently
+recompare actual GPU bytes after the fact. The source/target SHA256s below are
+the frozen **expected** buffers, not retained hashes of actual readbacks.
+The actor's independent NumPy oracle matched that target before the run; the
+portable package additionally reconstructs it with CPU forward pixel placement.
+
+| Identity | SHA256 |
+| --- | --- |
+| Saved streaming result | `0b81b70cff9558a9d72912e229908dcbd2372d1ea37c02f7e139e29d1f3fff3b` |
+| Full source patch | `5b554d122f7da37d529d47f282899ea745472300c16073d24540db0f8259f2f3` |
+| Separate panel runner ELF | `f3cff1b8d6cac54b930a96f176fe4df756c795178e19c2e73769e03ffa0f5ca7` |
+| Expected source, CRC32 1137288999 | `12e2e414c66e6169e7d2fd9e141eb8ee33b7d106bd52080c6f16bfcac9cb9b55` |
+| Expected target, CRC32 537638084 | `65a13a88f2302282f26bb5154003f82d6701c1e449ea108d191b1400bdd3a68c` |
+
+Original evidence: `agent-mail/gc520-rotation-panel-20261207/` and
+`panel-capture/capture-clean.json`. The standalone `le2d-panel-device` is a
+different artifact from the earlier small `le2d-ram-device`. Local source,
+ELF, capture and expected-buffer identities were checked as files only;
+actor staging, process exit, kernel-health and display observations remain
+external to saved-result verification. No vendor implementation is added.
+
+No GPU timing was measured: one successful submit and a fence deadline do not
+establish frame time, sustained throughput or 60 fps. CW/180, arbitrary/wider/
+unaligned/cropped geometry, imported rotation, CSC, blend+rotate, KMS scanout
+and compositor integration remain unqualified. This was full panel-size RAM
+correctness, not a panel takeover or display presentation.
+
 The image-receipt plan's earlier rotation-unavailable snapshot is historical;
-only this specific diagnostic tuple advances. Generic/combined rotation,
+only the specific diagnostic tuples above advance. Generic/combined rotation,
 decoded VPU/NV12 import, pitch/modifier/plane handling, CSC,
 scanout/retirement, compositor integration and sustained 60 fps remain separate
 rungs. Existing [whole-frame acceleration ownership](lumenos-compositor-design.md)
