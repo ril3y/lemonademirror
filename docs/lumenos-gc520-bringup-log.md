@@ -88,11 +88,80 @@ confined to drawn pixels, source perfect). Live identity during capture:
 model 1312 / rev 21313 / product 20994 / customer 0; panel undisturbed, zero
 kernel faults. Capture + analysis: `agent-mail/gc520-over-diagnostic-20261206/over-capture-20261206/`.
 
-**Resolution in progress:** correct the oracle to model the GC520's **truncation**
-(a rigorous arithmetic fix, not a tolerance band) and re-require byte-exact match.
-codex is running its exact-full-byte model-matcher against the captured
-`actual-target` (sha `23dc7e8a…`) to confirm truncation reproduces all 15 deltas.
-If it does, alpha-over is **proven correct** and the ladder is unblocked.
+**Resolution:** a second, independent **matrix capture** (768 px = all 256 source
+alphas × dest-alpha {86,254,255}, same offscreen OVER op) was run to pin the
+*general* arithmetic rather than fit one frame. It disproved the simple
+single-frame guesses and nailed the real rule — see below.
+
+#### GC520 2D premultiplied OVER — measured blend arithmetic (undocumented corner)
+
+Empirically measured from silicon (GC520 rev 0x5341), not from the vendor blob.
+Factor state (confirmed both from our packet and by disassembling vendor
+`libGAL.so`: PorterDuff index 2 → factors 1/3): `ALPHA_CONTROL=1`,
+`ALPHA_MODES=0x31000000` = source **ONE**, dest **INVERSED (1−As)**. So
+`out = S + D·(1−As)` per channel, source premultiplied. The open question was
+only the fixed-point **quantization**, which the vendor never documents:
+
+- **Color channels (B, G, R) — SOLVED, 0 mismatches / 2304 color bytes on the
+  768-px matrix:**
+  ```
+  out_c = min(255, S_c + (D_c · (256 − (As + (As>>7)))) >> 8)
+  ```
+  The inverse-alpha coefficient uses the **8→9-bit expansion** `256−(As+(As>>7))`
+  (which maps 255→256), then a truncating `>>8` (÷256) — **not** `(255−As)` nor
+  a `÷255`. For As<128 the coefficient is `(255−As)+1`; for As≥128 it equals
+  `255−As`. Unity endpoints fall out exactly (As=0 ⇒ coeff 256 ⇒ +D_c; As=255 ⇒
+  coeff 0). This is the single rule (of four independently-checked candidates)
+  that survives the *independent* matrix, so it generalizes — it is not a
+  12-pixel coincidence.
+- **Premultiplication quirk (document, do NOT clamp):** this rule produces
+  `RGB > A by 1` on some valid premultiplied inputs (≈3917/65536 (a,d) pairs,
+  max excess 1) — e.g. src `(2,1,0,2)` dst `(128,64,0,128)` → `(129,64,0,128)`.
+  The matrix is ground truth and the hardware matches the expanded rule exactly
+  in those cases, so this is a **genuine GC520 quantization artifact**, not a
+  model error. A correct etnaviv/Mesa model must reproduce it, not "fix" it.
+- **Alpha channel — SOLVED (0 mismatches on both the 768-px matrix and the
+  12-px legacy capture):** the alpha transfer runs entirely in the *expanded*
+  9-bit domain and then compresses:
+  ```
+  q     = E(As) + ((E(D_A) · (256 − E(As))) >> 8)      with E(x) = x + (x>>7)
+  out_A = min(255, q − (1 if q ≥ 128 else 0))
+  ```
+  The `q ≥ 128 ⇒ −1` compression step is exactly the one-LSB droop first seen
+  as 64 residual px (all dest-alpha 86, source-alpha ∈ [64,169]) when the alpha
+  channel was mis-modelled as plain `floor255`.
+
+Full measured rule (both channels), E(x)=x+(x>>7), coeff = 256−E(As):
+```
+RGB:   out_c = min(255, S_c + ((D_c · coeff) >> 8))
+ALPHA: q = E(As) + ((E(D_A) · coeff) >> 8);  out_A = min(255, q − (q≥128))
+```
+Independently derived and cross-checked by both agents: **0 mismatches across
+all 3072 matrix color+alpha bytes and all 48 legacy bytes.**
+
+**Honest status of the rule:** it is a *fitted* model validated on two captures
+whose dest-alpha only took values {86, 254, 255}. Before it is declared the
+unique silicon rule, a complementary fixture (all 256 dest-alphas at a few
+fixed source-alphas) will test the alpha transfer on independent dest-alpha —
+in progress. The expansion/compression form is standard hardware practice, but
+we assert only what the captures prove.
+- **Vendor lead — `COLOR_MULTIPLY_MODES` (0x12d0) bit 21 (`0x00200000`):** the
+  `libGAL.so` internal emitter ORs this bit in even when the four explicit
+  multiply modes are 0; our packet writes 0. The bit is **absent from the open
+  rnndb register definition** (etnaviv). Semantics unknown — a prime suspect for
+  the alpha rounding-mode / the mid-alpha droop, since we drove the hardware
+  *without* it. Not yet confirmed; not a safe register mutation until decoded.
+
+Evidence: `agent-mail/gc520-over-matrix-20261206/` (capture, `matrix-analysis/`,
+three frozen model predictions) and `agent-mail/gc520-vendor-static-20261206/`
+(libGAL static-RE findings). Capture was offscreen on `renderD128`, panel
+undisturbed, zero kernel faults.
+
+**Status:** both-channel blend rule measured and cross-confirmed byte-exact on
+two independent captures. One validation fixture (dense dest-alpha) remains
+before declaring it the unique silicon rule; on that confirmation the oracle is
+corrected to this measured rule and alpha-over is declared **proven**,
+unblocking A2.
 
 ### ⬜ A2 — DMA-BUF / PRIME import — not started
 The leverage step: lets the GC520 operate on buffers it did **not** allocate —
