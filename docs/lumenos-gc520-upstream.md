@@ -679,6 +679,71 @@ scanout, presentation, overlays or end-to-end 60fps. The broad retained-target
 streaming and generic renderer flags remain false; the narrow positive records
 only this measured host-latency case. GC600/default readiness is unchanged.
 
+### Private mxsfb foreign destination: owner-side RAM readback
+
+Case 524289 writes the unchanged **1774-word/120-band NV12 CSC+CCW packet**
+into a new private **mxsfb-drm dumb object**, exported by its owner through
+PRIME and imported into etnaviv as the foreign destination. The source is the
+previously qualified synthetic **owned** 1080x1920 NV12 pattern (c571f439),
+not a decoded G1 source. There is one submit, one owner allocation/export,
+one destination import and one owned source allocation; no owned RGB target
+or CPU RGB upload/fallback is used.
+
+| Extent | Recorded value |
+| --- | ---: |
+| Owner dumb geometry | 1920x1081, 32bpp |
+| Pitch | 7680 B |
+| Logical dumb size | 8,302,080 B |
+| Exported/mapped extent | 8,302,592 B |
+| Active AR24 image | 1920x1080, offset 64, 8,294,400 B |
+| Guard bytes | 64 prefix + 8128 suffix = 8192 B |
+| Owned source comparison | 8,298,496 B |
+| Total reported comparison coverage | 16,601,088 B |
+
+The logical dumb size and page-rounded exported extent are intentionally
+separate. The extra row and offset 64 are part of this guarded RAM experiment;
+no framebuffer format/offset acceptance follows from dumb allocation alone.
+The recorded owner node was `/dev/dri/card1`; that is historical evidence,
+not a runtime node-selection rule for an image or renderer.
+
+After the known successful fence, the runner reads the complete target through
+**the owner's MAP_DUMB mapping**, within balanced DMA_BUF_SYNC READ epochs and
+full-system CPU ordering barriers. The foreign target is never mapped or
+CPU_PREP'd through etnaviv. Target initialization similarly uses the owner's
+WRITE epoch; only the owned source uses etnaviv cached CPU_PREP/FINI.
+Successful SYNC by itself does not establish cache maintenance: the staged
+exporter has no CPU begin/end callbacks. The owner-side full comparison is
+the concrete evidence, not an assumption that generic SYNC flushes a WC map.
+
+The saved report records target CRC **769486069**, source CRC 1748131220,
+zero mismatches/guard changes, source unchanged and clean epochs/cleanup.
+The actor reports exit0, zero kernel faults and a healthy kiosk. No raw actual
+GPU target snapshots are retained; the exact-byte comparison is a pinned-runner
+report. Host tests independently regenerate the expected source and CSC/CCW
+image, extend its guard tail by 4096 bytes and verify expected full-buffer SHA/CRC.
+These expected digests are not hashes of retained actual GPU snapshots.
+
+| Identity | SHA256 |
+| --- | --- |
+| Saved foreign-destination result | `49cea95a93c8fa86ea6218dd13d22a397050d9bc251e344bb413516419b4fc39` |
+| Full source patch | `64e6cac33743184f89c931b956bef1bafaf0528f4b03587feb6ba17b42e05e9c` |
+| Runner ELF | `fc294660f05002b312904591547b7d9d5ccdb33c9b206bf31d88dad72a88aeff` |
+| Expected owned source | `c571f4394fd4911cda200b5e78cdbad6dde4d6e630c625f7c3ed80daeec67948` |
+| Expected foreign target, including guards | `eff49bf0d0cc7f08e54047729ca2349f15a7b9121c557c978f140dbe07f9298a` |
+
+Evidence is in `agent-mail/gc520-mxsfb-destination-20261207/`, including
+`verify_destination.py`. Staged source grounding describes the reviewed 6.18.60
+helper, not exact provenance of the running legacy dirty kernel. DMA-address
+contiguity does not prove physical CMA backing; this API/result is not used
+to assert physical contiguity.
+
+There were **no framebuffer, plane, CRTC or master-control operations**.
+This qualifies only one RAM foreign-destination tuple. It does not recombine
+the decoded-source path, register a framebuffer, establish scanout/presentation,
+measure timing or prove 60fps. Future framebuffer acceptance, display-owner
+coordination, consumer retirement/restoration and decoded streaming remain
+separate rungs. GC600/default readiness and the image bake plan are unchanged.
+
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,
 generic decoded streaming/pool lifetime, general pitch/modifier/plane handling, generic CSC/layout combinations,

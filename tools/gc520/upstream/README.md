@@ -208,6 +208,24 @@ identities/21 reuse events. Corpus bytes and frozen contract are reused,
 not replaced. The narrow retained-target host-latency flag is independent of
 the still-false generic streaming qualification; GC600/default stays unchanged.
 
+`mxsfb-destination-result.json` records case 524289: the known synthetic
+owned NV12 source and unchanged fused CSC/CCW packet write a private exported
+mxsfb-drm dumb buffer imported as the foreign destination. Owner geometry is
+1920x1081/pitch 7680, logical size 8,302,080 vs exported extent 8,302,592 B;
+active 1920x1080 starts at offset 64, leaving 8192 guarded bytes. Owner-side
+full readback in READ sync epochs matches CRC 769486069 with zero mismatches,
+and the owned source is unchanged. Generic DMA_BUF_SYNC success alone is not
+cache-maintenance proof; target mapping/readback uses the owner, never etnaviv
+CPU_PREP/importer mapping. `test_mxsfb_destination.py` checks records and
+regenerates expected source/target bytes, not retained actual GPU snapshots.
+The extra 4096-byte tail remains guard data.
+
+This is RAM foreign-destination correctness only, with synthetic owned source,
+not recombination with the decoded producer. Physical CMA contiguity is not
+inferred. No framebuffer/plane/CRTC/master operation occurred, so framebuffer
+acceptance, timing, scanout, presentation and 60fps remain unqualified. The
+recorded card1 path is evidence, not a runtime selector. No renderer activation.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static

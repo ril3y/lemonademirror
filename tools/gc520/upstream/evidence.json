@@ -571,6 +571,31 @@
       "path": "agent-mail/gc520-stream-timing-20261207/timing-capture/pure-stdout.json",
       "bytes": 34619,
       "sha256": "d7adac33bec050bc71e34ec77f3078708a69519cabb984762371428ef69538fc"
+    },
+    {
+      "path": "agent-mail/gc520-mxsfb-destination-20261207/HANDOFF.md",
+      "bytes": 4708,
+      "sha256": "7b554fbe3af7a75ff1ade8c2164aa8bfae2171589dec9444224b1cda5649547a"
+    },
+    {
+      "path": "agent-mail/gc520-mxsfb-destination-20261207/DESTINATION-manifest.json",
+      "bytes": 7068,
+      "sha256": "cf1908a61c141c33cb14d7541c3f67dc9c61b4c5aa52ec8184e0f77121d04b1f"
+    },
+    {
+      "path": "agent-mail/gc520-mxsfb-destination-20261207/fixture-hashes.json",
+      "bytes": 322,
+      "sha256": "5995dbf560a8216618f3bb54903d1b34fda385fdec6998f6904f1f50a4703af2"
+    },
+    {
+      "path": "agent-mail/gc520-mxsfb-destination-20261207/verify_destination.py",
+      "bytes": 3554,
+      "sha256": "0b5cd13850ee9db70c5dc83a649fc002697843308a96fe7c658ee835ea07066b"
+    },
+    {
+      "path": "agent-mail/gc520-mxsfb-destination-20261207/mxsfb-capture/pure-stdout.json",
+      "bytes": 1311,
+      "sha256": "49cea95a93c8fa86ea6218dd13d22a397050d9bc251e344bb413516419b4fc39"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -2007,6 +2032,90 @@
       "presentation_measured": false,
       "overlays_qualified": false,
       "end_to_end_60fps_qualified": false
+    }
+  ],
+  "one_owned_nv12_mxsfb_foreign_destination_ram_qualified": true,
+  "mxsfb_destination_captures": [
+    {
+      "case": 524289,
+      "capture_path": "mxsfb-destination-result.json",
+      "capture_sha256": "49cea95a93c8fa86ea6218dd13d22a397050d9bc251e344bb413516419b4fc39",
+      "scope": "One synthetic owned NV12 source, unchanged fused CSC/CCW into private mxsfb-drm exported dumb object; owner-side full RAM readback only",
+      "patch_sha256": "64e6cac33743184f89c931b956bef1bafaf0528f4b03587feb6ba17b42e05e9c",
+      "elf_sha256": "fc294660f05002b312904591547b7d9d5ccdb33c9b206bf31d88dad72a88aeff",
+      "owner_driver": "mxsfb-drm",
+      "recorded_owner_node": "/dev/dri/card1",
+      "node_is_historical_evidence_not_runtime_selector": true,
+      "geometry": {
+        "dumb_width": 1920,
+        "dumb_height": 1081,
+        "bpp": 32,
+        "pitch": 7680,
+        "logical_size": 8302080,
+        "exported_bytes": 8302592,
+        "active_image": [
+          1920,
+          1080
+        ],
+        "active_offset": 64,
+        "active_bytes": 8294400,
+        "guard_bytes": 8192,
+        "guard_prefix_bytes": 64,
+        "guard_suffix_bytes": 8128,
+        "source_owned_nv12": [
+          1080,
+          1920
+        ],
+        "source_pitches": [
+          1088,
+          1088
+        ],
+        "source_y_offset": 256,
+        "source_uv_offset": 2093056,
+        "source_bytes": 8298496
+      },
+      "expected_buffers": {
+        "target": {
+          "sha256": "eff49bf0d0cc7f08e54047729ca2349f15a7b9121c557c978f140dbe07f9298a",
+          "crc32": 769486069,
+          "bytes": 8302592
+        },
+        "source": {
+          "sha256": "c571f4394fd4911cda200b5e78cdbad6dde4d6e630c625f7c3ed80daeec67948",
+          "crc32": 1748131220,
+          "bytes": 8298496
+        }
+      },
+      "readback": {
+        "owner_mapping": true,
+        "target_importer_mapped": false,
+        "target_importer_cpu_prep_used": false,
+        "write_epochs": 1,
+        "read_epochs": 1,
+        "full_system_cpu_barriers_in_reviewed_owner_adapter": true,
+        "successful_sync_alone_is_not_cache_maintenance_proof": true,
+        "known_fence_before_readback": true,
+        "reported_compared_bytes": 16601088,
+        "raw_actual_snapshots_available": false,
+        "actual_buffer_sha256_retained": false
+      },
+      "submit_count": 1,
+      "packet_words": 1774,
+      "bands": 120,
+      "source_allocations": 1,
+      "owner_allocations": 1,
+      "prime_exports": 1,
+      "prime_imports": 1,
+      "physical_cma_contiguity_proven": false,
+      "staged_source_is_exact_live_dirty_kernel_provenance": false,
+      "decoded_producer_recombined": false,
+      "framebuffer_created": false,
+      "display_control_requested": false,
+      "timing_measured": false,
+      "scanout": false,
+      "presentation_measured": false,
+      "end_to_end_60fps_qualified": false,
+      "runtime_identity_faults_and_kiosk_context": "External actor plus reviewed runner; saved report alone cannot independently authenticate hardware execution"
     }
   ]
 }
