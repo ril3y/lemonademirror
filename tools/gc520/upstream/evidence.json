@@ -421,6 +421,36 @@
       "path": "agent-mail/gc520-csc-rotate-owned-20261207/verify_joint.py",
       "bytes": 3301,
       "sha256": "ff0db660ddfa16807d93e7f7603cb466d0586d5fc3daa3e441c07ab0eba18e78"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-panel-20261207/HANDOFF.md",
+      "bytes": 7578,
+      "sha256": "3763cc0a3477c4b866476d0a88d95e423d53333f272c53fac51469dd4994366f"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-panel-20261207/PANEL-manifest.json",
+      "bytes": 9167,
+      "sha256": "6b2c0353bce7a5b8831865e12dd7bdf97b8bf2e65156939ed99dfdbced29e886"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-panel-20261207/cpanel-capture/pure-stdout.json",
+      "bytes": 912,
+      "sha256": "bbe7042d063d733a97d31064e4bdb6d5b5e731030f50562e6dc87a9cc4ddf860"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-panel-20261207/verify_panel.py",
+      "bytes": 3145,
+      "sha256": "d9b0aea1985ecba8a4532a659c4148a8ea82f58b93fb563b0b19a2006ae7e39c"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-panel-20261207/expected-source.bin",
+      "bytes": 8298496,
+      "sha256": "c571f4394fd4911cda200b5e78cdbad6dde4d6e630c625f7c3ed80daeec67948"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-panel-20261207/expected-target.bin",
+      "bytes": 8298496,
+      "sha256": "57e7555790eb009194a4ca71d46e92260ab540a670585562a5b4709b45ac3b94"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -1117,6 +1147,164 @@
         "runtime_staging_and_fault_health_provenance": "external actor evidence; not independently established by saved-byte replay"
       },
       "cpu_reconstruction": "Measured clamped601 CSC per source sample then forward CCW(x,y)=(y,31-x); no assertion about GPU internal passes"
+    }
+  ],
+  "owned_nv12_1080x1920_ccw_csc_qualified": true,
+  "panel_joint_csc_rotation_captures": [
+    {
+      "case": 393218,
+      "capture_sha256": "bbe7042d063d733a97d31064e4bdb6d5b5e731030f50562e6dc87a9cc4ddf860",
+      "scope": "ONE fixed owned linear NV12 1080x1920 physical width1080/pitch1088 ->AR24 1920x1080/pitch7680 CSC+CCW RAM correctness",
+      "verification_model": "saved-streaming-result-and-regenerated-expected-buffers",
+      "raw_actual_snapshots_available": false,
+      "actual_buffer_sha256_retained": false,
+      "timing_measured": false,
+      "geometry": {
+        "source_format": "NV12 linear owned",
+        "source_visible_physical": [
+          1080,
+          1920
+        ],
+        "Y_offset": 256,
+        "UV_offset": 2093056,
+        "source_pitches": [
+          1088,
+          1088
+        ],
+        "source_active_bytes": 3110400,
+        "source_padded_end": 3137536,
+        "source_guards_padding_tail_bytes": 5188096,
+        "target_format": "AR24 linear owned",
+        "target_physical": [
+          1920,
+          1080
+        ],
+        "target_offset": 64,
+        "target_pitch": 7680,
+        "target_active_bytes": 8294400,
+        "target_guards_bytes": 4096,
+        "BO_bytes_each": 8298496,
+        "compare_total_bytes": 16596992,
+        "allocation_size_reused_from_qualified_heap": true,
+        "allocation_compared_bytes_are_NOT_GPUtraffic": true,
+        "semantic_rotation": "CCW90/source270clockwise",
+        "source_angle_field": 4,
+        "destination_angle_field": 0,
+        "bands": 120,
+        "band_width": 16,
+        "packet_words": 1774,
+        "draw_count": 120,
+        "submit_count": 1,
+        "kernel_relocations": [
+          {
+            "submit_offset": 188,
+            "BO": "source",
+            "offset": 256
+          },
+          {
+            "submit_offset": 196,
+            "BO": "target",
+            "offset": 64
+          },
+          {
+            "submit_offset": 204,
+            "BO": "source",
+            "offset": 2093056
+          }
+        ],
+        "SRC_CONFIG": "0x11000000",
+        "PE_CONTROL": 0,
+        "pitch_factor_states": {
+          "0x12980": 1088,
+          "0x129a0": 1088
+        },
+        "source_width_is_NOT_padded_pitch": true,
+        "physical_internal_pass_count_proven": false
+      },
+      "streaming_result": {
+        "case": 393218,
+        "state": 7,
+        "error": 0,
+        "cleanup_error": 0,
+        "stage": 23,
+        "core": 1,
+        "model": 1312,
+        "revision": 21313,
+        "product": 20994,
+        "customer": 0,
+        "eco": 0,
+        "features": [
+          3761012426,
+          3912867583,
+          4263490267,
+          3472818304,
+          268435461,
+          0,
+          131072,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_match": true,
+        "fence_checked": true,
+        "fence_status": 1,
+        "bytes_compared": 16596992,
+        "submit_attempts": 1,
+        "requested_allocation_bytes_each": 8298496,
+        "allocated_bos": 2,
+        "mapped_bos": 2,
+        "bands": 120,
+        "packet_words": 1774,
+        "scanout": false,
+        "gpu_qualified": false,
+        "expected_source_crc32": 1748131220,
+        "expected_target_crc32": 3052559025,
+        "views": [
+          {
+            "role": "target",
+            "bytes": 8298496,
+            "crc32": 3052559025,
+            "match": true,
+            "fini_error": 0,
+            "mismatches": 0,
+            "guard_mismatches": 0,
+            "samples": []
+          },
+          {
+            "role": "source",
+            "bytes": 8298496,
+            "crc32": 1748131220,
+            "match": true,
+            "fini_error": 0,
+            "mismatches": 0,
+            "guard_mismatches": 0,
+            "samples": []
+          }
+        ]
+      },
+      "expected_buffers": {
+        "source": {
+          "bytes": 8298496,
+          "sha256": "c571f4394fd4911cda200b5e78cdbad6dde4d6e630c625f7c3ed80daeec67948",
+          "crc32": 1748131220,
+          "role": "Frozen expected buffer; no raw actual GPU readback snapshot retained"
+        },
+        "target": {
+          "bytes": 8298496,
+          "sha256": "57e7555790eb009194a4ca71d46e92260ab540a670585562a5b4709b45ac3b94",
+          "crc32": 3052559025,
+          "role": "Frozen expected buffer; no raw actual GPU readback snapshot retained"
+        }
+      },
+      "recorded_actor_artifact": {
+        "patch_sha256": "cb736b3a7abfd4f916aeb4d0dc2eb011a263f6d5fae83cc0290a41490d63b029",
+        "elf_sha256": "149dd11661f8b761fd3fe28d8f3f9c6e154978439fafe966b411a4fea97449c3",
+        "local_bytes_verified_offline": true,
+        "runtime_staging_and_fault_health_provenance": "external actor evidence; saved-result replay cannot independently establish it"
+      }
     }
   ]
 }

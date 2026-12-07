@@ -3,7 +3,7 @@
 This is the offline parallel lane, initially at evidence revision `d13c8a8`,
 with the A2b3 allocator and fixed owned-rotation results recorded below,
 including the panel-size streaming comparison, separate host-latency burst,
-bounded owned-NV12 CSC prediction, and small joint CSC/CCW draw. It
+bounded owned-NV12 CSC prediction, and small/full-size joint CSC/CCW cases. It
 packages already-recorded results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
@@ -354,9 +354,56 @@ odd crop/chroma interpolation, other color modes, imported/decoded lifetime,
 panel-size combined operation, timing, scanout or 60 fps. The earlier RGB-only
 rotation latency cannot stand in for the combined operation's unknown latency.
 
+### Full-size owned NV12 CSC plus CCW: correctness only
+
+Case 393218 extends the combined operation to a fixed owned synthetic
+**1080x1920 NV12 -> 1920x1080 AR24 CCW** frame in one submit. Source physical
+WIDTH is programmed **1080**, distinct from both padded byte pitches of 1088.
+Y begins at 256, UV at 2093056; target begins at 64 with pitch 7680. The fixed
+601/clamp/Q8 packet contains 120 16-pixel bands, 120 commanded draws,
+1774 words, source-angle4/destination0 and no stretch/blend/mirror. One submit
+does not establish the GPU's physical internal pass count.
+
+The actor records exit 0 / state 7 / errors 0 / fence 1, pixel_match true, zero kernel
+faults and a healthy kiosk. The pinned runner reports complete byte comparison
+of **16,596,992 B** across both 8,298,496 B BOs, with zero mismatches, guard
+mismatches or FINI errors. This includes source row padding, plane gap and
+unused tail, not just active NV12. Source active data is 3,110,400 B;
+5,188,096 B are inactive/padding/guards. Target active AR24 is 8,294,400 B plus
+4096 B guards. These allocation/comparison counts are **not GPU traffic**
+measurements and do not establish bandwidth.
+
+The independent NumPy CSC->CCW oracle matched the frozen expected target
+before the actor's run. The portable package additionally regenerates the
+expected source and forward CSC/CCW output with CPU code, preserving visible
+width/pitch separation and all padding. **No raw actual BO snapshots were
+retained**: offline replay validates the saved streaming result and expected
+bytes, not a fresh comparison against captured GPU-written frame data.
+
+| Identity | SHA256 |
+| --- | --- |
+| Saved streaming result | `bbe7042d063d733a97d31064e4bdb6d5b5e731030f50562e6dc87a9cc4ddf860` |
+| Source patch | `cb736b3a7abfd4f916aeb4d0dc2eb011a263f6d5fae83cc0290a41490d63b029` |
+| Full-size joint runner ELF | `149dd11661f8b761fd3fe28d8f3f9c6e154978439fafe966b411a4fea97449c3` |
+| Expected source, CRC32 1748131220 | `c571f4394fd4911cda200b5e78cdbad6dde4d6e630c625f7c3ed80daeec67948` |
+| Expected target, CRC32 3052559025 | `57e7555790eb009194a4ca71d46e92260ab540a670585562a5b4709b45ac3b94` |
+
+Original evidence: `agent-mail/gc520-csc-rotate-panel-20261207/`, including
+`cpanel-capture/pure-stdout.json` and `verify_panel.py`. The expected hashes
+above are not retained SHA256s of actual GPU readback. Local artifacts were
+checked as files only; staging, historical freezing, process exit, kernel
+health and the observed kiosk remain external actor evidence.
+
+This is one fixed owned frame/profile and correctness only: no timing,
+sustained/thermal behavior, VPU/foreign imports, decoded completion/lifetime,
+different layouts/color modes/geometry, scaling/blending, scanout or 60 fps.
+The older RGB-only rotation burst cannot supply this combined operation's
+unknown latency. Full-size RAM output is not display presentation, and this
+does not activate an image renderer or change the GC600 default.
+
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,
-decoded VPU/NV12 import, general pitch/modifier/plane handling, generic/full-size CSC,
+decoded VPU/NV12 import, general pitch/modifier/plane handling, generic CSC/layout combinations,
 scanout/retirement, compositor integration and sustained 60 fps remain separate
 rungs. Existing [whole-frame acceleration ownership](lumenos-compositor-design.md)
 and the GC600 GL baseline remain in force. A backend must decline an unsupported

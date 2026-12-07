@@ -104,6 +104,19 @@ The command exposes no RGB intermediate, but internal physical pass count
 is unproved. One fixed aligned tuple does not establish imported/odd-crop/
 interpolated/panel-size behavior, timing, scanout or 60 fps.
 
+`panel-joint-csc-rotation-result.json` extends correctness to one owned full-size
+NV12 1080x1920 -> AR24 1920x1080 CSC/CCW case: **physical width 1080**,
+source pitches 1088, Y+256 / UV+2093056; target+64 / pitch7680. One submit
+contains 120 16-wide bands/1774 words. The pinned runner reports comparison of
+all 16,596,992 B across both BOs, including padding/guards, with zero mismatches.
+Saved result SHA256 is
+`bbe7042d063d733a97d31064e4bdb6d5b5e731030f50562e6dc87a9cc4ddf860`.
+No raw GPU-written snapshots were retained. The new tests regenerate the
+frozen EXPECTED buffers with CPU CSC/CCW and check complete hashes/CRCs and
+source row padding/plane gap/tail. Compared allocation bytes are not measured
+GPU traffic. This correctness-only tuple does not establish internal pass
+count, timing, VPU import/decoded lifetime, scanout or end-to-end 60 fps.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static
