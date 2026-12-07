@@ -326,6 +326,40 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### 🟥 NV12→RGB CSC smoke — STOP: off by 1 LSB in R/B chroma terms (2026-12-07)
+This was the first GC520 YUV→RGB conversion. It used an owned 32×8 linear NV12
+source (Y stride 64, interleaved UV stride 64) and an AR24 target. Chroma was
+held constant at U=64, V=192, with 61 legal Y codes. The packet was 104 words,
+with one unblended draw.
+
+The run was clean but not a pass: `state 8 / -74`, fence 1, cleanup 0, zero
+kernel faults, kiosk healthy. 208 of 4096 target bytes differ, and every one
+differs by exactly 1. Nothing outside the draw area changed.
+
+| channel | result over 61 Y codes |
+|---|---|
+| G | **exact** on all 61 |
+| R | **+1** on all 31 non-saturated codes |
+| B | **−1** on 16 codes (alternating Y; the rest clamp at 0) |
+| A | exact |
+
+**What this proves:** the GPU really converts NV12. The plane layout, UV order
+(U then V), BT.601 (not 709) and the luma term are all correct. Only the chroma
+contribution to R and B lands about half a step further from neutral than
+float BT.601 limited-range.
+
+Standard integer BT.601 tables do **not** reproduce it, whether 8, 10, 12 or
+16-bit, rounded or truncating. Exact fits exist, for example with luma
+coefficient 298 at >>8: V→R 410 with rounding, and U→B 517 with truncation. A
+chroma bias of 127.5 instead of 128 fits just as well.
+
+With constant chroma, coefficient, offset and rounding **cannot be separated**.
+The next fixture must sweep U and V independently and include neutral rows
+(U=V=128). Per protocol this was a STOP, not a retry, and the 1-LSB difference
+is **not** accepted as a tolerance. Evidence:
+`agent-mail/gc520-csc-owned-20261207/` (patch `f63c412e`, ELF `ada1208c`,
+`csc-capture/`).
+
 ### ⏱ Panel rotation TIMING — measured (2026-12-07)
 17 serial jobs of the full-panel rotation (1 warm-up + 16 measured): same two
 buffers, same 1764-word packet, one job in flight. All 17 completed, and the
