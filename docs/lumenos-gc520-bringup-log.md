@@ -326,6 +326,39 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ GC520 output into a DISPLAY-CONTROLLER (mxsfb) buffer — PROVEN, RAM-only (2026-12-07)
+This is the prerequisite for scanout: the GPU writes into a buffer owned by the
+*display* driver rather than its own. A private mxsfb-drm dumb buffer on `card1`
+(1920×1081, 32 bpp, pitch 7680, DMA-BUF 8 302 592 B) was PRIME-exported by
+mxsfb and imported into etnaviv as a **foreign destination**. The unchanged
+fused CSC+CCW packet wrote the full 1920×1080 portrait-rotated frame into it.
+
+```
+exit 0 · case 524289 · state 7 · stage 26 · 1 submit · 1 export + 1 import · fence 1
+owner (mxsfb) view: 8 302 592 B crc 769486069 · 0 mismatches · 0 guard
+source view unchanged · 16 601 088 B compared · DMA_BUF_SYNC write/read epochs 1/1
+no ADDFB / plane / CRTC / master · CmaFree 67.7 → 66.8 MB (buffer returned)
+dmesg unchanged (incl. mxsfb/lcdif/cma) · kiosk alive before+after
+```
+
+Independent checks:
+- Expected output: the active region is byte-identical to the numpy-verified
+  full-size fused output.
+- Lifetime review: card1 ioctls are whitelisted, and owner init and readback
+  sit inside DMA-BUF sync epochs. The GPU never maps the import. Cleanup
+  releases the import before destroying the owner buffer. The GPU binding sits
+  inside the dumb buffer, so the tail guard is unreachable.
+
+Evidence: `agent-mail/gc520-mxsfb-destination-20261207/` (patch `64e6cac3`, ELF
+`fc294660`, `mxsfb-capture/` capture sha `49cea95a`).
+
+**Scope:** a synthetic source written into RAM only. Physical CMA contiguity is
+not inferred from the API. Not done yet:
+- combining the decoded stream with this destination
+- framebuffer and plane presentation (this needs a real panel takeover, so I'll
+  check with the user first)
+- sustained 60 fps
+
 ### ⏱ Decode → import → fused CSC+CCW → release LOOP: mean 7.21 ms/frame, 0 of 29 over 16.7 ms (2026-12-07)
 Setup: one live G1 decoder and **one retained GC520 target**. 32 distinct frames
 ran with one job in flight. Each frame got a fresh zero-copy PRIME import,
