@@ -326,6 +326,37 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### 🛑 VPU-decoded import r2 — negotiation FIXED; STOP before submit on unknown colour range (2026-12-07)
+The one-line fix (stop pinning width/height in the appsink caps) worked. A real
+**Hantro G1-decoded DMA-BUF** came through with exactly the layout the fused
+packet expects:
+
+```
+linear (modifier 0) · 1 memory / 2 planes · visible 1080×1920 · metadata 1088×1920
+pitches 1088/1088 · UV offset 2 088 960 (=1088×1920) · crop 0,0,1080,1920 · progressive
+```
+
+The adapter then declined before submit because `bt601_limited=false`
+(state 8, -ENOTSUP, 0 submits, dmesg clean, kiosk alive). The caps carried
+`colorimetry=0:4:0:0`: matrix BT.601, but **range UNKNOWN**.
+
+**Root cause (GStreamer 1.26.2 `gsth264parse.c:2285-2291`):** h264parse sets the
+range only when matrix, transfer **and** primaries are all known. The fixture
+had matrix=6 and range=tv, but primaries and transfer were unspecified. ffmpeg
+7.1.3 with libx264 silently ignored `-color_primaries/-color_trc`.
+
+**Offered fix (data, offline):** a fixture-r2 with all four colour fields set
+through `-x264-params`. An independent SPS parse gives 6/6/6 with full_range=0.
+The decoded NV12 is byte-identical to r1 (`cc6974a3`), so the expected target is
+unchanged. This needs no loosening of the adapter's range check.
+
+Evidence: `agent-mail/gc520-decoded-negotiation-20261207/decoded-capture/` and
+`agent-mail/gc520-decoded-fixture-vui-r2-20261207/`.
+
+**Upstream-doc lesson:** to get an explicit range out of h264parse, the stream
+must signal all three of primaries, transfer and matrix. Do not trust ffmpeg's
+`-color_*` flags for libx264; verify the written VUI.
+
 ### 🛑 VPU-decoded frame import — STOP before submit: caps negotiation (2026-12-07)
 This was the first run with a real Hantro G1 decode: one paused IDR, portrait
 1080×1920 BT.601 limited, fixture `f2451aa5`. The intended chain was the
