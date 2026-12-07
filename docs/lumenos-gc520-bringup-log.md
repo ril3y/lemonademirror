@@ -339,8 +339,8 @@ ZERO_COPY on all 333 · endpoints 0/332 byte-exact · state 7 · exit 0 · clean
 GPU submit→fence mean 5.50 ms / max 6.99 · advisory enqueue margin min +1.97 ms (0 negative)
 ```
 
-Comparison with the first run: the GPU tail dropped from 10.06 ms to 6.99 ms
-max, and every miss disappeared. All four misses in the first run correlate
+Comparison with the first run: the host-observed submit→fence tail dropped from
+10.06 ms to 6.99 ms max, and every miss disappeared. All four misses in the first run correlate
 with co-tenant CPU load (the ffmpeg camera reader), not with the pipeline. One
 large client-side receive latency (max 164 ms) is the event for the last
 measured frame, received while the full-diagnostic endpoint frame ran. The
@@ -373,8 +373,9 @@ advisory enqueue margin mean +3.34 ms, min −1.19 ms
 ```
 
 Attribution of the 4 misses, from per-frame stamps:
-- i=69 and i=136: the GPU itself took 10.06 ms and 9.60 ms, which pushed the
-  commit to about 10.5–10.9 ms after the previous vblank, past Weston's
+- i=69 and i=136: the host-observed submit→fence time was 10.06 ms and 9.60 ms.
+  That includes scheduling and query latency, so it is a completion-observation
+  tail, not a proven isolated GPU tail. It pushed the commit to about 10.5–10.9 ms after the previous vblank, past Weston's
   repaint point at about 9.67 ms.
 - i=254 and i=269: the GPU was normal (7.0 and 6.0 ms), but the presentation
   and release events reached the client 2.5–4.0 ms late, probably CPU
