@@ -117,6 +117,20 @@ source row padding/plane gap/tail. Compared allocation bytes are not measured
 GPU traffic. This correctness-only tuple does not establish internal pass
 count, timing, VPU import/decoded lifetime, scanout or end-to-end 60 fps.
 
+`panel-joint-timing-result.json` adds a separate 17-job same-buffer serial burst
+(one warmup, 16 measured) of the full-size joint packet. Host CLOCK_MONOTONIC
+submit -> known fence min/median/mean/max are 5.328/5.605/5.757/6.904 ms;
+sample standard deviation is 0.408 ms. Completion intervals are distinct:
+raw samples give mean 5.782 ms, median 5.633 ms and max 6.938 ms. The whole
+series spans about 99 ms; intermediate-frame pixels were not checked and only
+the final full streaming comparison is retained. No isolated GPU timer, raw
+frame snapshots, sustained/thermal, import or presentation/60 fps proof.
+The lower mean than the earlier RGB-only rotation burst (6.918 ms) is observed
+data from separate tests, not a controlled speedup experiment. Lower NV12
+input bandwidth is a hypothesis; traffic was not measured and allocation
+comparison byte counts cannot establish it. Tests recompute all raw timestamp,
+summary and dispersion arithmetic without attributing a performance cause.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static

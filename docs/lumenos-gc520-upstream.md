@@ -3,7 +3,8 @@
 This is the offline parallel lane, initially at evidence revision `d13c8a8`,
 with the A2b3 allocator and fixed owned-rotation results recorded below,
 including the panel-size streaming comparison, separate host-latency burst,
-bounded owned-NV12 CSC prediction, and small/full-size joint CSC/CCW cases. It
+bounded owned-NV12 CSC prediction, small/full-size joint CSC/CCW cases, and
+the separate joint host-latency burst. It
 packages already-recorded results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
@@ -400,6 +401,64 @@ different layouts/color modes/geometry, scaling/blending, scanout or 60 fps.
 The older RGB-only rotation burst cannot supply this combined operation's
 unknown latency. Full-size RAM output is not display presentation, and this
 does not activate an image renderer or change the GC600 default.
+
+### Full-size joint CSC/CCW host latency: short hot-buffer burst
+
+The separate timing case 393219 completed 17 planned serial jobs (one warmup,
+16 measured) with queue depth one, reusing the same preinitialized source and
+target. The exact 1774-word/120-band packet, width 1080 versus pitch 1088,
+expected bytes and cache/fence envelope match the preceding correctness case.
+The final complete 16,596,992 B comparison reports zero mismatch/guard/FINI
+errors; the actor records exit 0, zero kernel faults and a healthy kiosk.
+There are no intermediate-frame pixel checks or retained raw actual snapshots.
+
+The metric is **host CLOCK_MONOTONIC submit -> known fence wall latency**,
+not isolated GPU hardware time. It includes submit/wait/observation overhead;
+initial allocation/fill and final CPU comparison are excluded. Completion
+intervals include prior-fence retirement, packet rebuild and host gaps too.
+
+| Statistic, 16 measured jobs (warmup excluded) | Host submit -> known fence |
+| --- | ---: |
+| Minimum | 5.328 ms |
+| Median | 5.605 ms |
+| Mean | 5.757 ms |
+| Maximum | 6.904 ms |
+| Sample standard deviation, denominator 15 | 0.408 ms |
+| Warmup, excluded | 6.386 ms |
+
+Values are rounded to 0.001 ms. Raw latency sum is 92,105,710 ns, integer
+runner mean is 5,756,606 ns, and twice the median is 11,210,377 ns. Population
+standard deviation (denominator 16) is separately about 0.395 ms. Measured
+completion intervals sum to **92,511,827 ns**, giving mean **5.7819891875 ms**,
+median 5.6332505 ms and maximum 6.937971 ms. These are different events from
+the submit latencies; all equations were independently recomputed. The entire
+first-start -> last-completion series spans 98.897811 ms: a short burst.
+
+The joint mean 5.757 ms is lower than the earlier RGB-only rotation mean
+6.918 ms **in these separate saved bursts**. This is not a controlled A/B
+comparison or an attribution of cause. Smaller active NV12 input could reduce
+source fetch demand, but a bandwidth explanation remains a **hypothesis**:
+neither actual memory traffic nor isolated GPU time was measured, and compared
+allocation-byte counts are not bandwidth counters. Cache/state/scheduling and
+other differences are not resolved by these two reports. Do not infer a
+universal acceleration ratio or an internal physical pass count.
+
+Capture SHA256:
+`2d2ef089a53c4dce4fe10df7f3915cee0cc5dde68c2993a287fe12995c0287c0`;
+patch `a2bed5d772df71f6d4310dd3be12542b15554d14696f9a0812b7e3f78dfb189c`;
+separate timing ELF
+`f9fa1d31a187e63683f03d8517276fccd5e23440808df2aba84da57ac83f7029`.
+Original evidence: `agent-mail/gc520-csc-rotate-timing-20261207/ctiming-capture/`.
+Local artifacts, unchanged expected-buffer identities and saved timing data
+were checked without running the target binary. Actor staging, historical
+context, exit/kernel-health and observed kiosk facts remain external evidence.
+
+This advances component host-latency evidence for a short fixed-content,
+hot-buffer serial burst only. It does not establish sustained/thermal behavior,
+fresh producer/VPU imports, intermediate-frame correctness, scanout/vsync,
+presentation, combined UI/video scheduling or end-to-end 60 fps. A fast
+component observation is not a measured display frame rate or a default
+renderer promotion.
 
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,

@@ -334,7 +334,8 @@ each submit gated on the previous fence. Bytes were validated once at the end.
 ```
 host submit -> known fence, CLOCK_MONOTONIC, n=16:
   mean 5.757 ms · median 5.605 · min 5.328 · max 6.904 · stdev 0.408
-  completion-to-completion mean 5.705 ms · submit ioctl ~44 µs · warmup 6.39 ms
+  completion interval: mean 5.782 ms over all 16 recorded (incl. warmup→job1 6.94)
+    = 5.705 ms over the 15 measured→measured gaps · submit ioctl ~44 µs · warmup 6.39 ms
 final 16,596,992 B exact · state 7 · 17/17 submits · zero faults · kiosk healthy
 ```
 

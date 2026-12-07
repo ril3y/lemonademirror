@@ -451,6 +451,26 @@
       "path": "agent-mail/gc520-csc-rotate-panel-20261207/expected-target.bin",
       "bytes": 8298496,
       "sha256": "57e7555790eb009194a4ca71d46e92260ab540a670585562a5b4709b45ac3b94"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-timing-20261207/HANDOFF.md",
+      "bytes": 6369,
+      "sha256": "ae28de0d7d3a84f38be325a65d46f95eb490c4744a95b7bd3a6bf78a253e9970"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-timing-20261207/TIMING-manifest.json",
+      "bytes": 9355,
+      "sha256": "582e994b0b5678c96c8ad27abf8509ebc541b39bf46137cc5d310a766de98406"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-timing-20261207/ctiming-capture/pure-stdout.json",
+      "bytes": 4797,
+      "sha256": "2d2ef089a53c4dce4fe10df7f3915cee0cc5dde68c2993a287fe12995c0287c0"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-timing-20261207/verify_timing.py",
+      "bytes": 4132,
+      "sha256": "6875f03208a70f381cceb28144608f70bd8b24e105623fab40ce3a8a249805c7"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -1304,6 +1324,67 @@
         "elf_sha256": "149dd11661f8b761fd3fe28d8f3f9c6e154978439fafe966b411a4fea97449c3",
         "local_bytes_verified_offline": true,
         "runtime_staging_and_fault_health_provenance": "external actor evidence; saved-result replay cannot independently establish it"
+      }
+    }
+  ],
+  "owned_panel_joint_csc_rotation_host_latency_measured": true,
+  "panel_joint_timing_captures": [
+    {
+      "case": 393219,
+      "capture_sha256": "2d2ef089a53c4dce4fe10df7f3915cee0cc5dde68c2993a287fe12995c0287c0",
+      "scope": "Fixed full-size owned NV12601+CCW hot-buffer serial burst, host-observed component latency and final streaming correctness only",
+      "clock": "CLOCK_MONOTONIC",
+      "metric": "host-submit-to-known-fence",
+      "planned_jobs": 17,
+      "warmup_jobs": 1,
+      "measured_jobs": 16,
+      "completed_jobs": 17,
+      "recorded_jobs": 17,
+      "queue_depth": 1,
+      "same_buffer_reuse": true,
+      "intermediate_pixels_checked": false,
+      "gpu_hardware_time": false,
+      "presentation_measured": false,
+      "raw_actual_snapshots_available": false,
+      "sustained_or_thermal_qualified": false,
+      "statistics": {
+        "count": 16,
+        "min_ns": 5328007,
+        "median_twice_ns": 11210377,
+        "sum_ns": 92105710,
+        "sum_squared_ns2": 532711281433304,
+        "mean_ns_floor": 5756606,
+        "max_ns": 6903597,
+        "sample_stddev_ns": 407833.1374919364,
+        "population_stddev_ns": 394882.7373844473,
+        "interval_sum_ns": 92511827,
+        "interval_median_twice_ns": 11266501,
+        "interval_max_ns": 6937971,
+        "warmup_ns": 6385984,
+        "series_span_ns": 98897811
+      },
+      "expected_buffers_reference": "panel_joint_csc_rotation_captures[0].expected_buffers",
+      "geometry_reference": "panel_joint_csc_rotation_captures[0].geometry",
+      "comparison_to_rgb_rotation": {
+        "rgb_mean_ns_sum": 110682439,
+        "rgb_count": 16,
+        "joint_mean_ns_sum": 92105710,
+        "joint_count": 16,
+        "controlled_comparison": false,
+        "bandwidth_cause_established": false,
+        "interpretation": "Lower observed joint mean is real in these two saved bursts; lower NV12 source traffic is a hypothesis, not a measured cause or pipeline speedup proof"
+      },
+      "interval_reporting_discrepancy": {
+        "initial_actor_message_interval_ms": 5.705,
+        "recomputed_interval_mean_ns": 5781989.1875,
+        "recomputed_interval_median_ns": 5633250.5,
+        "status": "Reported to actor; preserve capture and raw-data-derived values, do not normalize"
+      },
+      "recorded_actor_artifact": {
+        "patch_sha256": "a2bed5d772df71f6d4310dd3be12542b15554d14696f9a0812b7e3f78dfb189c",
+        "elf_sha256": "f9fa1d31a187e63683f03d8517276fccd5e23440808df2aba84da57ac83f7029",
+        "local_bytes_verified_offline": true,
+        "runtime_staging_and_fault_health_provenance": "external actor evidence; replay cannot independently establish it"
       }
     }
   ]
