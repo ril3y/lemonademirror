@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Metadata-only Linux x86_64/aarch64 etnaviv query; NEVER submits a GPU job.
 
 GET_PARAM returns cached identity in the reviewed Linux 6.18.60 driver.
