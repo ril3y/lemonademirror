@@ -326,6 +326,32 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ REAL VPU-DECODED FRAME → GC520 fused CSC + rotation — PROVEN, zero-copy (2026-12-07)
+This is the full video-path data chain on silicon. An H.264 IDR (portrait
+1080×1920, BT.601 limited, all VUI colour fields explicit) went through
+**Hantro G1** via GStreamer 1.26.2 `v4l2slh264dec` into a linear NV12 DMA-BUF.
+That buffer was **PRIME-imported (no CPU upload or copy)** into the proven
+1774-word fused CSC+CCW packet, producing 1920×1080 AR24.
+
+```
+exit 0 · case 458753 · state 7 · error 0 · stage 22 · producer_stage 8
+1 submit · 1 PRIME import · 1 owned alloc · fence 1 · pixel_match TRUE · source_unchanged TRUE
+bytes_compared 11,408,896 · target crc 4004207176 · 0 mismatches · 0 guard mismatches
+source: linear mod 0 · pitch 1088/1088 · UV @2 088 960 · crop 1080×1920 · colorimetry=bt601
+decoded sha cc6974a3 == ffmpeg software decode (hardware decode bit-exact)
+dmesg unchanged (incl. hantro/vb2/etnaviv) · kiosk alive before+after
+```
+
+My independent numpy oracle (CSC then `rot90`) matched the expected target
+(`ac804ecb`) before the run. It took three revisions. The two pre-submit STOPs
+below are kept as upstream lessons: coded-size caps negotiation, and
+h264parse's all-or-nothing colour range. Evidence:
+`agent-mail/gc520-decoded-vui-20261207/` (patch `9011b072`, ELF `0c3545e9`,
+fixture `71ab79bc`, `decoded-capture/` capture sha `0081f75d`).
+
+**Scope:** one paused decoded frame into owned RAM. Not proven: streaming or
+buffer reuse, sustained timing, scanout or presentation, 60 fps.
+
 ### 🛑 VPU-decoded import r2 — negotiation FIXED; STOP before submit on unknown colour range (2026-12-07)
 The one-line fix (stop pinning width/height in the appsink caps) worked. A real
 **Hantro G1-decoded DMA-BUF** came through with exactly the layout the fused
