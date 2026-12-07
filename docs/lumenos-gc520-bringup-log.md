@@ -326,6 +326,50 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ⚠️ FIRST VISIBLE run: Weston reports ZERO_COPY direct scanout of the GC520 frame — but STOP on buffer retirement, and unobserved (2026-12-07)
+The user authorized this visible run explicitly; it ran once.
+
+The setup was a fullscreen Wayland client on the existing kiosk Weston. It
+rendered one real G1-decoded frame through the GC520 (fused CSC+CCW) into an
+mxsfb-native buffer, then committed it as an XR24 LINEAR dmabuf with
+buffer_transform 90, matching the output's rotate-90.
+
+```
+render: fence 1 · pixel_match TRUE · source unchanged · 0 mismatches (same as RAM rung)
+commit: 1920x1080, transform 90 · buffer accepted · 1 seat, 1 output
+presentation: presented 1 · discarded 0 · refresh 16.667 ms
+              kind = VSYNC|HW_CLOCK|HW_COMPLETION|ZERO_COPY  ← direct plane, no compositor copy
+hold 8 s complete · detach acknowledged · wl_buffer.release NEVER arrived → -ETIMEDOUT
+exit 3 (state 9): resources deliberately retained until process exit, per design
+dmesg unchanged · weston 8462 / cog 20686 same PIDs · kiosk.service active
+after exit: lcdif plane-0 = fb 41 "allocated by weston" (its own GBM swapchain)
+```
+
+**What this means:**
+- The ZERO_COPY flag is set at `state-propose.c:1084` only when a view is
+  assigned to a non-cursor KMS plane. So Weston itself reports that it scanned
+  the GC520-produced buffer out directly: decoder → GC520 → panel, with no GPU
+  compositing pass.
+- This is in-band software evidence only. The user was not watching, so the
+  on-glass image and the Cog restore are **unobserved**.
+
+**Why it is not a PASS:** the retirement contract failed. After the NULL attach
+and commit, Weston never released the buffer within the bound. My hypothesis,
+which codex is source-tracing, is that a scanned-out buffer stays referenced by
+the plane's framebuffer until a replacing repaint happens. With our surface
+unmapped and Cog not yet re-activated, that repaint may never be scheduled
+before role destruction. If so, "release before destroy" is the wrong order for
+direct-scanout buffers.
+
+After exit, the display plane is back on Weston's own swapchain. No faults
+occurred.
+
+Evidence: `agent-mail/gc520-native-visible-20261207/` (patch `d4ed427a`,
+client `a462b991`, launcher `bab8a42f`, `visible-capture/`).
+
+**Next:** fix the retirement ordering from Weston source. The rerun needs a
+fresh user decision, and the user should watch it.
+
 ### ✅ Real decoded frame → GC520 → display-controller buffer, zero-copy BOTH legs — PROVEN, RAM-only (2026-12-07)
 This joins the two previous results: the **Hantro G1 decoder's own buffer** in,
 and the **mxsfb display driver's own buffer** out. One paused real decoded NV12
