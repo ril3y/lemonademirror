@@ -326,6 +326,38 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ⚠️ STREAMING on glass: 19 changing frames, all ZERO_COPY and byte-exact — STOP at the watchdog (slow CPU verification); CMA nearly exhausted (2026-12-07)
+This is the first two-buffer streaming run. It used one live G1 decoder, two
+mxsfb targets in one GPU namespace, release-driven reuse, and a full
+source/target check on every frame (case 1, correctness only, no cadence
+claim). The user gave a fresh authorization and was watching.
+
+```
+presented 19 of 33 · every one kind ZERO_COPY · refresh 16.667 ms · every one byte-exact, guards intact
+per frame: submit→fence 6.32 ms mean / 7.55 max · commit→flush 0.05 ms
+           fence→checks done 2226 ms (!) → ~2.41 s per frame
+19 × 2.41 s > 45 s watchdog → TERM → clean teardown (roles, releases, final sync, cleanup 0)
+exit 124 = STOP · kiosk/weston/cog unchanged · plane back on Weston fb
+```
+
+User: "yes worked fine". They saw changing full-screen content and the kiosk
+returned normally.
+
+**Cause:** the GPU path is unchanged at about 6.3 ms per frame. The 2.2 s is CPU
+verification reading 8.3 MB per frame through the mxsfb dumb-buffer mapping.
+That mapping is write-combined, so CPU reads are extremely slow. Fix options are
+with codex. The preferred one is a GC520 copy into a cached BO before comparing;
+the alternative is to resize the bound.
+
+**CMA finding:** CmaFree went 67.7 MB → **9.7 MB** with both targets plus the
+live decoder pool, then back to 56.3 MB after cleanup. The kernel also logged
+`cma_alloc failed, req-size 893 pages (3.5 MiB), ret -16` on a fragmented map,
+though the pipeline continued. So a third target is not viable on the current
+128 MiB CMA. Raising CMA is an image-level option.
+
+Evidence: `agent-mail/gc520-visible-stream-33-20261207/` (patch `5ce7b329`,
+client `9a6b3030`, `visible-capture/` capture sha `3e15cf94`).
+
 ### ✅ ON GLASS: decoded frame → GC520 → panel via direct scanout (ZERO_COPY), user watched, kiosk restored (2026-12-07)
 This is the first user-observed visible pass. **The full decode → GC520 → panel
 path ran with no compositing copy.** The user gave a fresh authorization and was
