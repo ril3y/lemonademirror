@@ -63,6 +63,23 @@ byte-exact oracle, same runner discipline.
    fresh boot or after writing a deliberately wrong value. If the output stays byte-exact, drop
    them. If not, document the measured effect as our observation, for example
    "pitch factor; output wrong without it", with captures.
+
+   **Measured (2026-12-07, invisible RAM runs, owned buffers only):**
+   - Small CSC: control → omit `0x12980` → omit `0x129a0` → omit both. All
+     four byte-exact, with no kernel lines (captures e0aa12fd → c1637bf9 →
+     11bf466d → f7145ed5).
+   - Cross-history: the panel CSC job (which writes 1088 to both registers),
+     then small CSC with both writes omitted. Both byte-exact (captures
+     ba263079 → 0770f7ce).
+   - What this does and doesn't show: the output is the same after a job that
+     wrote 1088 to these registers as after one that wrote 64. It does NOT show
+     the registers are unused. 64 (0x40) and 1088 (0x440) differ only in bit 10,
+     and the hardware may keep or reset these registers in ways we can't see.
+   - Decision: keep the writes in the product, documented as "seen in NXP's
+     driver; output unchanged when omitted after a 64 or 1088 predecessor on
+     this hardware; meaning unknown". The riskier 128-value probe is deferred.
+   - Evidence: agent-mail/gc520-provenance-omit-runner-20261207/runs and
+     agent-mail/gc520-provenance-cross-history-20261207/runs (private).
 2. **IDLE padding:** run with 0, 1 and 3 padding writes over many submissions
    (hang/fault/dmesg watch). Keep the minimum that's stable, justified by our
    data.
