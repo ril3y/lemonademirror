@@ -6,11 +6,11 @@ including the panel-size streaming comparison, separate host-latency burst,
 bounded owned-NV12 CSC prediction, small/full-size joint CSC/CCW cases, and
 the separate joint host-latency burst, paused decoded-frame import and
 bounded 32-frame source-pool turnover and the two-target 33-frame visible
-correctness run. It
-packages already-recorded results; it does not change the transport, enable a renderer,
-or derive a 60 fps claim from these diagnostic captures. Later serial cadence
-evidence is recorded separately, including `c8b13a8`; this package does not
-downgrade that later result. The serial hardware ladder remains owned
+correctness run, followed by the separate 300-presentation cadence window.
+It packages already-recorded results; it does not change the transport or
+enable a renderer. The bounded video-only cadence result satisfies its saved
+criterion with the camera reader stopped; it is not production, overlay or
+soak qualification. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
 
 ## What can be proposed upstream now
@@ -955,6 +955,77 @@ Original evidence: `agent-mail/gc520-visible-stream-33-20261207/` and
 result and contract bytes; local patch/ELF hashes were rechecked as data only.
 It introduces no device executable, hardware access, compositor/profile change,
 overlay qualification or sustained/cadence claim from this run.
+
+### Short visible cadence window: camera-active STOP and camera-stopped PASS
+
+Case 589827 uses one live G1 decoder, the same fixed GC520 fused CSC/CCW packet,
+two native mxsfb targets and the existing kiosk Weston. Both runs submitted and
+presented **333 frames**, all with kind 15 / ZERO_COPY and no discarded feedback.
+The source is the same 32-image synthetic all-IDR corpus repeated, not 333
+distinct images. One GPU render namespace and release-driven two-slot reuse
+remain; the client does not take DRM master or restart the compositor/browser.
+
+The bounded measurement selects **frames 32 through 331 inclusive**: 300
+presentation timestamps and exactly 299 intervening gaps. Frames 0..31 are
+warmup; 332 is the final diagnostic. **Only 0 and 332 receive full source/target
+pixel and guard checks. None of the 300 measured frames is pixel-checked.**
+Their generation/PTS, known fence, layout/profile, lease and feedback metadata
+are checked. Zero mismatch/CRC fields in an unchecked record are not pixel
+evidence. The 33-frame correctness run above supplies separate all-frame checks;
+it does not retroactively check these 300 measured images.
+
+| Saved run | Consecutive measured vblanks | Rate from 299 timestamp gaps | Individual gap range | Saved cadence criterion |
+| --- | ---: | ---: | ---: | --- |
+| Debug camera reader active | 295/299; four sequence jumps of 2 | 59.208847 Hz | 16.286–33.327 ms | **STOP** |
+| Same reader stopped | 299/299; every sequence delta 1 | 60.000377 Hz | 16.272–17.062 ms | **PASS** |
+
+The criterion requires sequence delta 1 on every measured pair, each gap within
+±10% of 1/60 s, and the mean within ±1%, alongside the fixed feedback/profile
+checks. A zero process exit/state 7 is insufficient: the first run completed and
+retired cleanly yet still failed cadence. No tolerance or sample-window change
+turns that original failure into PASS. Refresh feedback alone is not the rate;
+the second result comes from consecutive real per-surface presentation events.
+
+Measured-frame **host-observed** submit-to-known-fence latency was mean
+5.811170 / max 10.055079 ms in the first run, and mean 5.501946 / max 6.987326 ms
+in the second. These are host CLOCK_MONOTONIC intervals, not isolated GPU timers.
+The camera-reader change and reduced co-tenant load were actor-reported. The
+comparison is consistent with CPU/scheduling pressure affecting this two-slot
+path; it does not isolate causation or qualify concurrent camera CV. Client
+enqueue margins use an **assumed** 7 ms repaint window: first run had three
+negative margins versus four missed vblanks; second had none, minimum +1.968503 ms.
+Those advisory numbers do not prove when Weston processed a request.
+
+Both runs balanced 333 source imports/releases, producer pushes/pulls/releases,
+167/166 target commits/releases and final role removal/sync/private teardown.
+There were eleven distinct recurring source storage identities in each capture.
+Endpoint CRC/guard checks passed and the producer reached EOS. The actor records
+the same Weston/Cog generations before/after, and reports a user-authorized,
+watched presentation. The client itself did not measure another client's
+replacement presentation. These per-test-client feedback records are also
+**not a resident kiosk/browser FPS counter**.
+
+**Both frozen clean-kernel gates remain STOP:** the 893-page CMA warning recurred
+in each run. Each sample set reports 128 MiB total CMA and a lowest sampled free
+value of 9,664 KiB. No kernel caller-stack/fallback diagnosis, clean-kernel PASS,
+pool shrink, third target or CMA change follows from this package. Raw
+`panel60_qualified=false` and overall frozen-manifest failure remain intact,
+even though the second saved cadence criterion and external watched result pass.
+The source-built cma256 image does not inherit this legacy-kernel qualification.
+
+| Identity | SHA256 |
+| --- | --- |
+| Camera-active strict cadence STOP | `922ac401dbd272725f8a82be552acb887dbca10da7f086a31d48cfc0f5ddbff0` |
+| Camera-stopped saved cadence PASS | `e2e5d32939f0bc87af0d0dbf2cffa90023144cbf075ada8bc6a1b2be32005241` |
+| Same source patch for both runs | `26b1058c3faca33bfdf3b0905a908dfd06375a109572bdfcb525e569719d0bc1` |
+| Same client ELF for both runs | `046cf2f8328c425144b584bac4a626c5313d09f16c39db545af5588c8462ed81` |
+
+Original evidence: `agent-mail/gc520-visible-cadence-20261207/visible-capture/`
+and `visible-capture-r2/`. The portable bundle preserves exact raw outputs and
+separate actor context; host tests recompute the measured gaps and retain the
+first STOP. No hardware is executed by this replay. Scope remains a short,
+fullscreen video-only all-IDR window: not overlays/UI, camera CV coexistence,
+long-run/thermal/soak behavior, arbitrary streams or a promoted image renderer.
 
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,

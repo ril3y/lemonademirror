@@ -2421,5 +2421,62 @@
     "generic_renderer_qualified_by_this_run": false,
     "default_image_changed": false,
     "later_serial_cadence_evidence_recorded_separately": "c8b13a8; not inferred from this diagnostic capture"
+  },
+  "three_hundred_measured_presentations_consecutive_vblank_window_observed": true,
+  "visible_cadence_scope": {
+    "bundle_path": "visible-cadence-captures.json",
+    "case": 589827,
+    "warmup_indices": [
+      0,
+      31
+    ],
+    "measured_indices": [
+      32,
+      331
+    ],
+    "measured_presentations": 300,
+    "measured_intervals": 299,
+    "diagnostic_indices": [
+      0,
+      332
+    ],
+    "measured_frame_pixels_checked": false,
+    "raw_actual_GPU_target_snapshots_available": false,
+    "total_presentations_per_run": 333,
+    "targets": 2,
+    "render_namespaces": 1,
+    "fixture_distinct_images": 32,
+    "all_IDR": true,
+    "source_import": "real G1-decoded NV12 PRIME, fixedBT.601 limited portrait1080x1920",
+    "path": "GC520 fixed fusedCSC+CCW -> two native mxsfb targets -> existing kioskWeston XR24LINEAR presentation",
+    "zero_copy_scope": "per-client non-cursor DRM plane; not all pipeline CPU diagnostics or a general compositor/backend claim",
+    "saved_criterion": {
+      "consecutive_sequence_delta": 1,
+      "every_interval_lower_ratio": 0.9,
+      "every_interval_upper_ratio": 1.1,
+      "mean_lower_ratio": 0.99,
+      "mean_upper_ratio": 1.01,
+      "nominal_hz": 60,
+      "zero_copy_required": true
+    },
+    "camera_active_saved_cadence": "STOP",
+    "camera_stopped_saved_cadence": "PASS",
+    "camera_reader_change_externally_reported": true,
+    "controlled_causal_CPU_or_GPU_timing_proof": false,
+    "host_observed_latency_not_isolated_GPU_timer": true,
+    "assumed_repaint_window_ns": 7000000,
+    "client_advisory_margin_is_server_processing_proof": false,
+    "actor_user_watched": true,
+    "observer_exact_corner_orientation_confirmed": false,
+    "both_runs_frozen_clean_kernel_gate_pass": false,
+    "overall_frozen_manifest_pass": false,
+    "panel60_qualified": false,
+    "resident_kiosk_FPS_counter_implemented": false,
+    "overlays_or_UI_qualified": false,
+    "concurrent_camera_CV_qualified": false,
+    "sustained_or_soak_qualified": false,
+    "generic_renderer_qualified": false,
+    "default_image_changed": false,
+    "source_image_cma256_hardware_qualified_by_these_runs": false
   }
 }

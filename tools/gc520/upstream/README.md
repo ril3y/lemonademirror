@@ -279,6 +279,20 @@ successful13pool creations. Lowest sampled CmaFree9664KiB is not a continuous
 floor or a caller-stack/fallback diagnosis. Broad renderer/60fps flags are not
 promoted from this case; later serial cadence evidence remains separate.
 
+`visible-cadence-captures.json` retains both333-frame outputs: active camera
+reader strictSTOP (295/299consecutive vblanks), then reader-stopped saved cadence
+PASS (299/299,60.000377Hz). Both processes completed with333ZERO_COPY
+presentations and balanced leases/retirement. Frames32..331 form exactly300
+measured timestamps/299gaps. Only0/332have pixel checks; measured pixels remain
+explicitly unchecked. The corpus repeats32synthetic all-IDR images.
+
+`test_visible_cadence.py` recomputes exact sequence/gap bounds, mean/rate,
+host-observed submit-to-known-fence and advisory margins. Neither the camera
+comparison nor assumed7ms enqueue margin is isolated GPU timing/server processing
+proof. Both recurring893-page CMA warnings preserve frozen clean-kernel STOP;
+the second cadence PASS does not promote panel60/image/overlay/soak qualification.
+This per-test-surface presentation evidence is not a kiosk-wide FPS service.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static
