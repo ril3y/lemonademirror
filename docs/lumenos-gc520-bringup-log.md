@@ -214,8 +214,8 @@ engine imposes on imported buffers — exactly the kind of undocumented corner t
 log exists to capture for upstream. Evidence bundle will land in
 `agent-mail/gc520-a2-*`.
 
-**Status:** A2a (cross-client PRIME **source**) PROVEN; foreign/VPU import and
-import-as-dest still ahead. See below.
+**Status:** cross-client PRIME PROVEN **both directions** (source + dest,
+incl. owner-readback visibility); foreign/VPU import (A2b) still ahead. See below.
 
 #### ✅ A2a — same-device cross-client PRIME source COPY — PROVEN (2026-12-06)
 First executable A2 rung. Producer context **A** allocates and CPU-initialises a
@@ -246,6 +246,29 @@ exporter). Foreign imports are also write-combined (`ETNA_BO_WC`), so A1's cache
 `CPU_PREP/FINI` coherence assumptions will not carry over and must be re-proven
 there. **import-as-dest** (GC520 writing a buffer another context consumes) is a
 separate later one-shot. Evidence: `agent-mail/gc520-a2a-prime-source-20261206/`.
+
+#### ✅ A2a-dest — same-device cross-client PRIME destination COPY — PROVEN (2026-12-06)
+The other direction, and a stronger test. Owner **A** allocates/exports the
+**target**; independently-opened **B** imports it and the GC520 **writes** it via
+the proven COPY (B never CPU-initialises the imported target; B owns the source).
+The decisive extra step: after the fence, **A CPU_PREP-READs its *own* exported
+mapping** and must see the GPU-written bytes — proving the result is visible to
+the *other* client through the export, not just in B's importer view.
+
+```
+case 131075  state 7  error 0  cleanup_error 0  fence_status 1  pixel_match TRUE
+prime_exports 1  prime_imports 1  producer_initialized 1  scope same-device-cross-client-destination
+owner readback: producer_readback_bytes 4096  producer_crc32 442182194  producer_match TRUE
+                producer_fini_error 0  readback_fini_error 0
+3 snapshots byte-exact vs expected: B-target 0/4096, B-source 0/4096, A-own-mapping 0/4096
+aggregate 12288 B = 3 views of 2 physical BOs · scanout False · kiosk alive · dmesg unchanged · zero faults
+```
+
+Cross-client PRIME is now proven **both directions** (import-as-source and
+import-as-dest), including GPU-write visibility back to the exporting client.
+Same honest scope limit as A2a-source: this is same-device (cached GEM shortcut),
+**not** foreign-buffer/VPU qualification and **not** display presentability.
+Evidence: `agent-mail/gc520-a2a-prime-destination-20261206/dest-capture/`.
 
 #### ⬜ A2b — foreign-exporter import (the real VPU path) — not started
 The running kernel (`6.18.60-dirty`) has **`CONFIG_DMABUF_HEAPS` and
