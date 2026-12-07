@@ -326,6 +326,50 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ ON GLASS: decoded frame → GC520 → panel via direct scanout (ZERO_COPY), user watched, kiosk restored (2026-12-07)
+This is the first user-observed visible pass. **The full decode → GC520 → panel
+path ran with no compositing copy.** The user gave a fresh authorization and was
+watching the panel.
+
+The client ran with the corrected teardown order: destroy the role/surface
+first, then wait for the release. This is r2 plus timestamps.
+
+```
+render: fence 1 · byte-exact (target crc 1755748580) · source unchanged
+presentation: presented 1 · discarded 0 · kind VSYNC|HW_CLOCK|HW_COMPLETION|ZERO_COPY · 16.667 ms
+teardown (client monotonic, from the presented event):
+  detach req +8001.6 ms · ack +8002.8 · role destroy +8002.8 · role ack +8003.6
+  wl_buffer.release +8066.1 ms  (62 ms ≈ 3.7 vblanks after role ack) · final sync +8066.7
+exit 0 · state 7 · producer released · GPU cleanup done · dmesg unchanged
+weston 8462 / cog 20686 same PIDs · lcdif plane-0 back on Weston's own fb
+```
+
+**Observer (the user):** "i saw a colored gradient". Asked afterwards, the user
+said:
+- it filled the panel and looked clean, not garbled or partial
+- the kiosk UI came back and looks and responds normally
+
+The user didn't notice the corner squares, so upright orientation rests on the
+matrix proof and the byte-exact target rather than eyes.
+
+**Why r1 failed and r2 passes:** a direct-scanout buffer keeps busy references
+until after role removal. One is the KMS plane state, retired by the replacing
+flip. The other is the GL surface state, dropped when the surface is destroyed.
+Kiosk-shell also re-activates Cog only on role removal. So "wait for release,
+then destroy" deadlocks, and "destroy, then wait" releases about 62 ms later.
+
+Evidence: `agent-mail/gc520-native-visible-retire-trace-20261207/` (patch
+`faaea518`, client `5aa5729d`, `visible-capture/` capture sha `a009fc10`,
+`verify_visible.py` PASS).
+
+**Scope:** one frame. **Next:** a streaming visible client:
+1. Decode a stream into the GC520, rotating through 2–3 mxsfb buffers.
+2. Reuse each buffer when it is released.
+3. Collect presentation feedback for every frame.
+
+Then measure sustained presented cadence, ZERO_COPY on every frame and 0
+discards over about 300 frames. That is the actual 60 fps proof.
+
 ### ⚠️ FIRST VISIBLE run: Weston reports ZERO_COPY direct scanout of the GC520 frame — but STOP on buffer retirement, and unobserved (2026-12-07)
 The user authorized this visible run explicitly; it ran once.
 
