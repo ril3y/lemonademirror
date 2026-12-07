@@ -159,6 +159,10 @@ function updateChip(st, q) {
 function boot() {
   if (new URLSearchParams(location.search).get("kiosk") === "1")
     document.body.classList.add("kiosk");
+  // Development-only on-glass debug overlay (see debug.js). The packaged image
+  // server redirects any query but kiosk=1&input=native, so it cannot load there.
+  if (new URLSearchParams(location.search).get("debug") === "1")
+    import("./debug.js").catch((error) => console.warn("[debug] overlay unavailable", error));
   tick(); setInterval(tick, 1000);
   applyScene(timeOfDayScene());
   root.setAttribute("data-wordmark", readSettings().wordmark || "onwake");

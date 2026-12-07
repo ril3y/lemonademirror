@@ -31,6 +31,15 @@
   const root = document.documentElement;
   if (!camera) return;
 
+  // Advisory snapshot for the on-glass debug overlay (debug.js). Never an input.
+  const debugState = { mode: "preview", active: false, model: "none", hand: false, open: false, label: "", error: null, swipe: null };
+  function dbg(patch) {
+    Object.assign(debugState, patch);
+    window.lumenosGestureDebug = debugState;
+    try { window.dispatchEvent(new CustomEvent("lumenos:gesture-debug", { detail: { ...debugState } })); } catch {}
+    debugState.swipe = null;   // a swipe is an event, not a state
+  }
+
   const KIOSK = document.body.classList.contains("kiosk") ||
     new URLSearchParams(location.search).get("kiosk") === "1";
 
@@ -38,6 +47,7 @@
   // a separate preview path; never seize a camera or fetch a model on image boot.
   if (KIOSK && new URLSearchParams(location.search).get("input") === "native") {
     root.setAttribute("data-input-source", "native");
+    dbg({ mode: "native" });
     if (pill) pill.hidden = true;
     return;
   }
@@ -100,8 +110,8 @@
     } catch { /* canvas not ready; liveness check below will mark stale */ }
   }
 
-  function setLabel(t) { if (label) label.textContent = t; }
-  function setActive(on) { if (pill) pill.setAttribute("aria-pressed", on ? "true" : "false"); }
+  function setLabel(t) { if (label) label.textContent = t; dbg({ label: t }); }
+  function setActive(on) { if (pill) pill.setAttribute("aria-pressed", on ? "true" : "false"); dbg({ active: on, ...(on ? { error: null } : { model: "none", hand: false, open: false }) }); }
 
   function stop(msg) {
     gen++;                                   // cancel any in-flight start()
@@ -120,9 +130,11 @@
 
   /* ---------- hand swipe ---------- */
   function swipe(hand, now) {
+    if (debugState.hand !== !!hand) dbg({ hand: !!hand, open: false });
     if (!hand) { origin = undefined; absentSince = absentSince ?? now; if (now - absentSince > 240) locked = false; return; }
     const dist = (p) => Math.hypot(p.x - hand[0].x, p.y - hand[0].y);
     const open = [8, 12, 16, 20].every((tip) => dist(hand[tip]) > dist(hand[tip - 2]) * 1.08);
+    if (debugState.open !== open) dbg({ open });
     if (!open) { origin = undefined; absentSince = absentSince ?? now; if (now - absentSince > 240) locked = false; return; }
     absentSince = undefined;
     if (locked) return;
@@ -131,6 +143,7 @@
     const delta = point.x - origin.x;
     if (Math.abs(delta) < 0.18) return;
     (window.lumenos && window.lumenos.cycle) && window.lumenos.cycle(delta < 0 ? 1 : -1);
+    dbg({ swipe: delta < 0 ? "next" : "prev" });
     locked = true;
     setLabel("Scene changed — lower your hand");
   }
@@ -181,6 +194,7 @@
       publishPresence(true, true);
       setActive(true);
       frame = requestAnimationFrame(loop);
+      dbg({ model: "loading" });
       setLabel("Presence active — loading swipe model…");
       // optional hand model; its failure or slowness must NOT stall presence
       try {
@@ -191,11 +205,12 @@
         t = await HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: modelUrl }, runningMode: "VIDEO", numHands: 1 });
         if (cancelled()) { releaseModel(t); return; }   // release the model we just built for a dead run
         tracker = t;
+        dbg({ model: "ready" });
         setLabel("Swipe to change scene");
       } catch (e) {
         releaseModel(t);                                // release a partially-built/cancelled model
         console.warn("[gestures] hand model unavailable (presence still active):", e);
-        if (!cancelled()) setLabel("Presence active (swipe offline)");
+        if (!cancelled()) { dbg({ model: "offline" }); setLabel("Presence active (swipe offline)"); }
       }
     } catch (e) {
       console.error("[gestures]", e);
@@ -204,6 +219,7 @@
       // a missing/denied/busy device will not recover on a 3s retry loop -> stop hammering it
       if (e && (e.name === "NotFoundError" || e.name === "NotReadableError" || e.name === "NotAllowedError" || e.name === "OverconstrainedError" || e.name === "SecurityError")) cameraBlocked = true;
       stop("Camera/model unavailable — check permissions & internet");
+      dbg({ error: (e && e.name) || "camera error" });
     } finally {
       if (pill) pill.disabled = false;
     }
@@ -211,6 +227,7 @@
 
   window.addEventListener("pagehide", () => stop());
 
+  dbg({ mode: KIOSK ? "kiosk" : "preview" });
   if (KIOSK) {
     // Touchless: no pill, no tap. Auto-start and keep honoring the Settings toggle
     // (a periodic re-check, since there is no pill to click). NOTE: hiding the tap

@@ -97,7 +97,12 @@ regular temporary files and mocked clocks/input; no backlight or service is run.
 The provisional feeder reads the **shared camera loopback** (`/dev/video10`, fed by
 `camhub` — never the raw sensor `/dev/video0`, which `camhub` owns as sole producer),
 captures **48×36 grayscale** at 5 fps, diffs consecutive frames in RAM, and stores
-nothing. No images are written to disk. It stays gated/provisional until the
+nothing. Motion is the percent of 3×3-pixel cells whose mean changed by more than
+`PER_CELL` (10) after subtracting the frame's median change; `THRESHOLD` (3 %) is
+provisional. A still scene measured 0.0–0.5 % on the unit; a person's score has not
+been measured yet. The feeder also writes its latest scalar score to
+`/run/lumenos/presence-score.json` for the debug overlay (`docs/debug-mode.md`);
+nothing may act on that file. No images are written to disk. It stays gated/provisional until the
 `lumenos-gesture` service emits presence directly.
 
 ## Deploy (not auto-run; on-glass test is user-watched / tone-first)

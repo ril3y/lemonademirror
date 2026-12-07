@@ -10,7 +10,9 @@ Environment=PRESENCE_FILE=/run/lumenos/presence
 Environment=SOURCE_HEARTBEAT_FILE=/run/lumenos/presence-health
 # Shared camera loopback (camhub output), NOT the raw sensor /dev/video0.
 Environment=DEVICE=/dev/video10
-Environment=THRESHOLD=8
+# Percent of grid cells changed (median-subtracted). PROVISIONAL, see README.
+Environment=THRESHOLD=3
+Environment=SCORE_FILE=/run/lumenos/presence-score.json
 ExecStart=/usr/bin/python3 /opt/lumenos/dim/lumenos-presence-cam.py
 Restart=no
 TimeoutStopSec=5
