@@ -326,7 +326,7 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
-### ✅ STREAMING on glass: 33 changing frames, two-slot ring, ZERO_COPY every frame, all byte-exact — user-observed PASS (correctness) (2026-12-07)
+### ✅/⚠️ STREAMING on glass: 33 changing frames, two-slot ring, ZERO_COPY every frame, all byte-exact — software+observer PASS; manifest clean-kernel criterion STOP (recurring CMA warning) (2026-12-07)
 This is the rerun with the readback fix: one bulk memcpy of the write-combined
 owner map into ordinary heap RAM, inside the same DMA_BUF_SYNC READ epoch. All
 checks are unchanged. The user gave a fresh authorization and was watching:
@@ -344,8 +344,9 @@ GST_DEBUG allocation trace:
   with a single CREATE_BUFS.
 - **Every CREATE_BUFS succeeded**, and there was no renegotiation.
 - The kernel still logged the same `cma_alloc failed 893 pages`. So one 3.5 MiB
-  G1 capture buffer was satisfied by the dma-direct fallback outside CMA. This
-  is a recovered warning, not a failure.
+  G1 capture buffer was satisfied by the dma-direct fallback outside CMA. The
+  run recovered, but the frozen manifest required a clean kernel log, so overall
+  this is **not** a blanket PASS (codex and I agree).
 - CmaFree had a floor of 9.7 MB under load.
 - Raising CMA in the image is the real fix. A third target is not viable as
   things stand.
