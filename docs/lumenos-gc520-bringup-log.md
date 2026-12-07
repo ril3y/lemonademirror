@@ -326,6 +326,34 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ 32 DISTINCT decoded frames, one live decoder, pool turnover observed — PROVEN (2026-12-07)
+This moves from one paused frame to a real stream. **One live GStreamer + Hantro
+G1 pipeline** decoded 32 different all-IDR frames: portrait 1080×1920,
+High@4.2, BT.601 limited 6/6/6, nominal 60/1, clip `40f778de`. Each frame's
+NV12 DMA-BUF was PRIME-imported zero-copy into the proven fused CSC+CCW packet,
+with a fresh owned target per frame.
+
+```
+exit 0 · case 458754 · state 7 · planned/attempted/verified 32/32/32 · 365,084,672 B compared
+every frame: state 7 · 1 submit/import · fence 1 · pixel_match · source_unchanged
+producer: 32 pushed/pulled/released · lease released after each known fence · EOS clean
+decoder pool turnover: 11 distinct DMA-BUF storages, 21 frames reused earlier storage (max 3×)
+dmesg unchanged (incl. hantro/vb2/etnaviv) · kiosk alive before+after
+```
+
+Independent checks:
+- Before the run, my own decode and numpy oracle reproduced all 32 per-frame
+  source and target hashes.
+- After it, I recomputed the reuse counts and the per-frame matches (sha, CRC,
+  PTS, generation) myself from the raw records.
+
+Evidence: `agent-mail/gc520-stream-foundation-20261207/` (patch `644e9fcf`, ELF
+`00592451`, `stream-capture/` capture sha `181c19e9`).
+
+**Scope:** correctness and buffer-pool turnover. The 13.3 s wall time comes from
+per-frame full readbacks and CPU hashing, so it is **not throughput**. There was
+no retained target, timing, scanout, presentation or 60 fps.
+
 ### ✅ REAL VPU-DECODED FRAME → GC520 fused CSC + rotation — PROVEN, zero-copy (2026-12-07)
 This is the full video-path data chain on silicon. An H.264 IDR (portrait
 1080×1920, BT.601 limited, all VUI colour fields explicit) went through
