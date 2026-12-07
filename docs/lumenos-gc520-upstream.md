@@ -4,7 +4,8 @@ This is the offline parallel lane, initially at evidence revision `d13c8a8`,
 with the A2b3 allocator and fixed owned-rotation results recorded below,
 including the panel-size streaming comparison, separate host-latency burst,
 bounded owned-NV12 CSC prediction, small/full-size joint CSC/CCW cases, and
-the separate joint host-latency burst and paused decoded-frame import. It
+the separate joint host-latency burst, paused decoded-frame import and
+bounded 32-frame source-pool turnover. It
 packages already-recorded results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
@@ -546,6 +547,74 @@ The older same-buffer burst cannot supply a decoded-stream throughput result.
 The obsolete broad negative import flag is replaced by the precise paused-IDR
 positive and a still-false generic streaming-import scope; historical records
 and the GC600/default renderer remain unchanged.
+
+### 32 distinct all-IDR frames: one live producer and source-pool turnover
+
+Case 458754 extends the paused-frame result to **32 distinct decoded frames**
+from one live GStreamer/Hantro G1 pipeline. Each linear NV12 DMA-BUF is
+PRIME-imported into the 1774-word/120-band CSC/CCW packet, with a **fresh owned
+target and DRM context per frame**, one job in flight. This establishes the
+bounded source-pool case, not retained-target or import-cache operation.
+
+All 32 recorded frames match the frozen source SHA/CRC, target CRC, index,
+PTS and global generation, with state7/errors0/known fence1 and complete
+reported per-frame pixel/guard comparisons. Coverage is **365,084,672 B** =
+32 x (3,110,400 compact visible source + 8,298,496 owned target), not actual
+GPU traffic. The actor records exit0, zero faults and a healthy kiosk. Target
+SHA values in the corpus are pre-run expectations, not captured actual-target
+SHA values; no raw GPU target snapshots were retained.
+
+Storage turnover is recomputed from **(storage_device,storage_inode)** pairs:
+
+| Observed property | Result |
+| --- | ---: |
+| Distinct exported storages | 11 |
+| Frames using an already-seen storage identity | 21 |
+| Maximum uses of one identity | 3 |
+| Storage-use histogram | 10 objects x3 uses, 1 object x2 uses |
+
+Numeric FD reuse is insufficient. These counts describe this captured producer
+and workload, not a required generic pool capacity. Global frame generations
+are 1..32 with PTS `i*1000000000//60`; local generation1 belongs to a **fresh
+per-frame DRM-file namespace**, not a reused global generation. Source leases
+are recorded held at each frame capture, all jobs reach known fences, and
+the reviewed controller retires each lease after completion. Producer totals
+are 32 pushed, 32 pulled, 32 samples/releases and 64 balanced READ epochs/
+readbacks, with EOS/finished true and active false. Actual release ordering
+and one-live-pipeline execution are supported by the reviewed runner and actor
+context; JSON replay alone cannot authenticate that runtime history.
+
+The input is a CPU-authored synthetic 32-IDR portrait clip, High@4.2, explicit
+limited 601/VUI6/6/6, nominal60/1. All source hashes and target predictions are
+distinct. That metadata defines the corpus, not an achieved wall-clock frame
+rate. The started->finished interval is **13.304012720 s**, a readback-heavy
+correctness/cleanup envelope, not component timing or throughput. Do not
+derive a playback rate or bandwidth from that interval or compared-byte count.
+
+| Identity | SHA256 |
+| --- | --- |
+| Saved 32-frame result | `181c19e99f3e3842d8dc7d997f05548114202452fdf0dc97333abd32e2c5033a` |
+| Full source patch | `644e9fcf351ff70e6259620c63e6f422968a70f6efc11a17b294629e97b34d2d` |
+| Stream runner ELF | `0059245188a40546b9ac29ed748bb2f1c0c54136b89a9de45c44982e9bf92374` |
+| Encoded synthetic corpus, 779,404 B | `40f778deebd6eb3300a2c5aa3ac817f72ee518ee6fbc4d05cadd7f9f647cb9fd` |
+| Frozen per-frame contract | `b82945f40353988c80c01694804507b8b3c36881ef633569ec7377e2c5e8d2d6` |
+| Software-decoded 32-frame reference, 99,532,800 B | `ec012452c13fe9ec58f968ef5d976cd8137ef200298c89071f6de73fe4bd4ff9` |
+
+Original evidence: `agent-mail/gc520-stream-foundation-20261207/`, including
+`stream-capture/pure-stdout.json` and `verify_stream.py`. The package binds
+the exact corpus contract and saved result, recomputes storage counts and
+checks every per-frame report. Optional host FFmpeg software decoding verifies
+all source hashes/CRCs; target predictions are the supplied frozen C/CPU-oracle
+contract (independently reviewed by the actor), not a new 32-target oracle run
+by this packaging lane. The raw 99 MB reference is not shipped. Actor staging,
+hardware decoder, exit/kernel-health and observed kiosk facts remain external.
+
+This qualifies one bounded all-IDR source-pool turnover/correctness experiment.
+It does not qualify retained targets, persistent import caches, arbitrary
+pool sizes/long-GOP/B-frame dependencies, multiple in-flight jobs, timing,
+sustained/thermal behavior, scanout/presentation, overlays or end-to-end 60 fps.
+The generic streaming and retained-target flags remain false; the new positive
+names only this 32-distinct-frame all-IDR result. No renderer is activated.
 
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,

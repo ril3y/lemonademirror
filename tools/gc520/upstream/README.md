@@ -163,6 +163,32 @@ completion gaps averaging 5.782 ms (includes warmup->first measured job), or
 15 measured->measured gaps averaging 5.705 ms. Both derive from the same raw
 timestamps; the earlier ambiguous label was not a data error.
 
+`stream32-result.json` and `fixtures/stream32-contract.json` add a bounded
+32-distinct-frame all-IDR source-pool turnover result, not a generic playback
+qualification. One live G1 producer decoded and exported each frame; the same
+CSC/CCW packet imported it and used a **fresh owned target/context each time**.
+All per-frame source SHA, target CRC, PTS/generation and reported full-byte
+comparisons match the frozen corpus. The producer reports 32 pushed/pulled/
+released frames and EOS. Storage identities `(storage_device,storage_inode)`
+give 11 observed objects, 21 frames reusing prior storage, maximum three uses
+each (10 objects used three times, one twice); FD-number reuse is not proof.
+
+`fixtures/portrait-32-idr.h264` is a 779,404 B CPU-authored synthetic corpus,
+SHA256 `40f778deebd6eb3300a2c5aa3ac817f72ee518ee6fbc4d05cadd7f9f647cb9fd`.
+`test_stream32.py` checks saved records/turnover/lifetime scope and optionally
+software-decodes all 32 source frames with host FFmpeg, verifying every frozen
+source SHA/CRC. It does not run a V4L2 decoder/GPU or regenerate all 32 target
+images. Expected target SHA/CRC values come from the pinned pre-run corpus;
+the pinned runner reports byte-exact GPU comparisons, with no raw target
+snapshots retained. No 99 MB raw reference is shipped. As with the single-frame
+fixture check, the optional software-codec test visibly skips if tools are absent.
+
+The 365,084,672 compared bytes are validation coverage, not GPU traffic. The
+13.304 s readback-heavy wall envelope is diagnostic, **not throughput**;
+nominal High@4.2/60-1 metadata is not measured cadence. Source-pool turnover does
+not qualify a retained target/import cache, long-GOP/B-frame streams, timing,
+scanout, presentation, overlays or 60 fps. GC600/default remains unchanged.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static

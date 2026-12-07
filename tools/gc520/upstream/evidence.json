@@ -521,6 +521,36 @@
       "path": "agent-mail/gc520-decoded-vui-20261207/fixture/portrait-601-vui4.h264",
       "bytes": 24962,
       "sha256": "71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4"
+    },
+    {
+      "path": "agent-mail/gc520-stream-foundation-20261207/HANDOFF.md",
+      "bytes": 4122,
+      "sha256": "d6764d2d63bf064f65042f068ce480b5e8c5b0884090e28cd7e9ec6f2873164b"
+    },
+    {
+      "path": "agent-mail/gc520-stream-foundation-20261207/STREAM-manifest.json",
+      "bytes": 6655,
+      "sha256": "0d3e90a713a878a92c85858b2ae06f32347e0897dfc34ef7b91e9f43e5668bb0"
+    },
+    {
+      "path": "agent-mail/gc520-stream-foundation-20261207/stream-capture/pure-stdout.json",
+      "bytes": 44571,
+      "sha256": "181c19e99f3e3842d8dc7d997f05548114202452fdf0dc97333abd32e2c5033a"
+    },
+    {
+      "path": "agent-mail/gc520-stream-foundation-20261207/fixture/contract.json",
+      "bytes": 14741,
+      "sha256": "b82945f40353988c80c01694804507b8b3c36881ef633569ec7377e2c5e8d2d6"
+    },
+    {
+      "path": "agent-mail/gc520-stream-foundation-20261207/fixture/portrait-32-idr.h264",
+      "bytes": 779404,
+      "sha256": "40f778deebd6eb3300a2c5aa3ac817f72ee518ee6fbc4d05cadd7f9f647cb9fd"
+    },
+    {
+      "path": "agent-mail/gc520-stream-foundation-20261207/verify_stream.py",
+      "bytes": 6280,
+      "sha256": "9ca7e23ccb4c1acf9f8f93c6338717c7fa36f1194fce7a3d63076001ca118312"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -1757,5 +1787,84 @@
       "range": "Observed h264parse needs known primaries/transfer/matrix to preserve limited range; unknown range stays refused",
       "encoder": "Verify emitted SPS/VUI; explicit x264 colorprim/transfer/colormatrix/range/chromaloc corrected this fixture; no caps override"
     }
-  }
+  },
+  "decoded_32_distinct_all_idr_pool_turnover_qualified": true,
+  "retained_target_streaming_qualified": false,
+  "decoded_stream32_captures": [
+    {
+      "case": 458754,
+      "capture_sha256": "181c19e99f3e3842d8dc7d997f05548114202452fdf0dc97333abd32e2c5033a",
+      "scope": "32 distinct all-IDR G1 frames from one live producer/pool, per-frame PRIME import and fresh owned target; correctness/source turnover only",
+      "contract_path": "fixtures/stream32-contract.json",
+      "contract_sha256": "b82945f40353988c80c01694804507b8b3c36881ef633569ec7377e2c5e8d2d6",
+      "fixture_path": "fixtures/portrait-32-idr.h264",
+      "fixture_sha256": "40f778deebd6eb3300a2c5aa3ac817f72ee518ee6fbc4d05cadd7f9f647cb9fd",
+      "fixture_bytes": 779404,
+      "fixture_provenance": "CPU-authored synthetic 32-IDR clip, no vendor or user imagery",
+      "recorded_actor_artifact": {
+        "patch_sha256": "644e9fcf351ff70e6259620c63e6f422968a70f6efc11a17b294629e97b34d2d",
+        "elf_sha256": "0059245188a40546b9ac29ed748bb2f1c0c54136b89a9de45c44982e9bf92374",
+        "local_bytes_verified_offline": true,
+        "runtime_staging_and_hardware_provenance": "external actor and reviewed-controller evidence; saved records do not independently authenticate execution"
+      },
+      "correctness": {
+        "frames": 32,
+        "distinct_source_hashes": 32,
+        "distinct_expected_target_hashes": 32,
+        "distinct_expected_target_crcs": 32,
+        "reported_compared_bytes_per_frame": 11408896,
+        "reported_compared_bytes_total": 365084672,
+        "raw_actual_target_snapshots_available": false,
+        "per_frame_full_pixels_checked": true,
+        "source_readback_epochs": 64
+      },
+      "turnover": {
+        "identity_key": [
+          "storage_device",
+          "storage_inode"
+        ],
+        "unique_storages": 11,
+        "frames_reusing_prior_storage": 21,
+        "max_uses_per_storage": 3,
+        "storage_use_histogram": {
+          "2": 1,
+          "3": 10
+        },
+        "fd_number_reuse_is_not_identity": true
+      },
+      "lifetime": {
+        "producer_pushed": 32,
+        "producer_pulled": 32,
+        "producer_released": 32,
+        "per_frame_known_fence": true,
+        "release_after_fence_provenance": "Reviewed controller and actor; each saved frame records known completion and held source lease, aggregate producer reports all releases",
+        "global_generations": [
+          1,
+          32
+        ],
+        "local_generation": 1,
+        "local_generation_namespace": "Fresh per-frame DRM context, distinct from global stream generation",
+        "fresh_target_each_frame": true,
+        "retained_target": false,
+        "maximum_in_flight": 1
+      },
+      "wall_interval": {
+        "ns": 13304012720,
+        "kind": "Readback-heavy diagnostic envelope, not component or throughput timing",
+        "rate_not_derived": true
+      },
+      "nominal_input_rate": [
+        60,
+        1
+      ],
+      "rate_is_measurement": false,
+      "timing_measured": false,
+      "throughput_measured": false,
+      "scanout": false,
+      "presentation_measured": false,
+      "end_to_end_60fps_qualified": false,
+      "reference_decoded_sha256": "ec012452c13fe9ec58f968ef5d976cd8137ef200298c89071f6de73fe4bd4ff9",
+      "reference_decoded_bytes": 99532800
+    }
+  ]
 }
