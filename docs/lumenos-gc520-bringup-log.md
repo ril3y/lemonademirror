@@ -326,6 +326,29 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ FULL PANEL-SIZE fused NV12 CSC + CCW rotation — PROVEN (2026-12-07)
+This is a whole decoder-format frame turned into a portrait-panel frame in one
+submit. Source: 1080×1920 NV12, Y at +256 and UV at +2 093 056, pitch 1088 for
+both planes. Physical width is programmed as 1080, not the padded pitch. Target:
+1920×1080 AR24 (+64, pitch 7680). Hardware angle field 4, 120 bands of 16 px,
+1774-word packet.
+
+```
+case 393218  state 7  error 0  exit 0  cleanup 0  stage 23  fence 1
+pixel_match TRUE  bytes_compared 16,596,992  allocated/mapped BOs 2/2
+target crc 3052559025 mism 0 guard 0 · source crc 1748131220 mism 0 guard 0
+dmesg unchanged · kiosk alive before+after · zero etnaviv faults
+```
+
+Before the run, an independent numpy oracle reproduced the frozen 8.3 MB target
+exactly: vectorised clamp+q8 CSC over the frame, then `np.rot90(k=1)`. Evidence:
+`agent-mail/gc520-csc-rotate-panel-20261207/` (patch `cb736b3a`, ELF `149dd116`,
+`cpanel-capture/` capture sha `bbe7042d`).
+
+**Scope:** correctness only, for one owned frame. **Not timed yet**; the timing
+series is next. Also not proven: internal pass count, VPU-decoded or imported
+frames, scanout, 60 fps.
+
 ### ✅ Fused NV12→RGB CSC + 90° CCW rotation in ONE draw — PROVEN (2026-12-07)
 The video path's core operation: convert a decoder-format frame **and** rotate it
 for the portrait panel in a single GPU operation, with no RGB intermediate. Source
