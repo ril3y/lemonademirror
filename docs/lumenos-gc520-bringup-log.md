@@ -270,7 +270,54 @@ Same honest scope limit as A2a-source: this is same-device (cached GEM shortcut)
 **not** foreign-buffer/VPU qualification and **not** display presentability.
 Evidence: `agent-mail/gc520-a2a-prime-destination-20261206/dest-capture/`.
 
-#### ⬜ A2b — foreign-exporter import (the real VPU path) — not started
+#### ✅ A2b — FOREIGN-allocator import (Hantro VPU → GC520) — PROVEN (2026-12-06)
+First genuine **foreign-device** DMA-BUF import. A private `/dev/video1` context
+(Hantro G1, **stateless** H264 decoder) sets CAPTURE format S264/NV12 64×64,
+`REQBUFS` one MMAP buffer, `QUERYBUF`s it **unqueued** (no QBUF/STREAMON/decode),
+CPU-initialises a 4 KiB AR24 arena prefix under explicit `DMA_BUF_SYNC`
+write/read epochs, and `EXPBUF`s it. etnaviv imports that **foreign** fd (never
+CPU-initialising it) and runs the proven AR24 COPY with it as source.
+
+```
+case 196610  state 7  error 0  exit 0  fence_status 1  pixel_match TRUE
+source_crc32 2044969099  target_crc32 442182194  (== frozen)  byte-exact 0/4096 both
+prime_exports 1  prime_imports 1  producer_initialized 1  foreign_stage 11 (all)
+scope foreign-v4l2-unqueued-source · allocator hantro-v4l2-vb2-dma-contig
+foreign write/read sync epochs begin+end = 1/1/1/1 · foreign_sync_error 0
+scanout False · kiosk alive · dmesg unchanged · ZERO etnaviv/hantro/vb2 faults
+```
+
+Unlike A2a, this crosses a real device boundary (VPU allocator → GPU), so it
+exercises the foreign scatter-gather/write-combined import path that DRM's
+same-device shortcut skipped.
+
+**Undocumented corners found on the way (both were *our* client gates, not kernel
+limits — recorded because a driver author will hit them too):**
+1. Hantro H264 CAPTURE `sizeimage` is **NV12 + motion-vector/sync storage**, not
+   bare NV12: 64×64 → 6144 + (64·4·4+32 = 1056) = **7200** (`hantro_try_fmt` →
+   `hantro_h264_mv_size`). Our first attempt hard-expected 6144 → `-ENOTSUP`.
+2. `QUERYBUF` reports the **logical** plane length (7200), while vb2 passes a
+   separately `PAGE_ALIGN`ed size (8192 on 4 KiB pages) to the allocator and the
+   DMA-BUF export uses the allocator size. Our second attempt expected 8192 from
+   QUERYBUF → `-ENOTSUP` at stage 6. Expect logical length from QUERYBUF.
+3. vb2-dma-contig's dma-buf CPU begin/end callbacks are no-ops on this kernel;
+   coherence comes from the coherent `dma_alloc_attrs`/`dma_mmap_attrs` mapping
+   (zero REQBUFS flags), so don't rely on `DMA_BUF_IOCTL_SYNC` alone for WC
+   flushing — the test follows the mapping contract *and* brackets sync epochs.
+
+Both earlier aborts were clean pre-submit failures (zero GPU submissions, normal
+cleanup, no faults) and are preserved as evidence.
+
+**Honest scope limit:** this is foreign-**allocator** memory sharing of an
+unqueued capture buffer used as a CPU-filled AR24 arena; the GPU read 12 px /
+48 B. It is **not** a VPU-*decoded* frame — decoder completion/fencing, real NV12
+layout, frame lifetime, and large/multi-segment buffers remain the next
+producer-frame phase. Evidence: `agent-mail/gc520-a2b-querybuf-length-20261206/`
+(+ preserved aborts in `gc520-a2b-v4l2-source-20261206/`, `gc520-a2b-h264-size-20261206/`).
+
+#### ⬜ A2b-frame — VPU-decoded frame as source — not started
+Real decoded NV12 frame + decoder completion/fence → GC520. Needs CSC (below) to
+make a decoded frame displayable.
 The running kernel (`6.18.60-dirty`) has **`CONFIG_DMABUF_HEAPS` and
 `CONFIG_UDMABUF` unset** (no `/dev/dma_heap`, no `/dev/udmabuf`), confirmed by a
 read-only availability slice. So the foreign exporter will be the **VPU/v4l2
@@ -278,6 +325,16 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 — no kernel rebuild needed. A2b must re-prove cache coherence for the
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
+
+### 🟡 Rotation 90° — host model frozen; device emitter pending RE (2026-12-06)
+Host-only skeleton (`tools/gc520/transport/rotation`, handoff
+`agent-mail/gc520-rotation-plan-20261206/`, patch `0404c6df`): exact CW/CCW,
+full-surface vs local crop, clipping, non-square geometry, padding/guards frozen;
+94 278 checks, full-storage C-inverse vs Python-forward parity on six 4 KiB
+fixtures. The encoder deliberately emits **zero packets** — no device run yet.
+Grounding gap: rnndb exposes rotation angle fields, but the non-square emitter
+geometry the vendor stack programs still has to be traced (static RE of
+`libGAL.so`; rea + Ghidra now installed on zeus for this). Not silicon-proven.
 
 ### ⬜ Rotation 90° + NV12→RGB CSC on silicon — not started
 The two heaviest, still-UNPROVEN per-frame transforms. Rotation is mandatory for
