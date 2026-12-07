@@ -114,12 +114,15 @@ only the fixed-point **quantization**, which the vendor never documents:
   coeff 0). This is the single rule (of four independently-checked candidates)
   that survives the *independent* matrix, so it generalizes — it is not a
   12-pixel coincidence.
-- **Premultiplication quirk (document, do NOT clamp):** this rule produces
-  `RGB > A by 1` on some valid premultiplied inputs (≈3917/65536 (a,d) pairs,
-  max excess 1) — e.g. src `(2,1,0,2)` dst `(128,64,0,128)` → `(129,64,0,128)`.
-  The matrix is ground truth and the hardware matches the expanded rule exactly
-  in those cases, so this is a **genuine GC520 quantization artifact**, not a
-  model error. A correct etnaviv/Mesa model must reproduce it, not "fix" it.
+- **Premultiplication quirk — a model PREDICTION, not yet observed on silicon
+  (document, do NOT clamp):** the rule *predicts* `RGB > A by 1` on some valid
+  premultiplied inputs (≈3917/65536 (a,d) pairs, max excess 1) — e.g. src
+  `(2,1,0,2)` dst `(128,64,0,128)` → `(129,64,0,128)`. **Important caveat:**
+  neither actual capture contains inputs that exercise an `RGB > A` case, so this
+  is a prediction of the fitted model on stress colors we have **not** measured —
+  not a confirmed silicon observation. We flag it so a future model/driver does
+  not silently clamp it away, and so it gets a targeted capture before anyone
+  relies on it either way; we do not yet assert the hardware does it.
 - **Alpha channel — SOLVED (0 mismatches on both the 768-px matrix and the
   12-px legacy capture):** the alpha transfer runs entirely in the *expanded*
   9-bit domain and then compresses:
@@ -141,9 +144,12 @@ all 3072 matrix color+alpha bytes and all 48 legacy bytes.**
 
 **Validation (PROVEN):** the rule was frozen as a byte-level prediction and then
 tested against a **third, independent capture** (`over-alpha-matrix`, case
-`0x10004`) sweeping **all 256 dest-alphas at source-alpha {2, 64, 128}** — a
-dest-alpha set **disjoint** from the two earlier captures ({86, 254, 255}). The
-hardware output matched the frozen prediction **byte-exact: 0 / 4096 mismatches,
+`0x10004`) sweeping **all 256 dest-alphas at source-alpha {2, 64, 128}**. This
+is *largely* independent of the earlier captures, not completely disjoint: the
+two matrices share only 9 (As,Ad) alpha pairs, giving **759 new complementary
+pairs (1527 distinct total)** — so the validation is dominated by inputs the rule
+had never been fit against. The hardware output matched the frozen prediction
+**byte-exact: 0 / 4096 mismatches,
 SHA256 `4ac393cb…`, CRC32 `2159135787`** — identical to the value committed
 before the run. Every competing model failed (expanded+floor255-alpha 54,
 floor255 579, q8-monotone 753, q8-opaque 839). Because the prediction preceded
