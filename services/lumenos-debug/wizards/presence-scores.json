@@ -1,0 +1,97 @@
+{
+  "id": "presence-scores",
+  "title": "Presence scores",
+  "about": "Labelled still / wave / walk scores for choosing the presence feeder threshold. No dimming happens.",
+  "steps": [
+    {
+      "id": "empty",
+      "say": "Step OUT of the camera's view",
+      "ready": 4,
+      "seconds": 6,
+      "checks": [
+        {
+          "metric": "changedPct",
+          "stat": "max",
+          "op": "<=",
+          "value": 1,
+          "label": "view stayed quiet (≤1% cells)"
+        }
+      ]
+    },
+    {
+      "id": "walk-up",
+      "say": "Walk up to the mirror and stop",
+      "ready": 3,
+      "seconds": 5,
+      "checks": [
+        {
+          "metric": "changedPct",
+          "stat": "max",
+          "op": ">=",
+          "value": 3,
+          "label": "movement seen (≥3% cells)"
+        }
+      ]
+    },
+    {
+      "id": "stand-still",
+      "say": "Stand still, arms down",
+      "ready": 2,
+      "seconds": 6,
+      "checks": [
+        {
+          "metric": "changedPct",
+          "stat": "max",
+          "op": "<=",
+          "value": 3,
+          "label": "view stayed quiet (≤3% cells)"
+        }
+      ]
+    },
+    {
+      "id": "small-wave",
+      "say": "Small wave with one hand",
+      "ready": 3,
+      "seconds": 5,
+      "checks": [
+        {
+          "metric": "changedPct",
+          "stat": "max",
+          "op": ">=",
+          "value": 3,
+          "label": "movement seen (≥3% cells)"
+        }
+      ]
+    },
+    {
+      "id": "big-wave",
+      "say": "Big wave, whole arm",
+      "ready": 3,
+      "seconds": 5,
+      "checks": [
+        {
+          "metric": "changedPct",
+          "stat": "max",
+          "op": ">=",
+          "value": 3,
+          "label": "movement seen (≥3% cells)"
+        }
+      ]
+    },
+    {
+      "id": "far",
+      "say": "Step back as far as you can, then wave",
+      "ready": 6,
+      "seconds": 6,
+      "checks": [
+        {
+          "metric": "changedPct",
+          "stat": "max",
+          "op": ">=",
+          "value": 3,
+          "label": "movement seen (≥3% cells)"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+{
+  "id": "hands-compare",
+  "title": "Left hand vs right hand",
+  "about": "Same moves with each hand, to find why one side misfires. Lower the hand between steps.",
+  "steps": [
+    {
+      "id": "right-palm",
+      "say": "RIGHT hand: lower it, then raise an open palm",
+      "ready": 3,
+      "seconds": 6,
+      "signals": [],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        },
+        {
+          "metric": "palm",
+          "stat": "max",
+          "op": "==",
+          "value": 1,
+          "label": "read as open palm"
+        }
+      ]
+    },
+    {
+      "id": "right-rest",
+      "say": "RIGHT hand: lower it and stand still",
+      "ready": 2,
+      "seconds": 4,
+      "signals": []
+    },
+    {
+      "id": "right-left",
+      "say": "RIGHT hand: raise palm, wait for blip, swipe LEFT",
+      "ready": 3,
+      "seconds": 7,
+      "signals": [
+        "left"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "right-right",
+      "say": "RIGHT hand: raise palm, wait for blip, swipe RIGHT",
+      "ready": 3,
+      "seconds": 7,
+      "signals": [
+        "right"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "right-up",
+      "say": "RIGHT hand: raise palm, wait for blip, swipe UP",
+      "ready": 3,
+      "seconds": 7,
+      "signals": [
+        "up"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "right-fidget",
+      "say": "RIGHT hand: scratch your head, fix your hat",
+      "ready": 3,
+      "seconds": 6,
+      "signals": []
+    },
+    {
+      "id": "left-palm",
+      "say": "LEFT hand: lower it, then raise an open palm",
+      "ready": 3,
+      "seconds": 6,
+      "signals": [],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        },
+        {
+          "metric": "palm",
+          "stat": "max",
+          "op": "==",
+          "value": 1,
+          "label": "read as open palm"
+        }
+      ]
+    },
+    {
+      "id": "left-rest",
+      "say": "LEFT hand: lower it and stand still",
+      "ready": 2,
+      "seconds": 4,
+      "signals": []
+    },
+    {
+      "id": "left-left",
+      "say": "LEFT hand: raise palm, wait for blip, swipe LEFT",
+      "ready": 3,
+      "seconds": 7,
+      "signals": [
+        "left"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "left-right",
+      "say": "LEFT hand: raise palm, wait for blip, swipe RIGHT",
+      "ready": 3,
+      "seconds": 7,
+      "signals": [
+        "right"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "left-up",
+      "say": "LEFT hand: raise palm, wait for blip, swipe UP",
+      "ready": 3,
+      "seconds": 7,
+      "signals": [
+        "up"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "left-fidget",
+      "say": "LEFT hand: scratch your head, fix your hat",
+      "ready": 3,
+      "seconds": 6,
+      "signals": []
+    }
+  ]
+}

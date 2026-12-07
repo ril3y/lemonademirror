@@ -1,0 +1,119 @@
+{
+  "id": "palm-check",
+  "title": "Open palm check",
+  "about": "Does the hand-shape check tell an open, spread palm from other held shapes? Do each step as soon as you read it: make the shape, give your hand a small shake, then hold it still. The whole step counts. The palm patches are saved in the result for offline tuning.",
+  "steps": [
+    {
+      "id": "palm",
+      "say": "Lower your hand. Raise an OPEN PALM, spread",
+      "ready": 3,
+      "seconds": 7,
+      "checks": [
+        {
+          "metric": "palm",
+          "stat": "last",
+          "op": "==",
+          "value": 1,
+          "label": "read as open palm"
+        }
+      ]
+    },
+    {
+      "id": "fist",
+      "say": "Make a FIST. Small shake, then hold still",
+      "ready": 3,
+      "seconds": 7,
+      "checks": [
+        {
+          "metric": "palm",
+          "stat": "last",
+          "op": "==",
+          "value": 0,
+          "label": "held, and NOT read as open palm"
+        }
+      ]
+    },
+    {
+      "id": "palm-again",
+      "say": "OPEN PALM, spread. Small shake, hold still",
+      "ready": 3,
+      "seconds": 7,
+      "checks": [
+        {
+          "metric": "palm",
+          "stat": "last",
+          "op": "==",
+          "value": 1,
+          "label": "read as open palm"
+        }
+      ]
+    },
+    {
+      "id": "point",
+      "say": "ONE pointing finger. Small shake, hold",
+      "ready": 3,
+      "seconds": 7,
+      "checks": [
+        {
+          "metric": "palm",
+          "stat": "last",
+          "op": "==",
+          "value": 0,
+          "label": "held, and NOT read as open palm"
+        }
+      ]
+    },
+    {
+      "id": "palm-side",
+      "say": "Lower hand. Raise open palm out to your SIDE",
+      "ready": 3,
+      "seconds": 7,
+      "checks": [
+        {
+          "metric": "palm",
+          "stat": "last",
+          "op": "==",
+          "value": 1,
+          "label": "read as open palm"
+        }
+      ]
+    },
+    {
+      "id": "palm-closed",
+      "say": "Flat hand, fingers TOGETHER. Shake, hold",
+      "ready": 3,
+      "seconds": 7,
+      "checks": []
+    },
+    {
+      "id": "palm-far",
+      "say": "Lower hand, step back two steps. Raise open palm",
+      "ready": 3,
+      "seconds": 7,
+      "checks": [
+        {
+          "metric": "palm",
+          "stat": "last",
+          "op": "==",
+          "value": 1,
+          "label": "read as open palm"
+        }
+      ]
+    },
+    {
+      "id": "palm-near",
+      "say": "Lower hand, step close. Raise open palm",
+      "ready": 3,
+      "seconds": 7,
+      "checks": [
+        {
+          "metric": "palm",
+          "stat": "last",
+          "op": "==",
+          "value": 1,
+          "label": "read as open palm"
+        }
+      ]
+    }
+  ]
+}

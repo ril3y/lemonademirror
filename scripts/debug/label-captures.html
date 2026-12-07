@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Label mirror detections</title>
+<style>
+  :root { color-scheme: dark; --bg:#101216; --panel:#191c22; --line:#2a2f38; --text:#e8eaee; --dim:#8b93a1;
+          --good:#4cc38a; --warn:#e5a944; --bad:#e5604d; --accent:#6aa9ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, sans-serif; }
+  header { display:flex; gap:16px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header .grow { flex:1; }
+  .bar { width:180px; height:8px; background:var(--line); border-radius:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--good); width:0; }
+  button, select { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  main { display:grid; grid-template-columns:minmax(0,auto) minmax(0,auto) minmax(280px,1fr); gap:16px; padding:16px; align-items:start; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr 1fr; } .side { grid-column:1 / -1; } }
+  figure { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px; }
+  figcaption { color:var(--dim); font-size:12px; margin-bottom:6px; }
+  .shot { position:relative; display:inline-block; line-height:0; }
+  .shot img { display:block; height:min(72vh, 640px); width:auto; max-width:100%; border-radius:6px; background:#000; }
+  .shot svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  #clip { image-rendering:pixelated; }
+  .small { display:flex; gap:8px; margin-top:8px; line-height:1.45; }
+  .small img { display:block; height:150px; width:auto; border-radius:6px; background:#000; }
+  #mask { image-rendering:pixelated; }
+  .none { color:var(--dim); font-size:12px; }
+  .said { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:12px; }
+  .said b { font-size:20px; display:block; }
+  .said span { color:var(--dim); font-size:13px; }
+  .q { font-size:17px; font-weight:600; margin:4px 0 10px; }
+  .choices { display:grid; gap:8px; }
+  .choices button { text-align:left; padding:12px 14px; font-size:16px; display:flex; gap:12px; align-items:center; }
+  .choices button kbd { background:#000; border:1px solid var(--line); border-radius:6px; padding:1px 8px; font:600 14px ui-monospace, monospace; color:var(--dim); }
+  .choices button small { color:var(--dim); display:block; font-size:12px; }
+  .choices button.on { border-color:var(--good); background:#15251d; }
+  .nav { display:flex; gap:8px; margin-top:14px; align-items:center; color:var(--dim); font-size:13px; flex-wrap:wrap; }
+  .empty { padding:60px 16px; text-align:center; color:var(--dim); }
+  #msg { color:var(--warn); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Label mirror detections</h1>
+  <span id="count">…</span>
+  <div class="bar"><i id="prog"></i></div>
+  <span class="grow"></span>
+  <span id="msg"></span>
+  <select id="filter" title="which captures to walk through">
+    <option value="todo">Unlabelled only</option>
+    <option value="all">All</option>
+    <option value="hold">Holds / palms</option>
+    <option value="swipe">Swipes</option>
+  </select>
+  <button id="fetch" hidden>Fetch new from mirror</button>
+</header>
+<div id="empty" class="empty" hidden></div>
+<main id="main" hidden>
+  <figure>
+    <figcaption>What the camera saw at the detection (box = the patch it judged)</figcaption>
+    <div class="shot"><img id="now" alt="camera frame at the detection"><svg id="nowOver" preserveAspectRatio="none"></svg></div>
+  </figure>
+  <figure>
+    <figcaption>The 1.6 s before it, looping (line = tracked point)</figcaption>
+    <div class="shot"><img id="clip" alt="the moments before the detection"><svg id="clipOver" viewBox="0 0 1 1" preserveAspectRatio="none"></svg></div>
+    <div class="small">
+      <div><figcaption>before</figcaption><img id="before" alt="reference frame"></div>
+      <div><figcaption>shape it judged</figcaption><img id="mask" alt="silhouette"><span class="none" id="noMask">none (no shape check)</span></div>
+    </div>
+  </figure>
+  <div class="side">
+    <div class="said"><span>The mirror decided</span><b id="said"></b><span id="detail"></span></div>
+    <div class="q" id="question"></div>
+    <div class="choices" id="choices"></div>
+    <div class="nav">
+      <button id="prev">← Back</button><button id="next">Skip →</button>
+      <span id="pos"></span><span>Keys: 1 2 3 4 answer · 0 not sure · ← → move</span>
+    </div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const api = path => new URL("api/" + path, location.href.replace(/[^/]*$/, ""));
+const QUESTIONS = {
+  hold: { ask: "What was really in front of the mirror?", options: [
+    ["palm", "1", "Open palm", "a hand held up, fingers spread"],
+    ["hand", "2", "A hand, but not an open palm", "fist, pointing, fingers together, mid-move"],
+    ["none", "3", "A person, but no raised hand", "walking past, body, head, arm at side"],
+    ["empty", "4", "Not a person at all", "empty room, light change, a pet, an object, a screen"],
+    ["unsure", "0", "Can't tell", ""]] },
+  swipe: { ask: "Did you really swipe that way?", options: [
+    ["yes", "1", "Yes, a real swipe in that direction", ""],
+    ["wrong", "2", "I swiped, but another direction", "or it was the hand going back"],
+    ["no", "3", "A person, but no swipe", "walking, shifting, lowering the hand"],
+    ["empty", "4", "Not a person at all", "empty room, light change, a pet, an object, a screen"],
+    ["unsure", "0", "Can't tell", ""]] } };
+let items = [], view = [], at = 0, current = null, timer = null;
+
+function picture(el, img) { el.hidden = !img; if (img) el.src = img.src; }
+
+async function refresh(keep) {
+  const data = await (await fetch(api("list"))).json();
+  items = data.items; $("fetch").hidden = !data.canFetch;
+  const done = items.filter(i => i.label).length;
+  $("count").textContent = `${done} of ${items.length} labelled`;
+  $("prog").style.width = items.length ? (100 * done / items.length) + "%" : "0";
+  const f = $("filter").value;
+  view = items.filter(i => f === "all" || (f === "todo" ? !i.label : i.kind === f));
+  if (!keep) at = 0;
+  at = Math.min(at, Math.max(0, view.length - 1));
+  show();
+}
+
+async function show() {
+  clearInterval(timer);
+  $("main").hidden = !view.length; $("empty").hidden = !!view.length;
+  if (!view.length) {
+    $("empty").textContent = items.length ? "Nothing left in this view. All labelled, or switch the filter."
+      : "No captures yet. Use the mirror, then press “Fetch new from mirror”.";
+    return;
+  }
+  const item = view[at];
+  const d = current = await (await fetch(api("item/" + item.id))).json();
+  if (view[at] !== item) return;
+  const m = d.meta, when = new Date(m.ts * 1000).toLocaleTimeString();
+  $("said").textContent = d.summary;
+  const v = m.verdict;
+  $("detail").textContent = when + (m.kind === "swipe"
+    ? ` · moved ${m.signal.dx}, ${m.signal.dy} in ${m.signal.ms} ms · ${m.signal.cells} cells`
+    : (v ? ` · ${v.fingers} fingertips${v.why ? " (" + v.why + ")" : ""}` : "") + ` · ${m.changedPct}% of frame moving`);
+  picture($("now"), d.now); picture($("before"), d.before); picture($("mask"), d.mask);
+  $("noMask").hidden = !!d.mask;
+  $("nowOver").innerHTML = "";
+  if (d.now) {
+    $("nowOver").setAttribute("viewBox", `0 0 ${d.now.w} ${d.now.h}`);
+    if (m.box) $("nowOver").innerHTML = `<rect x="${m.box[0]}" y="${m.box[1]}" width="${m.box[2]}" height="${m.box[3]}" fill="none" stroke="#4cc38a" stroke-width="2"/>`;
+  }
+  const trail = m.trail || [], dot = m.endAt || m.heldAt;
+  $("clipOver").innerHTML =
+    (trail.length > 1 ? `<polyline points="${trail.map(p => p.join(",")).join(" ")}" fill="none" stroke="#e5a944" stroke-width="2" vector-effect="non-scaling-stroke"/>` : "")
+    + (dot ? `<ellipse cx="${dot[0]}" cy="${dot[1]}" rx="0.02" ry="0.011" fill="#4cc38a"/>` : "");
+  let frame = 0;
+  const draw = () => { if (d.clip.length) picture($("clip"), d.clip[frame++ % d.clip.length]); };
+  $("clip").hidden = !d.clip.length;
+  draw(); timer = setInterval(draw, 110);
+  const q = QUESTIONS[m.kind];
+  $("question").textContent = m.kind === "swipe" ? `It fired a swipe ${m.signal.dir.toUpperCase()}. ${q.ask}` : q.ask;
+  $("choices").replaceChildren(...q.options.map(([value, key, text, hint]) => {
+    const b = document.createElement("button");
+    b.className = d.label.label === value ? "on" : "";
+    b.innerHTML = `<kbd>${key}</kbd><span>${text}${hint ? `<small>${hint}</small>` : ""}</span>`;
+    b.onclick = () => answer(value);
+    return b;
+  }));
+  $("pos").textContent = `${at + 1} / ${view.length}`;
+}
+
+async function answer(value) {
+  if (!current) return;
+  const id = current.meta.id;
+  const r = await fetch(api("label"), { method: "POST", body: JSON.stringify({ id, label: value }) });
+  if (!r.ok) { $("msg").textContent = "could not save label"; return; }
+  $("msg").textContent = "";
+  const todo = $("filter").value === "todo";
+  if (!todo) at = Math.min(at + 1, view.length - 1);
+  await refresh(true);
+}
+const move = step => { at = Math.max(0, Math.min(view.length - 1, at + step)); show(); };
+$("prev").onclick = () => move(-1); $("next").onclick = () => move(1);
+$("filter").onchange = () => refresh(false);
+$("fetch").onclick = async () => {
+  $("msg").textContent = "fetching from mirror…";
+  const r = await (await fetch(api("fetch"), { method: "POST", body: "{}" })).json();
+  $("msg").textContent = r.ok ? r.out.trim().split("\n").pop() : "fetch failed: " + r.out;
+  refresh(true);
+};
+addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || !view.length || !current) return;
+  if (e.key === "ArrowLeft") move(-1); else if (e.key === "ArrowRight") move(1);
+  else { const hit = QUESTIONS[current.meta.kind].options.find(o => o[1] === e.key); if (hit) answer(hit[0]); }
+});
+refresh(false);
+</script>
+</body>
+</html>

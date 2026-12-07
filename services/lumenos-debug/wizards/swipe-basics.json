@@ -1,0 +1,130 @@
+{
+  "id": "swipe-basics",
+  "title": "Swipe basics",
+  "about": "Raise-hold-swipe in each direction, plus movements that must NOT fire.",
+  "steps": [
+    {
+      "id": "still",
+      "say": "Stand still, hands down",
+      "ready": 4,
+      "seconds": 5,
+      "signals": []
+    },
+    {
+      "id": "raise-hold",
+      "say": "Raise your hand and hold it still",
+      "ready": 3,
+      "seconds": 4,
+      "signals": [],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "lower",
+      "say": "Lower your hand",
+      "ready": 1,
+      "seconds": 3,
+      "signals": []
+    },
+    {
+      "id": "left",
+      "say": "Raise, hold for READY, then swipe LEFT",
+      "ready": 3,
+      "seconds": 6,
+      "signals": [
+        "left"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "right",
+      "say": "Raise, hold for READY, then swipe RIGHT",
+      "ready": 3,
+      "seconds": 6,
+      "signals": [
+        "right"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "up",
+      "say": "Raise, hold for READY, then swipe UP",
+      "ready": 3,
+      "seconds": 6,
+      "signals": [
+        "up"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "down",
+      "say": "Raise, hold for READY, then swipe DOWN",
+      "ready": 3,
+      "seconds": 6,
+      "signals": [
+        "down"
+      ],
+      "checks": [
+        {
+          "metric": "armed",
+          "stat": "max",
+          "op": ">=",
+          "value": 1,
+          "label": "hold armed it"
+        }
+      ]
+    },
+    {
+      "id": "no-hold",
+      "say": "Swipe left WITHOUT holding first",
+      "ready": 3,
+      "seconds": 4,
+      "signals": []
+    },
+    {
+      "id": "scratch",
+      "say": "Scratch your head, adjust your hat",
+      "ready": 3,
+      "seconds": 6,
+      "signals": []
+    },
+    {
+      "id": "walk-past",
+      "say": "Walk past the mirror and back",
+      "ready": 3,
+      "seconds": 8,
+      "signals": []
+    }
+  ]
+}

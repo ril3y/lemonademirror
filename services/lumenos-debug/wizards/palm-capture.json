@@ -1,0 +1,49 @@
+{
+  "id": "palm-capture",
+  "title": "Hand shape capture",
+  "about": "Full-resolution frames of hand shapes for building the open-palm check. Saves images on the mirror.",
+  "steps": [
+    {
+      "id": "no-hand",
+      "say": "Stand still, hands down",
+      "ready": 4,
+      "seconds": 3,
+      "snapshot": "full"
+    },
+    {
+      "id": "palm",
+      "say": "Open palm facing the mirror, hold still",
+      "ready": 4,
+      "seconds": 4,
+      "snapshot": "full"
+    },
+    {
+      "id": "fist",
+      "say": "Closed fist, hold still",
+      "ready": 3,
+      "seconds": 4,
+      "snapshot": "full"
+    },
+    {
+      "id": "palm-shoulder",
+      "say": "Open palm beside your shoulder, over the background",
+      "ready": 4,
+      "seconds": 4,
+      "snapshot": "full"
+    },
+    {
+      "id": "palm-far",
+      "say": "Step back two steps, open palm, hold still",
+      "ready": 6,
+      "seconds": 4,
+      "snapshot": "full"
+    },
+    {
+      "id": "palm-close",
+      "say": "Step close, open palm, hold still",
+      "ready": 6,
+      "seconds": 4,
+      "snapshot": "full"
+    }
+  ]
+}
