@@ -54,6 +54,10 @@ class PanelJointTimingResult(unittest.TestCase):
         self.assertTrue(math.isclose(stats["population_stddev_ns"], statistics.pstdev(values), rel_tol=1e-12))
         self.assertEqual(stats["interval_sum_ns"], sum(intervals))
         self.assertEqual(sum(intervals), 92511827)
+        definitions = self.record["completion_interval_definitions"]
+        self.assertEqual(definitions["all_16_recorded_gaps"]["mean_ns"], sum(intervals) / 16)
+        self.assertEqual(definitions["15_measured_to_measured_gaps"]["count"], 15)
+        self.assertEqual(definitions["15_measured_to_measured_gaps"]["mean_ns"], sum(intervals[1:]) / 15)
         self.assertEqual(stats["interval_median_twice_ns"], sum(sorted(intervals)[7:9]))
         self.assertEqual(stats["interval_max_ns"], max(intervals))
         self.assertEqual(self.capture["measured_summary"], {

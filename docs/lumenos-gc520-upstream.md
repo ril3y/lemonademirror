@@ -4,7 +4,7 @@ This is the offline parallel lane, initially at evidence revision `d13c8a8`,
 with the A2b3 allocator and fixed owned-rotation results recorded below,
 including the panel-size streaming comparison, separate host-latency burst,
 bounded owned-NV12 CSC prediction, small/full-size joint CSC/CCW cases, and
-the separate joint host-latency burst. It
+the separate joint host-latency burst and paused decoded-frame import. It
 packages already-recorded results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
@@ -434,6 +434,13 @@ median 5.6332505 ms and maximum 6.937971 ms. These are different events from
 the submit latencies; all equations were independently recomputed. The entire
 first-start -> last-completion series spans 98.897811 ms: a short burst.
 
+The actor's 5.705 ms figure uses the **15 measured->measured gaps**, excluding
+warmup->first-measured: sum 85,573,856 ns /15 = 5.7049237333 ms. The 5.782 ms
+figure averages **all 16 recorded gaps**, including that first interval.
+Both are reproducible definitions from the same capture, not a data error.
+The initial package's broader discrepancy wording is superseded by these
+explicit interval sets; no raw result was changed.
+
 The joint mean 5.757 ms is lower than the earlier RGB-only rotation mean
 6.918 ms **in these separate saved bursts**. This is not a controlled A/B
 comparison or an attribution of cause. Smaller active NV12 input could reduce
@@ -460,9 +467,89 @@ presentation, combined UI/video scheduling or end-to-end 60 fps. A fast
 component observation is not a measured display frame rate or a default
 renderer promotion.
 
+### One paused Hantro-decoded IDR -> PRIME import -> CSC/CCW RAM
+
+Case 458753 advances from synthetic owned inputs to **one completed G1 H.264
+IDR** held paused through DMA-BUF import, CSC/CCW and readback. GStreamer 1.26.2
+`v4l2slh264dec` produces linear NV12 with visible crop 1080x1920, metadata width
+1088, both pitches 1088, Y offset 0 and UV offset 2088960. One memory object holds
+two planes; logical memory is 3,655,712 B within a 3,657,728 B exported FD.
+These are the observed descriptor facts, not reused owned-fixture offsets.
+
+The pinned runner reports one PRIME import, one owned target allocation/map,
+one submit of the 1774-word/120-band CSC/CCW packet and a 1920x1080 AR24 target.
+Known fence status 1, state 7 / errors 0, source_unchanged/pixel_match true, normal
+producer release and balanced read epochs are recorded. The actor reports
+exit 0, zero kernel faults and a healthy kiosk. GPU input is the retained
+decoded DMA-BUF with **no CPU source upload**. That does not mean no CPU reads:
+diagnostic source readbacks before/after GPU use are intentional.
+
+The hardware-decoded compact visible NV12 matches the software reference:
+3,110,400 B, SHA256
+`cc6974a34c026fc41b80333a47be8fe119ae24399482f447fff0ca426fec7d6b`.
+Reported comparison coverage is **11,408,896 B** = that compact source plus
+the 8,298,496 B owned target. It is not both full BOs or all imported padding,
+and is not memory traffic. Source is read twice for validation; that does not
+double the declared comparison extent. The target is compared in full,
+including guards, to the frozen CPU CSC/CCW reference. No raw actual target
+snapshot is retained; offline software decoding/reference reconstruction
+does not independently establish the actor's GPU-byte comparison.
+
+| Identity | SHA256 |
+| --- | --- |
+| Saved decoded result | `0081f75d11aa60d5d352dab12c4a947cc84d571da81d4c3396449d7f3a0ef610` |
+| Full source patch | `9011b072563dcba1b921db11ca2eeac3ceeedb9c2acb823c5aa2c71249f4da9f` |
+| Decoded runner ELF | `0c3545e9d592426f73ca1713e31ca1a6f555a74e2bfb681524c85ac3ba55e643` |
+| Synthetic compressed IDR, 24,962 B | `71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4` |
+| Frozen expected target | `ac804ecbedea6df2c370a0d13be7823aaf4da809a303ddf95eb774a4874f28f2` |
+
+Original evidence: `agent-mail/gc520-decoded-vui-20261207/`, including
+`decoded-capture/pure-stdout.json` and `verify_decoded.py`. Host software-only
+FFmpeg decoding reproduces the frozen NV12 bytes; the measured CSC model plus
+CPU forward CCW reproduces the expected target. Host ffprobe checks explicit
+SMPTE170M primaries/transfer/matrix and limited range in the supplied clip.
+Its recorded authoring recipe was not rerun by this packaging lane. No device
+or target binary was run here; actor staging, live decoder identity/context,
+prediction history, exit/kernel-health and observed kiosk remain external.
+
+**Two preserved pre-submit STOPs are upstream integration lessons:**
+
+| Attempt | Recorded failure | Bounded correction |
+| --- | --- | --- |
+| Initial decoded producer | state 8 / -5, producer stage 5, Unsupported pixel format | Allow coded-size probing instead of pinning display dimensions in request caps |
+| Negotiation revision | state 8 / -95, producer stage 6, caps colorimetry `0:4:0:0` | Supply complete VUI; unknown range remains refused |
+
+Both stopped before target allocation, PRIME import or GC520 submission,
+released their producer normally and retain their original failures. The
+first is not a GPU/import failure. In this 1.26.2 path, coded capture dimensions
+are probed before display dimensions are published; constraining downstream
+request width 1080 excluded coded 1088. Removing request width/height permits
+negotiation while actual sample dimensions/crop/layout remain validated.
+See the versioned [V4L2 decoder source](https://raw.githubusercontent.com/GStreamer/gstreamer/1.26.2/subprojects/gst-plugins-bad/sys/v4l2codecs/gstv4l2decoder.c)
+and [H.264 negotiation source](https://raw.githubusercontent.com/GStreamer/gstreamer/1.26.2/subprojects/gst-plugins-bad/sys/v4l2codecs/gstv4l2codech264dec.c).
+
+The [1.26.2 parser source](https://raw.githubusercontent.com/GStreamer/gstreamer/1.26.2/subprojects/gst-plugins-bad/gst/videoparsers/gsth264parse.c)
+assigns range in the branch requiring known matrix, transfer and primaries.
+The earlier clip's incomplete color description therefore lost its limited
+range in this path. The observed FFmpeg 7.1.3/libx264 authoring invocation did
+not emit all requested VUI from `-color_primaries/-color_trc` alone; explicit
+`-x264-params colorprim=smpte170m:transfer=smpte170m:colormatrix=smpte170m:range=tv:chromaloc=0`
+produced ISO primaries/transfer/matrix 6/6/6 and full_range 0. Verify emitted
+SPS/VUI rather than assuming command-line intent. No caps override, range-guard
+relaxation or general claim about every encoder/parser version is made.
+
+This qualifies **one paused completed frame and retained producer lease**
+through import into owned RAM. It does not qualify streaming decoder-pool
+reuse, multiple in-flight frame generations/fences, different formats/crops/
+color modes, performance/thermal behavior, scanout/presentation or 60 fps.
+The older same-buffer burst cannot supply a decoded-stream throughput result.
+The obsolete broad negative import flag is replaced by the precise paused-IDR
+positive and a still-false generic streaming-import scope; historical records
+and the GC600/default renderer remain unchanged.
+
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,
-decoded VPU/NV12 import, general pitch/modifier/plane handling, generic CSC/layout combinations,
+generic decoded streaming/pool lifetime, general pitch/modifier/plane handling, generic CSC/layout combinations,
 scanout/retirement, compositor integration and sustained 60 fps remain separate
 rungs. Existing [whole-frame acceleration ownership](lumenos-compositor-design.md)
 and the GC600 GL baseline remain in force. A backend must decline an unsupported

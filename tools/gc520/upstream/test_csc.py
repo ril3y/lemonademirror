@@ -76,7 +76,7 @@ class SavedCsc(unittest.TestCase):
     def test_fixed_csc_does_not_promote_import_or_composed_pipeline(self):
         self.assertTrue(self.evidence["owned_nv12_32x8_601_csc_qualified"])
         self.assertFalse(self.evidence["generic_csc_qualified"])
-        self.assertFalse(self.evidence["decoded_frame_import_qualified"])
+        self.assertFalse(self.evidence["generic_decoded_streaming_import_qualified"])
         self.assertFalse(self.evidence["scanout_qualified"])
         self.assertFalse(self.evidence["fps60_qualified"])
         for values in [(True, 0, 0), (-1, 0, 0), (0, 0, 256)]:

@@ -78,7 +78,7 @@ class PanelRotationResult(unittest.TestCase):
         self.assertFalse(any(name.endswith("_hex") for name in self.capture))
         self.assertTrue(self.evidence["owned_ar24_1080x1920_ccw_copy_qualified"])
         self.assertFalse(self.evidence["generic_rotation_qualified"])
-        self.assertFalse(self.evidence["decoded_frame_import_qualified"])
+        self.assertFalse(self.evidence["generic_decoded_streaming_import_qualified"])
         self.assertFalse(self.evidence["scanout_qualified"])
         self.assertFalse(self.evidence["fps60_qualified"])
         self.assertIs(self.capture["gpu_qualified"], False)

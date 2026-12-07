@@ -63,7 +63,7 @@ class OwnedRotationCapture(unittest.TestCase):
         self.assertEqual(self.record["geometry"]["source_angle_field"], 4)
         self.assertTrue(self.evidence["owned_ar24_8x16_ccw_copy_qualified"])
         self.assertFalse(self.evidence["generic_rotation_qualified"])
-        self.assertFalse(self.evidence["decoded_frame_import_qualified"])
+        self.assertFalse(self.evidence["generic_decoded_streaming_import_qualified"])
         self.assertFalse(self.evidence["fps60_qualified"])
         self.assertIs(self.capture["scanout"], False)
         self.assertIs(self.capture["gpu_qualified"], False)

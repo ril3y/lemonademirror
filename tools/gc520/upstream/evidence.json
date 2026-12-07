@@ -471,10 +471,59 @@
       "path": "agent-mail/gc520-csc-rotate-timing-20261207/verify_timing.py",
       "bytes": 4132,
       "sha256": "6875f03208a70f381cceb28144608f70bd8b24e105623fab40ce3a8a249805c7"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-producer-20261207/decoded-capture/pure-stdout.json",
+      "bytes": 1640,
+      "sha256": "3c03063340887c88d74eaa5c74eba94d4806481aaaee218d28a78dbde13ea447"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-negotiation-20261207/decoded-capture/pure-stdout.json",
+      "bytes": 2078,
+      "sha256": "4357f4b99bb5933de0711c0d03cfde0f2ead8b8a26d7b31fedf2c067451c9749"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-vui-20261207/decoded-capture/pure-stdout.json",
+      "bytes": 2165,
+      "sha256": "0081f75d11aa60d5d352dab12c4a947cc84d571da81d4c3396449d7f3a0ef610"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-vui-20261207/HANDOFF.md",
+      "bytes": 5131,
+      "sha256": "836836d2f37c0c044057a3d1d09a176256e8df5c3fdde40f63a6a7b867b6253d"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-vui-20261207/DECODED-manifest.json",
+      "bytes": 5486,
+      "sha256": "eaca996c85e90c7d3ef8a0a75b422197071fa806bcd5cd6cb12462f9519d71e8"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-vui-20261207/fixture/identity.json",
+      "bytes": 2542,
+      "sha256": "ee2a04f6af55603cec763f7a7b9d9bdbe7cb9300ae0f5c76c059cecd0d04e483"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-vui-20261207/review/VUI-verification.json",
+      "bytes": 490,
+      "sha256": "61ef9c2dbcb76cf1aec872f50bba8117009ab41b5252db59b4bd18a17d5a2707"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-vui-20261207/review/source-evidence.json",
+      "bytes": 427,
+      "sha256": "c7bc63baf9cb908b3d77946f3a4f590aa584575b8a7390e97426fb8a2eb4d640"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-vui-20261207/verify_decoded.py",
+      "bytes": 4941,
+      "sha256": "6aa272235c52d6e58e8c8dae42564637bf62c89379ac82548545cfccfcaa97a6"
+    },
+    {
+      "path": "agent-mail/gc520-decoded-vui-20261207/fixture/portrait-601-vui4.h264",
+      "bytes": 24962,
+      "sha256": "71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
-  "decoded_frame_import_qualified": false,
   "foreign_allocator_captures": [
     {
       "case": 196610,
@@ -1374,18 +1423,339 @@
         "bandwidth_cause_established": false,
         "interpretation": "Lower observed joint mean is real in these two saved bursts; lower NV12 source traffic is a hypothesis, not a measured cause or pipeline speedup proof"
       },
-      "interval_reporting_discrepancy": {
-        "initial_actor_message_interval_ms": 5.705,
-        "recomputed_interval_mean_ns": 5781989.1875,
-        "recomputed_interval_median_ns": 5633250.5,
-        "status": "Reported to actor; preserve capture and raw-data-derived values, do not normalize"
-      },
       "recorded_actor_artifact": {
         "patch_sha256": "a2bed5d772df71f6d4310dd3be12542b15554d14696f9a0812b7e3f78dfb189c",
         "elf_sha256": "f9fa1d31a187e63683f03d8517276fccd5e23440808df2aba84da57ac83f7029",
         "local_bytes_verified_offline": true,
         "runtime_staging_and_fault_health_provenance": "external actor evidence; replay cannot independently establish it"
+      },
+      "completion_interval_definitions": {
+        "all_16_recorded_gaps": {
+          "count": 16,
+          "sum_ns": 92511827,
+          "mean_ns": 5781989.1875,
+          "includes_warmup_to_first_measured": true
+        },
+        "15_measured_to_measured_gaps": {
+          "count": 15,
+          "sum_ns": 85573856,
+          "mean_ns": 5704923.733333333,
+          "includes_warmup_to_first_measured": false
+        },
+        "clarification": "Both 5.782ms and5.705ms are reproducible from this same capture with different interval sets; not a data error",
+        "actor_clarification_message": "20261207T033046-3305903d"
       }
     }
-  ]
+  ],
+  "one_paused_g1_idr_import_csc_ccw_qualified": true,
+  "generic_decoded_streaming_import_qualified": false,
+  "decoded_producer_captures": [
+    {
+      "label": "coded-size-negotiation-stop",
+      "capture_sha256": "3c03063340887c88d74eaa5c74eba94d4806481aaaee218d28a78dbde13ea447",
+      "recorded_result": {
+        "case": 458753,
+        "state": 8,
+        "error": -5,
+        "cleanup_error": 0,
+        "producer_release_error": 0,
+        "stage": 3,
+        "producer_stage": 5,
+        "submit_attempts": 0,
+        "prime_imports": 0,
+        "owned_allocations": 0,
+        "bytes_compared": 0,
+        "pixel_match": false
+      },
+      "source_descriptor": {
+        "width": 0,
+        "height": 0,
+        "fourcc": 0,
+        "modifier": 0,
+        "pitches": [
+          0,
+          0
+        ],
+        "offsets": [
+          0,
+          0
+        ],
+        "fd_bytes": 0,
+        "memory_offset": 0,
+        "memory_bytes": 0,
+        "storage_device": 0,
+        "storage_inode": 0,
+        "plane_count": 0,
+        "memory_count": 0,
+        "explicit_colorimetry": false,
+        "bt601_limited": false,
+        "metadata_width": 0,
+        "metadata_height": 0,
+        "generation": 0,
+        "crop": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "dmabuf": false,
+        "producer_complete": false,
+        "progressive": false,
+        "square_pixels": false,
+        "linear_caps": false
+      },
+      "producer_report": {
+        "allocation_queries": 0,
+        "read_start": 0,
+        "read_end": 0,
+        "readbacks": 0,
+        "sync_error": 0,
+        "unmap_error": 0,
+        "stop_error": 0,
+        "released": true,
+        "input_sha256": "f2451aa5713ad3ca692d0aaed01c3096a543a6f622a936e1b27e3a8fe31f5307",
+        "decoded_sha256": "",
+        "caps": "",
+        "media_device": "/dev/media1",
+        "message": "Unsupported pixel format"
+      }
+    },
+    {
+      "label": "unknown-range-stop",
+      "capture_sha256": "4357f4b99bb5933de0711c0d03cfde0f2ead8b8a26d7b31fedf2c067451c9749",
+      "recorded_result": {
+        "case": 458753,
+        "state": 8,
+        "error": -95,
+        "cleanup_error": 0,
+        "producer_release_error": 0,
+        "stage": 3,
+        "producer_stage": 6,
+        "submit_attempts": 0,
+        "prime_imports": 0,
+        "owned_allocations": 0,
+        "bytes_compared": 0,
+        "pixel_match": false
+      },
+      "source_descriptor": {
+        "width": 1080,
+        "height": 1920,
+        "fourcc": 842094158,
+        "modifier": 0,
+        "pitches": [
+          1088,
+          1088
+        ],
+        "offsets": [
+          0,
+          2088960
+        ],
+        "fd_bytes": 3657728,
+        "memory_offset": 0,
+        "memory_bytes": 3655712,
+        "storage_device": 10,
+        "storage_inode": 267,
+        "plane_count": 2,
+        "memory_count": 1,
+        "explicit_colorimetry": true,
+        "bt601_limited": false,
+        "metadata_width": 1088,
+        "metadata_height": 1920,
+        "generation": 1,
+        "crop": [
+          0,
+          0,
+          1080,
+          1920
+        ],
+        "dmabuf": true,
+        "producer_complete": true,
+        "progressive": true,
+        "square_pixels": true,
+        "linear_caps": true
+      },
+      "producer_report": {
+        "allocation_queries": 1,
+        "read_start": 0,
+        "read_end": 0,
+        "readbacks": 0,
+        "sync_error": 0,
+        "unmap_error": 0,
+        "stop_error": 0,
+        "released": true,
+        "input_sha256": "f2451aa5713ad3ca692d0aaed01c3096a543a6f622a936e1b27e3a8fe31f5307",
+        "decoded_sha256": "",
+        "caps": "video/x-raw(memory:DMABuf), format=(string)DMA_DRM, width=(int)1080, height=(int)1920, interlace-mode=(string)progressive, multiview-mode=(string)mono, multiview-flags=(GstVideoMultiviewFlagsSet)0:ffffffff:/right-view-first/left-flipped/left-flopped/right-flipped/right-flopped/half-aspect/mixed-mono, pixel-aspect-ratio=(fraction)1/1, colorimetry=(string)0:4:0:0, framerate=(fraction)30/1, drm-format=(string)NV12",
+        "media_device": "/dev/media1",
+        "message": ""
+      }
+    },
+    {
+      "label": "fully-signalled-vui-paused-frame-pass",
+      "capture_sha256": "0081f75d11aa60d5d352dab12c4a947cc84d571da81d4c3396449d7f3a0ef610",
+      "recorded_result": {
+        "case": 458753,
+        "state": 7,
+        "error": 0,
+        "cleanup_error": 0,
+        "producer_release_error": 0,
+        "stage": 22,
+        "producer_stage": 8,
+        "submit_attempts": 1,
+        "prime_imports": 1,
+        "owned_allocations": 1,
+        "bytes_compared": 11408896,
+        "pixel_match": true
+      },
+      "source_descriptor": {
+        "width": 1080,
+        "height": 1920,
+        "fourcc": 842094158,
+        "modifier": 0,
+        "pitches": [
+          1088,
+          1088
+        ],
+        "offsets": [
+          0,
+          2088960
+        ],
+        "fd_bytes": 3657728,
+        "memory_offset": 0,
+        "memory_bytes": 3655712,
+        "storage_device": 10,
+        "storage_inode": 280,
+        "plane_count": 2,
+        "memory_count": 1,
+        "explicit_colorimetry": true,
+        "bt601_limited": true,
+        "metadata_width": 1088,
+        "metadata_height": 1920,
+        "generation": 1,
+        "crop": [
+          0,
+          0,
+          1080,
+          1920
+        ],
+        "dmabuf": true,
+        "producer_complete": true,
+        "progressive": true,
+        "square_pixels": true,
+        "linear_caps": true
+      },
+      "producer_report": {
+        "allocation_queries": 1,
+        "read_start": 2,
+        "read_end": 2,
+        "readbacks": 2,
+        "sync_error": 0,
+        "unmap_error": 0,
+        "stop_error": 0,
+        "released": true,
+        "input_sha256": "71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4",
+        "decoded_sha256": "cc6974a34c026fc41b80333a47be8fe119ae24399482f447fff0ca426fec7d6b",
+        "caps": "video/x-raw(memory:DMABuf), format=(string)DMA_DRM, width=(int)1080, height=(int)1920, interlace-mode=(string)progressive, multiview-mode=(string)mono, multiview-flags=(GstVideoMultiviewFlagsSet)0:ffffffff:/right-view-first/left-flipped/left-flopped/right-flipped/right-flopped/half-aspect/mixed-mono, pixel-aspect-ratio=(fraction)1/1, colorimetry=(string)bt601, framerate=(fraction)30/1, drm-format=(string)NV12",
+        "media_device": "/dev/media1",
+        "message": ""
+      }
+    }
+  ],
+  "decoded_paused_frame_contract": {
+    "scope": "ONE completed G1 H264 IDR held paused across PRIME-imported CSC+CCW into owned RAM",
+    "fixture": {
+      "path": "fixtures/portrait-601-vui4.h264",
+      "bytes": 24962,
+      "sha256": "71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4",
+      "provenance": "CPU-authored synthetic single-IDR test clip, no vendor or user imagery",
+      "authoring_recipe_not_rerun_by_this_lane": true,
+      "VUI": {
+        "full_range": 0,
+        "primaries": 6,
+        "transfer": 6,
+        "matrix": 6,
+        "chroma_location": "left"
+      },
+      "ffmpeg_authoring_context": "Observed ffmpeg7.1.3/libx264 path; explicit x264 VUI params needed here",
+      "x264_params": "colorprim=smpte170m:transfer=smpte170m:colormatrix=smpte170m:range=tv:chromaloc=0"
+    },
+    "expected_buffers": {
+      "decoded": {
+        "bytes": 3110400,
+        "sha256": "cc6974a34c026fc41b80333a47be8fe119ae24399482f447fff0ca426fec7d6b",
+        "crc32": 2022052628,
+        "role": "Frozen software/reference buffer; no raw hardware target snapshot retained"
+      },
+      "target": {
+        "bytes": 8298496,
+        "sha256": "ac804ecbedea6df2c370a0d13be7823aaf4da809a303ddf95eb774a4874f28f2",
+        "crc32": 4004207176,
+        "role": "Frozen software/reference buffer; no raw hardware target snapshot retained"
+      }
+    },
+    "source_descriptor": {
+      "width": 1080,
+      "height": 1920,
+      "fourcc": 842094158,
+      "modifier": 0,
+      "pitches": [
+        1088,
+        1088
+      ],
+      "offsets": [
+        0,
+        2088960
+      ],
+      "fd_bytes": 3657728,
+      "memory_offset": 0,
+      "memory_bytes": 3655712,
+      "storage_device": 10,
+      "storage_inode": 280,
+      "plane_count": 2,
+      "memory_count": 1,
+      "explicit_colorimetry": true,
+      "bt601_limited": true,
+      "metadata_width": 1088,
+      "metadata_height": 1920,
+      "generation": 1,
+      "crop": [
+        0,
+        0,
+        1080,
+        1920
+      ],
+      "dmabuf": true,
+      "producer_complete": true,
+      "progressive": true,
+      "square_pixels": true,
+      "linear_caps": true
+    },
+    "cpu_source_upload": false,
+    "cpu_validation_reads_permitted": true,
+    "source_readbacks": 2,
+    "comparison_accounting": {
+      "reported_bytes": 11408896,
+      "active_compact_nv12_bytes": 3110400,
+      "owned_target_allocation_bytes": 8298496,
+      "counts_not_gpu_traffic": true,
+      "full_imported_fd_or_padding_compared": false
+    },
+    "packet_words": 1774,
+    "bands": 120,
+    "timing_measured": false,
+    "raw_actual_target_snapshots_available": false,
+    "physical_internal_pass_count_proven": false,
+    "recorded_actor_artifact": {
+      "patch_sha256": "9011b072563dcba1b921db11ca2eeac3ceeedb9c2acb823c5aa2c71249f4da9f",
+      "elf_sha256": "0c3545e9d592426f73ca1713e31ca1a6f555a74e2bfb681524c85ac3ba55e643",
+      "local_bytes_verified_offline": true,
+      "runtime_staging_and_hardware_decode_provenance": "external actor/pinned-runner evidence; saved-data replay is not new device execution"
+    },
+    "upstream_lessons": {
+      "gstreamer_version": "1.26.2",
+      "negotiation": "Do not constrain request caps to visible dimensions during coded-size probing; validate actual descriptor/crop afterwards",
+      "range": "Observed h264parse needs known primaries/transfer/matrix to preserve limited range; unknown range stays refused",
+      "encoder": "Verify emitted SPS/VUI; explicit x264 colorprim/transfer/colormatrix/range/chromaloc corrected this fixture; no caps override"
+    }
+  }
 }

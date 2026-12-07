@@ -76,7 +76,7 @@ class JointCscRotationCapture(unittest.TestCase):
         self.assertFalse(self.record["timing_measured"])
         self.assertTrue(self.evidence["owned_nv12_32x16_ccw_csc_qualified"])
         self.assertFalse(self.evidence["generic_joint_csc_rotation_qualified"])
-        self.assertFalse(self.evidence["decoded_frame_import_qualified"])
+        self.assertFalse(self.evidence["generic_decoded_streaming_import_qualified"])
         self.assertFalse(self.evidence["scanout_qualified"])
         self.assertFalse(self.evidence["fps60_qualified"])
 

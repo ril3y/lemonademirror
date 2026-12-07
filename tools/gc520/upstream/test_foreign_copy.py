@@ -50,7 +50,7 @@ class ForeignArenaCapture(unittest.TestCase):
         self.assertIs(c["scanout"], False)
         self.assertIs(c["gpu_qualified"], False)
         self.assertTrue(self.evidence["foreign_allocator_prefix_copy_qualified"])
-        self.assertFalse(self.evidence["decoded_frame_import_qualified"])
+        self.assertFalse(self.evidence["generic_decoded_streaming_import_qualified"])
         self.assertFalse(self.evidence["fps60_qualified"])
 
     def test_prior_client_aborts_are_preserved(self):

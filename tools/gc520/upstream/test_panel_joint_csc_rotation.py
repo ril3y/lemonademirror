@@ -103,7 +103,7 @@ class PanelJointCscRotationResult(unittest.TestCase):
         self.assertFalse(self.record["actual_buffer_sha256_retained"])
         self.assertTrue(self.evidence["owned_nv12_1080x1920_ccw_csc_qualified"])
         self.assertFalse(self.evidence["generic_joint_csc_rotation_qualified"])
-        self.assertFalse(self.evidence["decoded_frame_import_qualified"])
+        self.assertFalse(self.evidence["generic_decoded_streaming_import_qualified"])
         self.assertFalse(self.evidence["scanout_qualified"])
         self.assertFalse(self.evidence["fps60_qualified"])
 

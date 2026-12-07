@@ -131,6 +131,38 @@ input bandwidth is a hypothesis; traffic was not measured and allocation
 comparison byte counts cannot establish it. Tests recompute all raw timestamp,
 summary and dispersion arithmetic without attributing a performance cause.
 
+`decoded-producer-captures.json` adds two unchanged pre-submit STOP records and
+one PASS for a **single paused G1-decoded IDR** imported as linear NV12 through
+PRIME into the full-size CSC/CCW packet. `fixtures/portrait-601-vui4.h264` is
+a 24,962 B CPU-authored synthetic test clip, SHA256
+`71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4`.
+The live source uses pitches1088, UV+2088960 and visible crop1080x1920;
+these differ from the owned fixture's offsets and come from its descriptor.
+GPU input has no CPU source upload; diagnostic CPU source reads still occur.
+Reported comparison coverage is 3,110,400 active compact NV12 bytes plus the
+8,298,496 B owned target, not the full source FD or a traffic measurement.
+Capture SHA256 is
+`0081f75d11aa60d5d352dab12c4a947cc84d571da81d4c3396449d7f3a0ef610`.
+The two earlier attempts retain negotiation/range failures before allocation,
+PRIME import or submit. No guard is weakened to accept unknown colorimetry.
+
+`test_decoded_producer.py` validates saved scope/layout/lifetime reports and,
+when host FFmpeg/ffprobe are present, uses an explicit **software** H.264 decoder
+on that regular synthetic file, then the CPU CSC/CCW model. It compares the
+software-decoded NV12 and expected target hashes/CRCs and checks emitted VUI
+metadata. It never invokes GStreamer, V4L2 or a GPU; missing host tools visibly
+skip that optional fixture-oracle test. The encoded artifact is pinned data;
+its authoring recipe is provenance, not a claim of a newly rerun encode.
+No vendor or user images/implementation are shipped. Saved results contain no
+raw actual target snapshot, so this is not an independent replay of GPU pixels.
+The precise positive scope is one paused-frame import; generic decoded
+streaming, pool reuse, presentation/performance and 60 fps remain unqualified.
+
+Timing-definition clarification: the earlier joint burst has 16 recorded
+completion gaps averaging 5.782 ms (includes warmup->first measured job), or
+15 measured->measured gaps averaging 5.705 ms. Both derive from the same raw
+timestamps; the earlier ambiguous label was not a data error.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static
