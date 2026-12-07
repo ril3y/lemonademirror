@@ -30,8 +30,8 @@ analysis.
 | DE `0x1200–0x12ec` (src/dst address, stride, config, rotation config/height, ROT_ANGLE, ROP, clip, alpha, PE_CONTROL, dither, U-plane, etc.; 39 regs) | measured values | **Yes**: rnndb names and bitfields | corroboration only (format mapper, angle tables, Porter-Duff table) | ✅ publishable with public citations plus our measurements |
 | GL `0x380c` FLUSH_CACHE = PE2D | 0x8 | **Yes**: rnndb; also used in xf86-video-armada | none needed | ✅ |
 | `0x0004` written 3× with 0 after each draw ("IDLE_STATE padding") | 0 | the register name is public; **the padding practice is not** | the vendor worker/helper appends three per draw; we copied the pattern | ⚠️ needs re-derivation (below) |
-| **`0x12980` = 64 and `0x129a0` = 64** (CSC paths) | 64 | **No**: beyond pinned rnndb (which ends at `0x12970`) | **only source**: the vendor emitter writes them through a plain register writer (VA `0xa2340`); described as "high pitch/factor" | ❌ vendor-only, must be re-derived or dropped |
-| 16-px-wide band split for rotated blits | 120 bands at 1080 | not documented publicly | the vendor worker splits rotated blits into 16-px bands | ⚠️ needs re-derivation |
+| **`0x12980` and `0x129a0`** (CSC paths) | the source pitch: 64 in the small CSC cases, `LP_SOURCE_PITCH`=1088 on the panel packet | **No**: beyond pinned rnndb (which ends at `0x12970`) | **only source**: the vendor emitter writes them through a plain register writer (VA `0xa2340`); described as "high pitch/factor" | ❌ vendor-only, must be re-derived or dropped |
+| 16-px-wide band split for rotated blits | 120 bands along the 1920-px destination axis | not documented publicly | the vendor worker splits rotated blits into 16-px bands | ⚠️ needs re-derivation |
 | Rotation: "full-rotation flag leaves width only, no legacy bit16" | encoding choice | partly (rnndb fields) | vendor writer behaviour | ⚠️ verify with measurement |
 | PE_CONTROL = 0 (normal 601 path) | 0 | the register and fields are public | vendor database row (PE20=1, no force-YUV) used to pick this branch | ✅ the value is the public default; the rationale cites measurement |
 | `COLOR_MULTIPLY_MODES` bit 21 | **not set** | — | vendor static shows a conditional OR | ✅ deliberately excluded |
@@ -56,7 +56,11 @@ etnaviv accepts. Each is an invisible, RAM-only GPU rung: no panel change,
 byte-exact oracle, same runner discipline.
 
 1. **`0x12980`/`0x129a0`:** run the proven CSC case with those two writes
-   **omitted**, then with other values. If the output stays byte-exact, drop
+   **omitted**, then with other values. Caveat (from codex): after earlier jobs
+   the GPU may keep the old register values, so a pass with the writes omitted
+   doesn't prove they're unnecessary from a cold state. The test matrix must
+   state this uncertainty explicitly, for example by testing first after a
+   fresh boot or after writing a deliberately wrong value. If the output stays byte-exact, drop
    them. If not, document the measured effect as our observation, for example
    "pitch factor; output wrong without it", with captures.
 2. **IDLE padding:** run with 0, 1 and 3 padding writes over many submissions
