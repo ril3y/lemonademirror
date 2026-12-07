@@ -169,10 +169,46 @@ on three independent captures (including a frozen prediction on disjoint
 dest-alpha). Oracle corrected to the measured rule. Ladder unblocked → next rung
 is **A2 (DMA-BUF / PRIME import)**.
 
-### ⬜ A2 — DMA-BUF / PRIME import — not started
+### ⬜ A2 — DMA-BUF / PRIME import — PLANNED (handoff pending)
 The leverage step: lets the GC520 operate on buffers it did **not** allocate —
 the VPU-decoded video frame and Wayland client surfaces, zero-copy. This is when
 the GC520 joins the real video/UI pipeline instead of isolated owned-buffer tests.
+Until A2, every proven op (CLEAR/COPY/OVER) ran on buffers the transport
+allocated itself; nothing it produces can reach a decoder frame or a compositor
+surface. A2 removes that wall, and it is also what keeps 1080×1920@60 NV12 within
+memory bandwidth (no CPU copy per frame).
+
+**What it exercises.** Import an externally-allocated buffer by DMA-BUF fd via the
+etnaviv PRIME path (`etna_bo_from_dmabuf` / `DRM_IOCTL_PRIME_FD_TO_HANDLE`), map
+it into the GPU's address space, run one already-proven 2D op (COPY is the
+cleanest probe) with the imported buffer as **source** and again as
+**destination**, fence, and read back. Two directions matter:
+- **import-as-source** — GC520 reads a buffer another device wrote (the VPU frame);
+- **import-as-dest** — GC520 writes a buffer another device/consumer will read
+  (a scanout or compositor buffer), the precursor to the KMS-scanout rung.
+
+**Acceptance criteria (how it gets to PROVEN, same drill as OVER):**
+1. Offline handoff from codex: ELF + patch against pristine `e019b22`, scope
+   confined to `tools/gc520/transport`, `SHA256SUMS`, run manifest (clean env,
+   argv, staged path, fence/watchdog), frozen expected bytes/CRC.
+2. Independent review drill here: `SHA256SUMS -c`, patch SHA, `git apply --check
+   --whitespace=error-all` vs an `e019b22` worktree, held files untouched, ELF
+   hash + size, stage-and-verify on target.
+3. One watched, **invisible** run (offscreen, no scanout, kiosk alive) on
+   `renderD128`; **zero** kernel faults (dmesg baseline unchanged, especially no
+   `*etnaviv* MMU` / iova faults — the signature failure mode for a bad import).
+4. Byte-exact readback of the imported-buffer op against the frozen expectation
+   (import must not perturb the pixels COPY already proves), **and** confirmation
+   the import used the external fd (no silent fall-back to an owned allocation).
+
+**Open-source relevance.** PRIME import on etnaviv is already mainline; the GC520
+value here is proving the **2D core** honours imported buffers for its blit/blend
+path (not just the 3D core), plus any pitch/tiling/alignment constraints the 2D
+engine imposes on imported buffers — exactly the kind of undocumented corner this
+log exists to capture for upstream. Evidence bundle will land in
+`agent-mail/gc520-a2-*`.
+
+**Status:** not started. codex to deliver the A2 offline handoff; nudge sent.
 
 ### ⬜ Rotation 90° + NV12→RGB CSC on silicon — not started
 The two heaviest, still-UNPROVEN per-frame transforms. Rotation is mandatory for
@@ -188,14 +224,14 @@ so composited frames actually reach the glass. Until here everything is RAM-only
 Full load (decode → CSC → rotate → blend → scanout), sustained, measured. The goal.
 
 ## Honest bottom line
-CLEAR and COPY are hardware-proven; ALPHA-OVER is now shown to blend **correctly**
-on silicon (the only discrepancy was an oracle rounding convention — floor vs
-round, ≤1 LSB — being reconciled, not a hardware defect). The submit/fence/
+CLEAR, COPY, and ALPHA-OVER are hardware-proven — OVER's full premultiplied
+blend arithmetic is reverse-engineered from silicon and validated byte-exact
+against a prediction frozen before an independent capture. The submit/fence/
 readback/quarantine transport works on silicon. **A2 (DMA-BUF import), rotation,
 NV12→RGB CSC, and scanout remain unproven**, and those are the transforms the
 60 fps goal most depends on. No 60 fps has been measured yet. This remains a
-build-and-qualify effort, one gated rung at a time — but the alpha-over blocker
-that stalled the ladder is essentially resolved.
+build-and-qualify effort, one gated rung at a time — the alpha-over blocker that
+stalled the ladder is now cleared, and A2 is the next and most pivotal rung.
 
 ## Upstreaming / productization goal
 This bring-up is being documented rung-by-rung specifically so the GC520 2D
