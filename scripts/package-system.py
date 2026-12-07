@@ -33,7 +33,7 @@ def package(kernel, image, output):
     # Verify every declared generic image artifact, not only neighboring filenames.
     declared = json.loads((image / 'artifact-manifest.json').read_text())['artifacts']
     names = [entry['name'] for entry in declared]
-    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json', 'mesa-component.json', 'mesa-static-dependencies.json', 'web-component.json', 'image-web-packages.json', 'rootfs-layout.json'} <= set(names):
+    if len(names) != len(set(names)) or not {'mirror-rootfs.img.xz', 'mirror-boot.img', 'build-components.json', 'image-gpu-packages.json', 'gc520-component.json', 'gc520-static-dependencies.json', 'image-gc520-packages.json', 'gc520-tests-0.1.0.tar.xz', 'mesa-component.json', 'mesa-static-dependencies.json', 'web-component.json', 'image-web-packages.json', 'rootfs-layout.json'} <= set(names):
         raise ValueError('missing/duplicate required image artifact records')
     for entry in declared:
         if Path(entry['name']).name != entry['name'] or (image / entry['name']).is_symlink() or digest(image / entry['name']) != entry['sha256']:
@@ -63,6 +63,16 @@ def package(kernel, image, output):
     for record in web['files'].values():
         if digest(REPO / record['source']) != record['sha256']:
             raise ValueError('web image/source bundle mismatch: ' + record['source'])
+    spec = importlib.util.spec_from_file_location('release_gc520_audit', REPO / 'image/audit-gc520-dependencies.py')
+    gc520_policy = importlib.util.module_from_spec(spec); spec.loader.exec_module(gc520_policy)
+    gc520 = json.loads((image / 'gc520-component.json').read_text())
+    gc520_report = json.loads((image / 'gc520-static-dependencies.json').read_text())
+    gc520_packages = json.loads((image / 'image-gc520-packages.json').read_text())
+    if components.get('gc520') != gc520 or components.get('gc520_static_dependencies') != gc520_report or components.get('gc520_packages') != gc520_packages:
+        raise ValueError('image GC520 receipt/report mismatch')
+    gc520_policy.P.validate_receipt(gc520)
+    gc520_policy.P.validate_packages(gc520_packages)
+    gc520_policy.validate_report(gc520_report, gc520)
     output.mkdir(parents=True, exist_ok=False)
     for source, subdir in ((kernel, 'kernel'), (image, 'image')):
         dest = output / subdir; dest.mkdir()
@@ -83,6 +93,7 @@ def package(kernel, image, output):
     # Explicit known source inputs, never an operator's untracked directory tree.
     for name in [*source_lock['inputs'], 'build/locks/kernel-sources.json',
                  'build/locks/userspace.json', 'build/locks/lumenos-ui.json', 'build/locks/mesa.json',
+                 'image/required-gc520-packages.txt', *gc520['source_files'],
                  'image/required-web-packages.txt', *{item['source'] for item in web['files'].values()}, 'LICENSE', 'NOTICE']:
         dest = source / name; dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / name, dest)

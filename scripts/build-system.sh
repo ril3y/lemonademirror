@@ -5,10 +5,12 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 MODE=image
 WORK="$REPO/build/out/system"
 PROFILE=mirror-cma256
+GC520_SDK=${LUMENOS_GC520_SDK:-}
 while (( $# )); do
     case "$1" in
         --mode) MODE=${2:?}; shift 2 ;;
         --work) WORK="$(realpath -m "${2:?}")"; shift 2 ;;
+        --gc520-sdk) GC520_SDK="$(realpath -e "${2:?}")"; shift 2 ;;
         --profile) PROFILE=${2:?}; shift 2 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -19,22 +21,24 @@ cd "$REPO"
 if [[ "$MODE" == checks ]]; then
     mkdir -p "$REPO/build/out/test-tmp"
     export TMPDIR="$REPO/build/out/test-tmp"
-    for suite in test_image_packages.py test_image_profile.py test_compositor_gate.py test_amp_installer.py test_kernel_build.py test_system_build.py test_camera_sensors.py test_presence_diagnostic.py test_ui_image.py test_ui_state.py test_mesa_image.py test_mesa_dependencies.py test_dim_image.py test_managed_media.py test_web_kiosk.py; do
+    for suite in test_image_packages.py test_image_profile.py test_compositor_gate.py test_amp_installer.py test_kernel_build.py test_system_build.py test_camera_sensors.py test_presence_diagnostic.py test_ui_image.py test_ui_state.py test_mesa_image.py test_mesa_dependencies.py test_dim_image.py test_managed_media.py test_web_kiosk.py test_gc520_image.py; do
         python3 -I -m unittest discover -s tests -p "$suite"
     done
     bash -n image/build-image.sh scripts/build-kernel.sh scripts/build-system.sh scripts/build-in-container.sh
     exit
 fi
 if [[ "$MODE" != kernel ]]; then
+    [[ -n "$GC520_SDK" ]] || { echo "--gc520-sdk PATH required" >&2; exit 2; }
+    python3 -I gc520-runtime/build.py --sdk "$GC520_SDK" --verify-sdk
     # Missing immutable Mesa input must fail before spending a kernel build.
     python3 -I image/prepare-mesa.py --verify-only
 fi
 if [[ "$MODE" == reproducibility ]]; then
     # Never turn a build or file-list match into a bit-reproducibility claim.
-    bash "$0" --mode image --work "$WORK/first" --profile "$PROFILE"
+    bash "$0" --mode image --work "$WORK/first" --profile "$PROFILE" --gc520-sdk "$GC520_SDK"
     # Final dist is self-contained; keep no first-pass build tree during pass2.
     rm -rf "$WORK/first/kernel" "$WORK/first/image"
-    bash "$0" --mode image --work "$WORK/second" --profile "$PROFILE"
+    bash "$0" --mode image --work "$WORK/second" --profile "$PROFILE" --gc520-sdk "$GC520_SDK"
     python3 -I "$REPO/scripts/compare-builds.py" "$WORK/first/dist" "$WORK/second/dist" \
         --report "$WORK/reproducibility.json"
     exit
@@ -43,6 +47,6 @@ fi
 mkdir -p "$WORK"
 python3 -I scripts/build-kernel.py --work "$WORK/kernel" --profile "$PROFILE"
 if [[ "$MODE" == kernel ]]; then exit; fi
-bash image/build-image.sh "$WORK/image" --kernel-dist "$WORK/kernel/dist"
+bash image/build-image.sh "$WORK/image" --kernel-dist "$WORK/kernel/dist" --gc520-sdk "$GC520_SDK"
 python3 -I scripts/package-system.py --kernel "$WORK/kernel/dist" --image "$WORK/image/dist" \
     --output "$WORK/dist"

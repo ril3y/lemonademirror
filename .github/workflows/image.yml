@@ -30,10 +30,15 @@ jobs:
         run: |
           [[ "$(uname -m)" == aarch64 ]] || { echo 'Image job requires native ARM64'; exit 1; }
           python3 -c 'import shutil; free=shutil.disk_usage(".").free; assert free >= 60*1024**3, "Need >=60 GiB free workspace; select a larger ARM64 runner"'
+      - name: Prepare pinned GC520 SDK as data only
+        run: |
+          python3 -I scripts/prepare-gc520-sdk.py --download \
+            --cache "$RUNNER_TEMP/gc520-debs" --directory "$RUNNER_TEMP/gc520-sdk"
       - name: Build kernel, modules, rootfs and generic install bundle
         env:
           BUILD_PROFILE: ${{ inputs.profile }}
           REPRODUCE: ${{ inputs.reproduce }}
+          LUMENOS_GC520_SDK: ${{ runner.temp }}/gc520-sdk
         run: |
           mode=image
           if [[ "$REPRODUCE" == true ]]; then mode=reproducibility; fi

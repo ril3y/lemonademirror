@@ -3,7 +3,9 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import struct
 import unittest
@@ -28,6 +30,44 @@ dependencies = importlib.util.module_from_spec(spec);spec.loader.exec_module(dep
 
 
 class SystemContracts(unittest.TestCase):
+    def test_container_maps_explicit_sdk_readonly_without_running_docker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); sdk = root / 'prepared sdk'; sdk.mkdir()
+            tools = root / 'bin'; tools.mkdir(); log = root / 'docker.jsonl'
+            docker = tools / 'docker'
+            docker.write_text('#!/usr/bin/python3\nimport json,os,sys\nwith open(os.environ["FAKE_DOCKER_LOG"],"a") as f:f.write(json.dumps(sys.argv[1:])+"\\n")\n')
+            docker.chmod(0o755)
+            env = dict(os.environ, PATH=str(tools)+os.pathsep+os.defpath, FAKE_DOCKER_LOG=str(log),
+                       LUMENOS_GC520_SDK=str(root/'ignored-env-sdk'))
+            env.pop('LUMENOS_MESA_ARCHIVE', None)
+            result = subprocess.run(['bash', str(REPO/'scripts/build-in-container.sh'), 'image',
+                                     '--profile', 'mirror-cma256', '--gc520-sdk', str(sdk)],
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = [json.loads(line) for line in log.read_text().splitlines()]
+            self.assertEqual([c[0] for c in calls], ['build','run'])
+            run = calls[1]
+            self.assertIn(f'type=bind,src={sdk},dst=/inputs/gc520-sdk,readonly', run)
+            self.assertIn('LUMENOS_GC520_SDK=/inputs/gc520-sdk', run)
+            self.assertEqual(run[-2:], ['--profile','mirror-cma256'])
+
+    def test_container_refuses_missing_sdk_before_build_and_keeps_kernel_checks_modes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); tools=root/'bin'; tools.mkdir(); log=root/'docker.jsonl'
+            docker=tools/'docker'
+            docker.write_text('#!/usr/bin/python3\nimport json,os,sys\nwith open(os.environ["FAKE_DOCKER_LOG"],"a") as f:f.write(json.dumps(sys.argv[1:])+"\\n")\n')
+            docker.chmod(0o755)
+            env=dict(os.environ,PATH=str(tools)+os.pathsep+os.defpath,FAKE_DOCKER_LOG=str(log))
+            env.pop('LUMENOS_MESA_ARCHIVE',None);env.pop('LUMENOS_GC520_SDK',None)
+            for mode in ('image','reproducibility'):
+                r=subprocess.run(['bash',str(REPO/'scripts/build-in-container.sh'),mode],env=env,capture_output=True,text=True)
+                self.assertEqual(r.returncode,2)
+                self.assertFalse(log.exists())
+            for mode in ('kernel','checks'):
+                r=subprocess.run(['bash',str(REPO/'scripts/build-in-container.sh'),mode],env=env,capture_output=True,text=True)
+                self.assertEqual(r.returncode,0,r.stderr)
+            self.assertEqual(len(log.read_text().splitlines()),4)
+
     def test_expanded_root_receipt_binds_ext4_length_and_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'root.img';data=bytearray(4096)
@@ -155,6 +195,27 @@ class SystemContracts(unittest.TestCase):
         (image/'web-component.json').write_text(json.dumps(web))
         (image/'image-web-packages.json').write_text(json.dumps(component['web_packages']))
         (image/'rootfs-layout.json').write_text(json.dumps({'schema':1,'filesystem':'ext4','bytes':4096,'block_bytes':4096,'sha256':'a'*64}))
+        # GC520 metadata-only fixture: no target ELF is loaded/executed.
+        spec = importlib.util.spec_from_file_location('release_gc520_fixture', REPO/'image/audit-gc520-dependencies.py')
+        gp = importlib.util.module_from_spec(spec); spec.loader.exec_module(gp)
+        sources=gp.P.source_files()
+        gc={**gp.P.POLICY,'source_files':sources,'source_sha256':gp.P.digest(sources),
+            'sdk_lock_sha256':hashlib.sha256((REPO/'build/locks/gc520-sdk.json').read_bytes()).hexdigest(),
+            'build':{'compiler':'aarch64-linux-gnu-gcc','strict_link':True,'target_execution':False},'files':{}}
+        for name,mode in gp.P.FILES.items():
+            body=(REPO/'gc520-runtime'/gp.P.STATIC[name]).read_bytes() if name in gp.P.STATIC else bytes(64)
+            gc['files'][name]={'bytes':len(body),'sha256':hashlib.sha256(body).hexdigest(),'mode':mode}
+        gr={'schema':1,'status':'static-dependency-version-pass','target_ELF_executed':False,'DRM_or_GPU_opened':False,
+            'dynamic_symbol_resolution_checked':False,'loader_cache_and_hwcaps_modeled':False,
+            'gc520_receipt_sha256':gp.P.digest(gc),'manual_plugin_seeds':list(gp.PLUGINS),'interpreter_seed':'lib/ld-linux-aarch64.so.1',
+            'objects':[{'path':gp.P.PREFIX+'/'+name,'bytes':gc['files'][name]['bytes'],'sha256':gc['files'][name]['sha256'],'providers':{},'required_versions':{}} for name in gp.P.ELFS]}
+        gr['objects'].extend({'path':name,'bytes':64,'sha256':'0'*64,'providers':{},'required_versions':{}} for name in (*gp.PLUGINS,'lib/ld-linux-aarch64.so.1'))
+        required={line.strip() for line in (REPO/'image/required-gc520-packages.txt').read_text().splitlines() if line.strip() and not line.startswith('#')}
+        gm={'target_architecture':'arm64','packages':[{'package':name,'architecture':'arm64','version':'fixture'} for name in sorted(required)]}
+        component.update(gc520=gc,gc520_static_dependencies=gr,gc520_packages=gm)
+        for name,value in [('gc520-component.json',gc),('gc520-static-dependencies.json',gr),('image-gc520-packages.json',gm)]:
+            (image/name).write_text(json.dumps(value))
+        (image/'gc520-tests-0.1.0.tar.xz').write_bytes(b'source-only test bundle fixture')
         (image / 'build-components.json').write_text(json.dumps(component))
         (image / 'mirror-rootfs.img.xz').write_bytes(b'generic compressed image fixture')
         (image / 'mirror-boot.img').write_bytes(b'generic base boot fixture')
@@ -171,6 +232,35 @@ class SystemContracts(unittest.TestCase):
             self.assertIn('source/kernel/config/profiles.json', result['files'])
             self.assertFalse(result['per_unit_firmware_shipped'])
             self.assertFalse(any('prebuilt/' in p or p.endswith('boot_a-snapshot.img') for p in result['files']))
+
+    def test_bundle_refuses_gc520_missing_false_or_unbound_even_after_rehash(self):
+        for change in ('missing','false-ready','producer','report','package'):
+            with self.subTest(change=change),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);kernel,image=self.fixture(root)
+                receipt=json.loads((image/'gc520-component.json').read_text())
+                components=json.loads((image/'build-components.json').read_text())
+                if change=='missing':
+                    (image/'gc520-component.json').unlink()
+                elif change in ('false-ready','producer'):
+                    receipt['hardware_qualified']=True if change=='false-ready' else False
+                    if change=='producer':receipt['source_files'][next(iter(receipt['source_files']))]['sha256']='0'*64
+                    if change=='producer':
+                        import hashlib
+                        receipt['source_sha256']=hashlib.sha256(json.dumps(receipt['source_files'],sort_keys=True,separators=(',',':')).encode()).hexdigest()
+                    (image/'gc520-component.json').write_text(json.dumps(receipt));components['gc520']=receipt
+                elif change=='report':
+                    report=components['gc520_static_dependencies'];report['dynamic_symbol_resolution_checked']=True
+                    (image/'gc520-static-dependencies.json').write_text(json.dumps(report))
+                else:
+                    manifest=components['gc520_packages'];manifest['packages']=[]
+                    (image/'image-gc520-packages.json').write_text(json.dumps(manifest))
+                (image/'build-components.json').write_text(json.dumps(components))
+                manifest=json.loads((image/'artifact-manifest.json').read_text())
+                manifest['artifacts']=[x for x in manifest['artifacts'] if (image/x['name']).exists()]
+                for x in manifest['artifacts']:x['sha256']=pkg.digest(image/x['name'])
+                (image/'artifact-manifest.json').write_text(json.dumps(manifest))
+                with self.assertRaises(ValueError):pkg.package(kernel,image,root/'dist')
+                self.assertFalse((root/'dist').exists())
 
     def test_bundle_refuses_image_without_mesa_component(self):
         with tempfile.TemporaryDirectory() as tmp:

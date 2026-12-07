@@ -6,13 +6,76 @@ feed the installer. For lineage and licensing see [`../CREDITS.md`](../CREDITS.m
 **gouda-percha**), a Debian trixie arm64 + mainline 6.18 appliance for the Lululemon Mirror
 (NXP i.MX8M Mini, board "v1.1 EVT rev A08").
 
-> Status (2026-12-04): we ship an image today, but it is produced by **path B** (rebranding the
-> verified upstream release), not yet by a full from-source LumenOS build. Path A is the canonical
-> build we inherit and will converge on; the gap is tracked in **Divergence backlog** below.
+> Current source recipe (2026-12-07): builds the kernel/DTB/modules, managed
+> Weston/Cog rootfs and generic install bundle from source inputs. The new GC520
+> 0.1.0 component is installed inert and remains unqualified. The older path A/B
+> notes and December 4 hashes below are historical, not current build commands.
+
+## Current source-built entrypoint
+
+Prepare the hash-locked Debian SDK as data, outside the build work directory:
+
+```sh
+python3 -I scripts/prepare-gc520-sdk.py --download \
+  --cache /path/to/sdk-deb-cache --directory /path/to/new-sdk
+bash scripts/build-in-container.sh image --profile mirror-cma256 \
+  --gc520-sdk /path/to/new-sdk
+```
+
+Omit `--download` when all pinned `.deb` files are already cached. Preparation
+executes no maintainer scripts or target programs. The container wrapper maps the
+SDK read-only to `/inputs/gc520-sdk`; the builder rechecks its complete file map
+before the kernel build. The image workflow explicitly performs this preparation
+after its native ARM64/disk preflight. It is not dispatched by this integration.
+For a qualified local Debian build host, the equivalent root build is:
+
+```sh
+sudo env LUMENOS_GC520_SDK=/path/to/new-sdk \
+  bash scripts/build-system.sh --mode image --profile mirror-cma256 \
+  --work /path/to/new-system-work
+```
+
+SDK input is required for image/reproducibility mode; kernel/checks mode does not
+require it. `--mode reproducibility` builds twice and retains the actual comparison
+result. The previous `5cb3587` byte-identity evidence does not qualify this changed
+image recipe or establish cross-host/container reproducibility.
+
+The builder cross-compiles `/opt/lumenos/gc520/0.1.0` from reviewed source, installs
+only its versioned runtime/header/license files, validates required runtime
+packages and audits actual staged dependency/version providers before mkfs.
+`gc520-component.json`, `gc520-static-dependencies.json`, `image-gc520-packages.json`
+and the separate source-only `gc520-tests-0.1.0.tar.xz` are release artifacts;
+the tests/media/oracles are not installed in the rootfs. Static ABI checks do not
+prove full symbol relocation, plugin behavior or GPU playback.
+
+There is no GC520 unit, autoplay, authorization marker or session receipt in the
+generic image. GC600/Weston kiosk defaults remain in force; `hardware_qualified`
+is false. The new product binaries, source-built CMA256 kernel and managed image
+need separate user-watched qualification. Publication remains subject to the
+[provenance gate](lumenos-gc520-provenance-audit.md). This does not replace the
+already-published `5cb3587` generic preview or change lemonshatter's pinned asset.
+
+One complete host build of this integration passed on December 7, using frozen
+source `64c8c55` plus the eight-file integration patch. All 174 release checksum
+entries passed. The 1,473 kernel distribution files matched the earlier CMA256
+build byte for byte; the three newly compiled GC520 runtime ELFs matched the
+reviewed component. The final-root static dependency audit checked 31 objects.
+Host validation passed 192 tests plus 4,144 normal and 4,144 sanitizer assertions.
+This is one complete image build, not a two-build image reproducibility result.
+
+Lemonshatter also composed this generic image using synthetic recovery/Wi-Fi
+inputs and a private stock `boot_a` snapshot: all seven firmware files passed
+readback, the original capture remained unchanged, and all three GC520 runtime
+ELFs survived rootfs personalization unchanged. These fixture images must never
+be flashed. No hardware or product runtime qualification follows from this test.
+Offline evidence is under
+`/fast-pool/home-ril3y/agent-mail/gc520-image-integration-20261207/`;
+the candidate release manifest is
+`c4066ce174dd4b4e45205c76f649734bc5f4c5db8fc21e246fd60c403dbc6afe`.
 
 ---
 
-## Two build paths
+## Historical build paths (December 4)
 
 ### Path A — from source (canonical): `image/build-image.sh`
 

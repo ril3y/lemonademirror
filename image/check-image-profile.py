@@ -130,7 +130,8 @@ def file_record(root, name, elf=False):
 
 def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
                  ui_component=None, ui_packages=None, mesa_component=None, dim_component=None,
-                 mesa_dependencies=None, web_component=None, web_packages=None):
+                 mesa_dependencies=None, web_component=None, web_packages=None,
+                 gc520_component=None, gc520_dependencies=None, gc520_packages=None):
     root = Path(root).resolve(strict=True)
     # Refuse known per-unit data in generic output. Test lexically too: dangling
     # links at these paths are not acceptable substitutes for absent firmware.
@@ -315,9 +316,27 @@ def inspect_root(root, kernel_release, package_manifest, image, dtb, owner=0,
             files.append(file_record(root, matches[0].relative_to(root).as_posix(), elf=pattern.endswith('.so')))
         files.extend(file_record(root, name) for name in web['files'])
         files.append(file_record(root, policy.RECEIPT))
+    gc520 = {'state': 'not-inspected'}
+    gc520_report = {'status': 'not-inspected'}
+    gc520_runtime_packages = {'state': 'not-inspected'}
+    if any(x is not None for x in (gc520_component, gc520_dependencies, gc520_packages)):
+        if any(x is None for x in (gc520_component, gc520_dependencies, gc520_packages)):
+            raise ValueError('GC520 component, dependency and package receipts required together')
+        spec = importlib.util.spec_from_file_location('root_gc520_audit', Path(__file__).with_name('audit-gc520-dependencies.py'))
+        policy = importlib.util.module_from_spec(spec); spec.loader.exec_module(policy)
+        gc520 = json.loads(Path(gc520_component).read_text())
+        gc520_report = json.loads(Path(gc520_dependencies).read_text())
+        policy.P.validate_root(root, gc520, owner=owner)
+        policy.validate_report(gc520_report, gc520)
+        if policy.audit(root, gc520, owner=owner) != gc520_report:
+            raise ValueError('GC520 static report differs from actual staged bytes/graph')
+        gc520_runtime_packages = json.loads(Path(gc520_packages).read_text())
+        policy.P.validate_packages(gc520_runtime_packages)
+        files.extend(file_record(root, policy.P.PREFIX+'/'+n, elf=n in policy.P.ELFS) for n in policy.P.FILES)
     return {"schema_version": 1, "scope": "offline staged files; runtime GPU/audio untested",
             "kernel_release": kernel_release, "packages": packages["packages"], "files": files, "ui": ui, "mesa":mesa, "dim":dim,
             "mesa_static_dependencies": dependencies,
+            "gc520": gc520, "gc520_static_dependencies": gc520_report, "gc520_packages": gc520_runtime_packages,
             "web": web, "web_packages": web_runtime_packages,
             "boot_components": [{"name": p.name, "bytes": p.stat().st_size, "sha256": digest(p)}
                                 for p in (Path(image), dtb)]}
@@ -333,6 +352,9 @@ def main(argv=None):
     root.add_argument("--ui-packages")
     root.add_argument("--mesa-component")
     root.add_argument("--mesa-dependencies")
+    root.add_argument("--gc520-component", required=True)
+    root.add_argument("--gc520-dependencies", required=True)
+    root.add_argument("--gc520-packages", required=True)
     root.add_argument("--dim-component")
     root.add_argument("--web-component", required=True)
     root.add_argument("--web-packages", required=True)
@@ -345,11 +367,13 @@ def main(argv=None):
                                 ui_component=args.ui_component, ui_packages=args.ui_packages,
                                 mesa_component=args.mesa_component,dim_component=args.dim_component,
                                 mesa_dependencies=args.mesa_dependencies,
-                                web_component=args.web_component, web_packages=args.web_packages)
+                                web_component=args.web_component, web_packages=args.web_packages,
+                                gc520_component=args.gc520_component, gc520_dependencies=args.gc520_dependencies, gc520_packages=args.gc520_packages)
             Path(args.manifest).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
         else:
             directory = Path(args.directory)
             names = ["mirror-rootfs.img.xz", "mirror-boot.img", "build-components.json", "image-gpu-packages.json",
+                     "gc520-component.json", "gc520-static-dependencies.json", "image-gc520-packages.json", "gc520-tests-0.1.0.tar.xz",
                      "mesa-component.json", "mesa-static-dependencies.json", "web-component.json", "image-web-packages.json", "rootfs-layout.json"]
             names.extend(n for n in ("userspace-inputs.json", "installed-packages.tsv",
                                       "kernel-build.json", "kernel-checks.json", "ui-component.json",

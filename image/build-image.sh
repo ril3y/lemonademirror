@@ -6,7 +6,7 @@
 # at flash time (flash-mirror.sh) or extracted by the mirror itself on first boot.
 #
 # Needs root, debootstrap, qemu-user-static, dosfstools, e2fsprogs, xz-utils, internet.
-# Usage: sudo image/build-image.sh [work-dir] --kernel-dist PATH
+# Usage: sudo image/build-image.sh [work-dir] --kernel-dist PATH --gc520-sdk PATH
 # Legacy prebuilt inputs require an explicit --legacy-prebuilt opt-in.
 set -euo pipefail
 
@@ -15,10 +15,12 @@ WORK_ARG=image-build
 if [[ ${1:-} != --* && $# -gt 0 ]]; then WORK_ARG=$1; shift; fi
 KERNEL_DIST=
 MESA_ARCHIVE=${LUMENOS_MESA_ARCHIVE:-$REPO/mesa-candidate/prebuilt/mesa-26.3.1-nv12-r1.arm64.tar.xz}
+GC520_SDK=${LUMENOS_GC520_SDK:-}
 LEGACY=0
 while (( $# )); do
     case "$1" in
         --kernel-dist) KERNEL_DIST="$(realpath -e "${2:?missing kernel dist}")"; shift 2 ;;
+        --gc520-sdk) GC520_SDK="$(realpath -e "${2:?missing GC520 SDK}")"; shift 2 ;;
         --legacy-prebuilt) LEGACY=1; shift ;;
         --mesa-archive) MESA_ARCHIVE="$(realpath -e "${2:?missing Mesa archive}")"; shift 2 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -36,6 +38,10 @@ if [[ -n "$MESA_ARCHIVE" ]]; then
     [[ "$MESA_ARCHIVE" != "$WORK" && "$MESA_ARCHIVE" != "$WORK"/* ]] || { echo "Mesa input must be outside destructive image work directory" >&2; exit 2; }
     MESA_INPUT=(--archive "$MESA_ARCHIVE")
 fi
+[[ -n "$GC520_SDK" ]] || { echo "prepared --gc520-sdk PATH required (offline hash-locked SDK)" >&2; exit 2; }
+GC520_SDK="$(realpath -e "$GC520_SDK")"
+[[ "$GC520_SDK" != "$WORK" && "$GC520_SDK" != "$WORK"/* ]] || { echo "GC520 SDK must be outside destructive image work" >&2; exit 2; }
+python3 -I "$REPO/gc520-runtime/build.py" --sdk "$GC520_SDK" --verify-sdk
 # Fail before debootstrap/image mutation on a missing/unpinned candidate input.
 python3 "$REPO/image/prepare-mesa.py" "${MESA_INPUT[@]}" --verify-only
 if [[ -n "$KERNEL_DIST" ]]; then
@@ -105,6 +111,7 @@ python3 "$REPO/image/check-image-packages.py" plan \
     --required "$REPO/image/required-web-packages.txt" \
     --required "$REPO/image/required-dim-packages.txt" \
     --required "$REPO/image/required-media-packages.txt" \
+    --required "$REPO/image/required-gc520-packages.txt" \
     --available "$WORK/available.txt" --output "$WORK/install.txt"
 mapfile -t INSTALL_PACKAGES < "$WORK/install.txt"
 in_root apt-get install -y --no-install-recommends "${INSTALL_PACKAGES[@]}"
@@ -140,6 +147,10 @@ echo "== 4/7 LemonadeMirror files and services"
 # UID1000 in the image). In particular the compositor has privileged VT hooks.
 cp -a --no-preserve=ownership "$REPO/rootfs/overlay/." "$ROOT/"
 python3 "$REPO/image/prepare-mesa.py" "${MESA_INPUT[@]}" --root "$ROOT" --receipt "$OUT/mesa-component.json"
+python3 -I "$REPO/gc520-runtime/build.py" --sdk "$GC520_SDK" --directory "$WORK/gc520-product"
+python3 -I "$REPO/image/prepare-gc520.py" --root "$ROOT" --dist "$WORK/gc520-product" --receipt "$OUT/gc520-component.json"
+cp "$WORK/gc520-product/gc520-tests-0.1.0.tar.xz" "$OUT/gc520-tests-0.1.0.tar.xz"
+
 python3 "$REPO/image/prepare-dim.py" --root "$ROOT" --receipt "$OUT/dim-component.json"
 if [[ -n "$KERNEL_DIST" ]]; then
     # Replace the legacy overlay binary and ABI-bound reboot module as a set.
@@ -231,10 +242,17 @@ echo "== 7/7 images"
 python3 -I "$REPO/image/audit-mesa-dependencies.py" --root "$ROOT" \
     --report "$OUT/mesa-static-dependencies.json"
 python3 "$REPO/scripts/normalize-image-metadata.py" --root "$ROOT" --epoch "$SOURCE_DATE_EPOCH"
+python3 -I "$REPO/image/check-image-packages.py" verify \
+    --required "$REPO/image/required-gc520-packages.txt" --installed "$OUT/installed-packages.tsv" \
+    --architecture arm64 --manifest "$OUT/image-gc520-packages.json"
+python3 -I "$REPO/image/audit-gc520-dependencies.py" --root "$ROOT" \
+    --receipt "$OUT/gc520-component.json" --report "$OUT/gc520-static-dependencies.json"
 python3 "$REPO/image/check-image-profile.py" root --root "$ROOT" \
     --kernel-release "$KVER" --packages "$OUT/image-gpu-packages.json" \
     --image "$KERNEL_IMAGE" --dtb "$KERNEL_DTB" \
     --ui-component "$OUT/ui-component.json" --ui-packages "$OUT/image-ui-packages.json" \
+    --gc520-component "$OUT/gc520-component.json" --gc520-dependencies "$OUT/gc520-static-dependencies.json" \
+    --gc520-packages "$OUT/image-gc520-packages.json" \
     --mesa-component "$OUT/mesa-component.json" \
     --mesa-dependencies "$OUT/mesa-static-dependencies.json" \
     --dim-component "$OUT/dim-component.json" \
@@ -270,6 +288,7 @@ python3 "$REPO/image/check-image-profile.py" artifacts --directory "$OUT"
     userspace-inputs.json installed-packages.tsv > SHA256SUMS.files
   sha256sum ui-component.json image-ui-packages.json mesa-component.json \
     mesa-static-dependencies.json dim-component.json web-component.json image-web-packages.json rootfs-layout.json >> SHA256SUMS.files
+  sha256sum gc520-component.json gc520-static-dependencies.json image-gc520-packages.json gc520-tests-0.1.0.tar.xz >> SHA256SUMS.files
   if [[ -n "$KERNEL_DIST" ]]; then sha256sum kernel-build.json kernel-checks.json >> SHA256SUMS.files; fi )
 du -h "$OUT"/*
 echo "image ready: $OUT"
