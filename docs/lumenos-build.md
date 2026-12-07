@@ -526,7 +526,21 @@ LumenOS booted on the Mirror (i.MX8MM v1.1 EVT rev A08) and came up fully reacha
 
 The next build target is source → kernel/DTB/matching modules → generic root/boot images →
 local per-unit preparation in lemonshatter. The current builder still consumes `prebuilt/`;
-it does **not** yet establish byte-reproducible outputs or a completed CI pipeline.
+a completed CI pipeline is still pending.
+
+**Byte-reproducibility QUALIFIED (2026-12-06, same-host/same-toolchain bound).** Two full
+independent clean builds from frozen source `5cb3587` (fresh kernel + rootfs each pass, no
+compiled-kernel/root reuse, 16-job cap) are **byte-identical across all 121 release files**
+(zero missing/extra/differing), the 1,473 kernel/dist files all identical, and each release's
+119 in-band checksum entries verify. Expanded ext4, compressed rootfs (`rootfs.xz`
+`834743be…`), FAT/boot (`92ff08e8…`), kernel/DTB/modules, receipts, source copies and hash
+manifests all match; both releases total 505,873,503 bytes; run ≈95 min. Evidence (RESULTS.json,
+reproducibility.json, artifact-comparison.json/.tsv, both release inventories, before/after
+environments, tool hashes, frozen source trees, 32-file SHA256SUMS):
+`/fast-pool/home-ril3y/agent-mail/image-two-clean-builds-20261206/`. **Bound:** same host +
+recorded toolchain/config only — **not** container/cross-host reproducibility, and **not**
+cold-boot or personalized final-root qualification (cold boot remains the user's watched
+hardware decision). Held files and shared repo HEADs unchanged; no post-build normalization.
 
 The first implemented build gate is `image/required-gpu-packages.txt` plus
 `image/check-image-packages.py`: all 11 compositor runtime packages are mandatory, even if absent
