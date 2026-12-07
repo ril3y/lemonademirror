@@ -326,7 +326,46 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
-### 🟡 Rotation 90° — host model frozen; device emitter pending RE (2026-12-06)
+### ✅ Rotation 90° CCW — fixed aligned case PROVEN on silicon (2026-12-06)
+First GC520 **rotated blit**: owned AR24 source 8×16 (pitch 32) → target 16×8
+(pitch 64), 90° counter-clockwise, full crop/clip, no blend/import/CSC/scanout.
+A strict 94-word packet; byte-exact on the **first** silicon run.
+
+```
+case 262145  state 7  error 0  exit 0  fence 1  pixel_match TRUE  bytes 8192
+source_crc32 3536114537  target_crc32 2690036340  (== frozen)
+target diffs: 0 vs CCW oracle · 378 vs CW · 510 vs unchanged  → direction is CCW
+dmesg unchanged · kiosk alive before+after · zero etnaviv faults
+```
+
+The expected image was cross-checked independently before the run
+(`dst(dx,dy) = src(W-1-dy, dx)` reproduces `expected.bin` exactly). Confirms on
+silicon that the hardware source-rotation field value **4 = 90° CCW**.
+
+**How the geometry was grounded (clean-room):** register semantics came from
+static analysis of the pinned vendor `libGAL.so` (sha `75bba34b`). The tools were
+binutils plus file-only headless Ghidra 12.2 decompiles; rea-agents 7.0.0 is
+installed, but its Ghidra bridge was sandbox-denied for codex.
+
+What the analysis found:
+- Source and destination angle tables at VA `0x27628` `{0,4,5,6,1,2}` and
+  `0x27830` `{0,32,40,48,8,16}`.
+- Their `LOAD_STATE` writes to `0x12bc`.
+- The setter → `engine+0x20` → emitter width/height/angle seam.
+- `gco2D_NatureRotateTranslation` case 1 (CCW source crop → angle 1 → hw 4).
+- Three idle-state padding writes, which are preserved.
+
+No vendor code is copied or shipped. No blob was loaded, emulated or executed.
+Evidence: `agent-mail/gc520-rotation-owned-20261206/` (patch `3df3b6b6`, ELF
+`a09a17cc`, `rot-capture/` capture sha `56ba9528`),
+`agent-mail/gc520-rotation-static-20261206/GHIDRA-GEOMETRY.md`,
+`agent-mail/gc520-ghidra-libgal-20261206/`.
+
+**Honest scope:** one fixed, aligned, single-band CCW case. Not proven: generic
+rotation, CW/180°, unaligned or odd sizes, the 1080×1920 panel size and its
+banding/splitting, rotation combined with blend/CSC, scanout, or 60 fps.
+
+#### Earlier: host model (2026-12-06)
 Host-only skeleton (`tools/gc520/transport/rotation`, handoff
 `agent-mail/gc520-rotation-plan-20261206/`, patch `0404c6df`): exact CW/CCW,
 full-surface vs local crop, clipping, non-square geometry, padding/guards frozen;
