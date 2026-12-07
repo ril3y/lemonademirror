@@ -326,6 +326,43 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ STREAMING on glass: 33 changing frames, two-slot ring, ZERO_COPY every frame, all byte-exact — user-observed PASS (correctness) (2026-12-07)
+This is the rerun with the readback fix: one bulk memcpy of the write-combined
+owner map into ordinary heap RAM, inside the same DMA_BUF_SYNC READ epoch. All
+checks are unchanged. The user gave a fresh authorization and was watching:
+"yup worked great".
+
+```
+33/33 presented · ZERO_COPY on every frame · 0 discarded · 33/33 byte-exact + guards + source unchanged
+submit→fence 6.70 ms mean / 9.02 max · producer EOS · clean teardown · exit 0 · state 7
+WC memcpy 59 ms (≈140 MB/s, vs ≈3.7 MB/s byte-wise) · CRC+compare 123 ms · source snapshot 65 ms
+→ 2.3 fps on purpose (full diagnostics); NO cadence claim
+```
+
+GST_DEBUG allocation trace:
+- One allocator pair: 2 bitstream buffers and 11 capture buffers, each created
+  with a single CREATE_BUFS.
+- **Every CREATE_BUFS succeeded**, and there was no renegotiation.
+- The kernel still logged the same `cma_alloc failed 893 pages`. So one 3.5 MiB
+  G1 capture buffer was satisfied by the dma-direct fallback outside CMA. This
+  is a recovered warning, not a failure.
+- CmaFree had a floor of 9.7 MB under load.
+- Raising CMA in the image is the real fix. A third target is not viable as
+  things stand.
+
+Unrelated observation: another session restarted Cog at 10:04 as
+`lumenos-cog-dev.service` with `?debug=1`, before this run. It was not caused by
+the client.
+
+Evidence: `agent-mail/gc520-visible-stream-readback-20261207/` (patch
+`21df2999`, client `39e53eb8`, `visible-capture/` capture sha `550a1b42`,
+`verify_stream.py` PASS).
+
+**Next:** case 2. It runs 333 frames: 32 warmup, then 300 measured with no CPU
+checks in the measured window. The gate is a strict per-interval cadence of
+0.9–1.1 refresh periods, plus ZERO_COPY on every frame. That is the 60 fps
+proof.
+
 ### ⚠️ STREAMING on glass: 19 changing frames, all ZERO_COPY and byte-exact — STOP at the watchdog (slow CPU verification); CMA nearly exhausted (2026-12-07)
 This is the first two-buffer streaming run. It used one live G1 decoder, two
 mxsfb targets in one GPU namespace, release-driven reuse, and a full
