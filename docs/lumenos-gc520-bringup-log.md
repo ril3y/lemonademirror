@@ -337,7 +337,8 @@ fused CSC+CCW packet wrote the full 1920×1080 portrait-rotated frame into it.
 exit 0 · case 524289 · state 7 · stage 26 · 1 submit · 1 export + 1 import · fence 1
 owner (mxsfb) view: 8 302 592 B crc 769486069 · 0 mismatches · 0 guard
 source view unchanged · 16 601 088 B compared · DMA_BUF_SYNC write/read epochs 1/1
-no ADDFB / plane / CRTC / master · CmaFree 67.7 → 66.8 MB (buffer returned)
+no ADDFB / plane / CRTC / master · cleanup_error 0 (explicit DESTROY_DUMB succeeded)
+CmaFree 67.7 → 66.8 MB: consistent with release, but not proof by itself (other allocations move it)
 dmesg unchanged (incl. mxsfb/lcdif/cma) · kiosk alive before+after
 ```
 
