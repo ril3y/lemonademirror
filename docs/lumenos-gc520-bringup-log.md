@@ -326,6 +326,42 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### 🟡 GC520 BT.601 CSC arithmetic — RECOVERED (pending unseen-fixture confirmation) (2026-12-07)
+A second diagnostic swept chroma: 256 pixels in 64 cells. It had 16 U-only cells,
+16 V-only cells (16…240, including 127/128/129), 16 neutral cells and 16 mixed
+cells, each with 4 Y values. Same packet. The run was clean: fence 1, cleanup 0,
+zero faults. As expected for a diagnostic it was not a CSC pass: state 8, capture
+sha `67dc8e06`. **None of the 16 hypotheses frozen before capture matched**; the
+best, q8 round centre-128, was off in 69 bytes.
+
+Post-hoc fit from the saved bytes:
+- **Neutral (U=V=128) gives R=G=B exactly**, so the chroma centre is 128 and 127.5
+  is rejected.
+- **Luma** is `298·(Y−16) + 128 >> 8`, the textbook value, and the fit is unique.
+- **Chroma** has a unique fit per channel over all 256 pixels. The same fit holds
+  at >>8, >>10 and >>12 precision.
+
+```
+R = clamp((298·(Y−16) + 410·(V−128)                + 128) >> 8)
+G = clamp((298·(Y−16) − 101·(U−128) − 209·(V−128) + 128) >> 8)
+B = clamp((298·(Y−16) + 519·(U−128)                + 128) >> 8)
+```
+
+That is the standard q8 BT.601 table (298/409/100/208/516) with the hardware's
+chroma coefficients at **410/101/209/519**. As a held-out check, this model
+reproduces the *earlier* smoke capture, which was **not** used in the fit, exactly
+across all 4096 bytes.
+
+No co-located table of these constants exists in the pinned `libGAL.so` (q8, q10
+or q12, as 16-bit or 32-bit values). They are most likely fixed in silicon rather
+than programmed. That is an undocumented detail worth upstreaming.
+
+**Still not a pass:** the model was fitted to data already seen. Qualification
+requires a **new, unseen** fixture predicted before capture by this exact model,
+including out-of-range codes and varying UV per 2×2 block for siting. Evidence:
+`agent-mail/gc520-csc-chroma-matrix-20261207/` (patch `bfa70d6a`, ELF `c937b4d1`,
+`mtx-capture/`).
+
 ### 🟥 NV12→RGB CSC smoke — STOP: off by 1 LSB in R/B chroma terms (2026-12-07)
 This was the first GC520 YUV→RGB conversion. It used an owned 32×8 linear NV12
 source (Y stride 64, interleaved UV stride 64) and an AR24 target. Chroma was
