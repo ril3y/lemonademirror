@@ -1,7 +1,8 @@
-# GC520 measured OVER: proposed upstream evidence package
+# GC520 measured operations: proposed upstream evidence package
 
 This directory is a portable CPU-only regression artifact for the measured
-GC520 revision `0x5341` premultiplied AR24 OVER state. It is not a Mesa driver,
+GC520 revision `0x5341` premultiplied AR24 OVER state and the narrow COPY and
+owned-rotation cases below. It is not a Mesa driver,
 kernel patch, hardware runner, or proof of a 60 fps compositor.
 
 Run from the repository root:
@@ -35,6 +36,18 @@ backing (8192 B by source contract) is distinct from QUERYBUF's logical 7200 B;
 only a 4096 B CPU-initialized AR24 arena prefix was mapped/captured. The raw
 record does not independently measure full backing size. Earlier client-gate
 aborts remain preserved in `evidence.json`, not rewritten as kernel limits.
+
+`owned-rotation-capture.json` adds the exact fixed owned-AR24 rotation capture,
+SHA256 `56ba95281c6ef5a6b9ef8e50d67b0d39e330e1c019baba62fe01561ee1911982`.
+Source 8x16/pitch32 becomes target 16x8/pitch64, both at byte64, one full
+origin-zero crop/clip. Independent forward pixel placement matches the full
+CCW target exactly; CW differs in 378 bytes. This identifies source-angle
+field4 as CCW for this tuple, not generic rotation support. The test checks
+source/target/guards, 128 unique opaque synthetic pixels, and narrow scope.
+Static file-only vendor analysis grounded register semantics/geometry; no
+vendor implementation or decompilation is packaged. The prior clean-room
+provenance limits below still apply. No imported rotation, CSC, panel-size,
+scanout, renderer or 60 fps capability follows from this fixed RAM case.
 
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,

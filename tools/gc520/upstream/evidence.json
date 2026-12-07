@@ -276,6 +276,31 @@
       "path": "agent-mail/gc520-a2b-querybuf-length-20261206/previous-abort-adjudication.json",
       "bytes": 593,
       "sha256": "efc5d36a63696261bfe1601f5a82c89763e378f6da2c4d350d282cb43f8b062f"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-owned-20261206/rot-capture/capture-clean.json",
+      "bytes": 17027,
+      "sha256": "56ba95281c6ef5a6b9ef8e50d67b0d39e330e1c019baba62fe01561ee1911982"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-owned-20261206/HANDOFF.md",
+      "bytes": 6796,
+      "sha256": "de6b5a3df0eeb3b068db0c6bbb8f89ef99eca8d7df0b64386fcd499dbeaaf153"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-owned-20261206/ROTATION-owned-manifest.json",
+      "bytes": 6164,
+      "sha256": "db73f2a206b99fd2e7872377ade7b1c1aaf4cbdd783450d35e33e30d10219eb2"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-static-20261206/GHIDRA-GEOMETRY.md",
+      "bytes": 5505,
+      "sha256": "cc86a7c7ed0e776582fde361301c0b8971c4257aec2e6dfea821f11c9ba853a8"
+    },
+    {
+      "path": "agent-mail/gc520-rotation-static-20261206/ghidra-geometry-report.json",
+      "bytes": 4751,
+      "sha256": "7708f8365ee72597306179fb837e391adb04f9f90a41a0c2cb53ad30106eb5f8"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -412,6 +437,97 @@
           "interpretation": "preserved failed client gate; not a kernel exporter limit"
         }
       ]
+    }
+  ],
+  "owned_ar24_8x16_ccw_copy_qualified": true,
+  "generic_rotation_qualified": false,
+  "owned_rotation_captures": [
+    {
+      "case": 262145,
+      "state": 7,
+      "error": 0,
+      "cleanup_error": 0,
+      "pixel_match": true,
+      "fence_checked": true,
+      "fence_status": 1,
+      "bytes_compared": 8192,
+      "source_crc32": 3536114537,
+      "target_crc32": 2690036340,
+      "scanout": false,
+      "gpu_qualified": false,
+      "scope": "ONE fixed aligned owned AR24 8x16 pitch32 ->16x8 pitch64 CCW RAM COPY, full origin-zero crop/clip, no blend",
+      "capture_sha256": "56ba95281c6ef5a6b9ef8e50d67b0d39e330e1c019baba62fe01561ee1911982",
+      "geometry": {
+        "source_physical": [
+          8,
+          16
+        ],
+        "source_pitch": 32,
+        "target_physical": [
+          16,
+          8
+        ],
+        "target_pitch": 64,
+        "source_and_target_plane_offset": 64,
+        "storage_bytes_each": 4096,
+        "intended_rotation": "CCW / 270 clockwise",
+        "source_window_logical": [
+          0,
+          0,
+          16,
+          8
+        ],
+        "source_angle_field": 4,
+        "target_angle_field": 0,
+        "command_words": 94,
+        "kernel_relocations": [
+          188,
+          196
+        ],
+        "image_pixels": 128,
+        "image_write_bytes": 512,
+        "scanout": false
+      },
+      "recorded_actor_artifact": {
+        "patch_sha256": "3df3b6b6bcaef1d56731999abff9802117a9b11760dae4cd094f038d027f2988",
+        "elf_sha256": "a09a17cce4726f03a94100a9f0411cbf5678010ac929adc0bfb00b119aa56378",
+        "local_artifact_bytes_verified_offline": true,
+        "runtime_staging_provenance": "external actor evidence; not independently established by saved-data replay"
+      },
+      "buffers": {
+        "source": {
+          "bytes": 4096,
+          "sha256": "f02e827becbd3211c3f71728993c4296fd3b0cf8bed57839bcee7d3feaac120d"
+        },
+        "initial": {
+          "bytes": 4096,
+          "sha256": "f600eca824e84a43f0691b267bd620e462c50da165c5b80e17aecb7a924f1fa8"
+        },
+        "target": {
+          "bytes": 4096,
+          "sha256": "07d3752d4feb6de66013e1424108bef42072a1eed4d476d9ef71b5f1ea717a72"
+        },
+        "clockwise_alternative": {
+          "bytes": 4096,
+          "sha256": "d442b5390e7e6f7905e839ce1dba76b88254e000b6ce8c759442559caceaa02c"
+        }
+      },
+      "direction_discrimination": {
+        "ccw_differing_bytes": 0,
+        "cw_differing_bytes": 378,
+        "initial_differing_bytes": 510,
+        "source_angle_field": 4,
+        "target_angle_field": 0,
+        "direction_observed_for_this_tuple": "CCW",
+        "generic_rotation_field_semantics_qualified": false
+      },
+      "provenance": {
+        "static_method": "File-only Ghidra12.2/JDK25 and GNU binutils inspection of pinned vendor libGAL; register/geometry facts only",
+        "vendor_blob_sha256": "75bba34bce586d64ab07e1784820ecc5fdaf34ba4c9d47120f096ae0edf096a9",
+        "vendor_code_or_decompilation_shipped": false,
+        "audited_organizational_clean_room_claim": false,
+        "implemented_code": "Independent harness/oracles and public register definitions; no linked/compiled vendor implementation"
+      }
     }
   ]
 }

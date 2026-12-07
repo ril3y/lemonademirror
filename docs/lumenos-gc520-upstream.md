@@ -1,8 +1,8 @@
 # GC520 upstream evidence and product integration plan
 
 This is the offline parallel lane, initially at evidence revision `d13c8a8`,
-with the A2b3 allocator result recorded below. It packages already-recorded
-results; it does not change the transport, enable a renderer,
+with the A2b3 allocator and fixed owned-rotation results recorded below. It
+packages already-recorded results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
 
@@ -114,7 +114,48 @@ narrow qualification. The earlier blocked snapshot in the receipts-plan doc
 is historical; this rung supersedes only its foreign-allocator COPY status,
 not its still-open decoded-frame/display/renderer requirements.
 
-Decoded VPU/NV12 import, pitch/modifier/plane handling, CSC, 90-degree transform,
+### Fixed aligned owned AR24 CCW rotation
+
+Case 262145 passed on its first recorded silicon run: exit 0 (actor record),
+state 7, errors 0, fence status 1, source/target matches and zero differing
+target bytes against the frozen CCW prediction. This is **one fixed tuple**:
+physical source 8x16/pitch32 -> destination 16x8/pitch64, AR24, owned cached GEM,
+byte64 offsets, full origin-zero crop/clip, no blending. All 128 opaque pixels
+are uniquely tagged; the image occupies 512 bytes in each 4096 B object.
+
+Independent forward mapping `(x,y) -> (y,7-x)` reconstructs the complete CCW
+target, including untouched guards. The clockwise alternative differs in
+378 bytes, so the result establishes hardware source-angle field 4 as CCW for
+this tuple with destination angle 0. It does not qualify other angle values,
+CW/180, mirror modes, nonzero crops/clips, multi-band/wider operations,
+unaligned surfaces, imported rotation or panel-size operation.
+
+Capture SHA256:
+`56ba95281c6ef5a6b9ef8e50d67b0d39e330e1c019baba62fe01561ee1911982`;
+patch `3df3b6b6bcaef1d56731999abff9802117a9b11760dae4cd094f038d027f2988`;
+ELF `a09a17cce4726f03a94100a9f0411cbf5678010ac929adc0bfb00b119aa56378`.
+Source SHA256 is
+`f02e827becbd3211c3f71728993c4296fd3b0cf8bed57839bcee7d3feaac120d`;
+CCW target is
+`07d3752d4feb6de66013e1424108bef42072a1eed4d476d9ef71b5f1ea717a72`.
+Saved-byte replay and artifact hashing were offline only. Actor staging/exit,
+zero-kernel-fault and healthy-kiosk evidence remain external to that replay.
+Original evidence: `agent-mail/gc520-rotation-owned-20261206/rot-capture/`.
+
+**Provenance:** file-only Ghidra 12.2/JDK25 and binutils static inspection of
+pinned vendor libGAL SHA256 `75bba34bce586d64ab07e1784820ecc5fdaf34ba4c9d47120f096ae0edf096a9`
+grounded register width/height/angle/stride semantics and the worker/band
+geometry for this aligned case. Public register definitions and independently
+written harness/oracle code were used; no vendor code, decompilation or blob
+was compiled, linked or shipped. See
+`agent-mail/gc520-rotation-static-20261206/GHIDRA-GEOMETRY.md`. This explicit
+static-analysis provenance does not claim an audited organizational clean-room
+separation. Static analysis by itself was a prediction; the recorded byte-exact
+run supplies the direction evidence for this fixed geometry.
+
+The image-receipt plan's earlier rotation-unavailable snapshot is historical;
+only this specific diagnostic tuple advances. Generic/combined rotation,
+decoded VPU/NV12 import, pitch/modifier/plane handling, CSC,
 scanout/retirement, compositor integration and sustained 60 fps remain separate
 rungs. Existing [whole-frame acceleration ownership](lumenos-compositor-design.md)
 and the GC600 GL baseline remain in force. A backend must decline an unsupported

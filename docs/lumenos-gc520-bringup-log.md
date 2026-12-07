@@ -342,7 +342,7 @@ The expected image was cross-checked independently before the run
 (`dst(dx,dy) = src(W-1-dy, dx)` reproduces `expected.bin` exactly). Confirms on
 silicon that the hardware source-rotation field value **4 = 90° CCW**.
 
-**How the geometry was grounded (clean-room):** register semantics came from
+**How the geometry was grounded (static analysis — not a formally audited clean-room process):** register semantics came from
 static analysis of the pinned vendor `libGAL.so` (sha `75bba34b`). The tools were
 binutils plus file-only headless Ghidra 12.2 decompiles; rea-agents 7.0.0 is
 installed, but its Ghidra bridge was sandbox-denied for codex.
@@ -355,7 +355,7 @@ What the analysis found:
 - `gco2D_NatureRotateTranslation` case 1 (CCW source crop → angle 1 → hw 4).
 - Three idle-state padding writes, which are preserved.
 
-No vendor code is copied or shipped. No blob was loaded, emulated or executed.
+Our implementation is independent code against public register definitions; no vendor code or decompilation is copied or shipped. No blob was loaded, emulated or executed.
 Evidence: `agent-mail/gc520-rotation-owned-20261206/` (patch `3df3b6b6`, ELF
 `a09a17cc`, `rot-capture/` capture sha `56ba9528`),
 `agent-mail/gc520-rotation-static-20261206/GHIDRA-GEOMETRY.md`,
