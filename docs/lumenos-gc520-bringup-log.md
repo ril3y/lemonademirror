@@ -326,6 +326,48 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ⚠️ FIRST 60 fps CADENCE run on glass: 295/299 measured intervals on consecutive vblanks (59.21 Hz effective), ZERO_COPY every frame — strict criterion STOP (4 single-vblank misses) (2026-12-07)
+This was 333 live G1-decoded frames through GC520 (fused CSC+rot90) into a
+two-slot mxsfb ring on the kiosk Weston. Pixels were checked only on endpoint
+frames 0 and 332, with no per-frame CPU checks. The user gave a fresh
+authorization and was watching ("that was fast").
+- The UI session was paused.
+- The debug-probe camera reader was still running, at load average about 3.2.
+- The Cog generation was unchanged across the run (93360).
+
+```
+state 7 · exit 0 · 333/333 presented · ZERO_COPY on all 333 · endpoints 0/332 byte-exact · clean teardown
+measured 32..331: 299 intervals → 295 seq+1, 4 seq+2   mean 16.889 ms (59.21 Hz), min 16.29, max 33.33
+GPU submit→fence mean 5.81 ms / max 10.06 · prev-presentation→commit mean 6.32, p95 7.86, max 10.86 ms
+advisory enqueue margin mean +3.34 ms, min −1.19 ms
+```
+
+Attribution of the 4 misses, from per-frame stamps:
+- i=69 and i=136: the GPU itself took 10.06 ms and 9.60 ms, which pushed the
+  commit to about 10.5–10.9 ms after the previous vblank, past Weston's
+  repaint point at about 9.67 ms.
+- i=254 and i=269: the GPU was normal (7.0 and 6.0 ms), but the presentation
+  and release events reached the client 2.5–4.0 ms late, probably CPU
+  scheduling under the co-tenant load. Not proven.
+
+The gap of 27 into the final frame 332 is the full-diagnostic frame, outside
+the measured window, as designed.
+
+CMA: the same 893-page warning recurred, so this is still not a clean-kernel
+run. CmaFree went 67716 → 9664 → 48704 kB.
+
+**Meaning:** the two-slot pipeline already holds 60 Hz about 98.7% of the time
+on the stock Weston configuration. The remaining misses sit right at the
+repaint deadline. Candidate levers, each a separate reviewed change needing a
+user decision:
+- run without the co-tenant load
+- a shorter Weston `repaint-window`
+- reduce GPU tail latency
+- a third slot, which needs more CMA in the image
+
+Evidence: `agent-mail/gc520-visible-cadence-20261207/visible-capture/`
+(patch `26b1058c`, client `046cf2f8`).
+
 ### ✅/⚠️ STREAMING on glass: 33 changing frames, two-slot ring, ZERO_COPY every frame, all byte-exact — software+observer PASS; manifest clean-kernel criterion STOP (recurring CMA warning) (2026-12-07)
 This is the rerun with the readback fix: one bulk memcpy of the write-combined
 owner map into ordinary heap RAM, inside the same DMA_BUF_SYNC READ epoch. All
