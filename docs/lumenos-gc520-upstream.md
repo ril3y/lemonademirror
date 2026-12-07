@@ -3,7 +3,7 @@
 This is the offline parallel lane, initially at evidence revision `d13c8a8`,
 with the A2b3 allocator and fixed owned-rotation results recorded below,
 including the panel-size streaming comparison, separate host-latency burst,
-and bounded owned-NV12 CSC prediction. It
+bounded owned-NV12 CSC prediction, and small joint CSC/CCW draw. It
 packages already-recorded results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
@@ -312,6 +312,47 @@ different layouts/modifiers, decoder completion/imports, rotation, scaling,
 blend+CSC, panel-size CSC, scanout or performance/60 fps. The independent
 rotation timing cannot be added to an unmeasured CSC duration to claim a
 combined pipeline result.
+
+### Small owned NV12 CSC plus CCW: one commanded draw
+
+Case 393217 adds a new combined operation proof; it does not merely infer
+composition from the separate CSC and RGB-rotation tests. The recorded
+primary prediction passed byte-exactly for **owned NV12 32x16 -> AR24 16x32**:
+source Y at 256, UV at 2048, both strides 64 in one 4 KiB BO; target at 64 / pitch 64
+in another. The full origin-zero window/clip uses source-angle4/destination0,
+one 16-wide band, one commanded draw and a 104-word packet. It uses the
+separately measured clamped 601/Q8 state. No scaling or blending is commanded.
+
+The actor records exit 0 / state 7 / errors 0 / fence 1, complete source/target matches,
+zero kernel faults and a healthy kiosk. Full source/target snapshots total
+8192 B; the target's active 512 pixels occupy [64,2112), with untouched guards.
+Independent CPU reconstruction converts source samples with the measured
+model, then places `(x,y) -> (y,31-x)`. It matches all target bytes. The
+clockwise alternative differs in 1390 bytes; unrotated linear order differs
+in 1402. Alternatives are diagnostics, not accepted substitutions or retries.
+
+| Identity | SHA256 |
+| --- | --- |
+| Saved result | `ee38ffa5b1a31f60d50d4ee948094f0ca30d8403cf0c13ca8fcd10a57272f3dd` |
+| Source patch | `5a1ff54011cbcfcc0c8c66d1545fabbf560d0a48dbe4b73e5bd349647fca53e9` |
+| Joint runner ELF | `45e49f3213d49ac79d47b6314c4598a97a1311cb67a6536c85499e1332c2e52b` |
+| Source snapshot | `ae8307ca19a3148e4632255d363b42ff9da49b67af9ecfc23d20401124201073` |
+| Frozen primary and actual target | `4359a6845f4c03f6bd2e4c9b6532d9dc21ccb6cd75e44f23eeb336b0d35cfac8` |
+
+Original evidence: `agent-mail/gc520-csc-rotate-owned-20261207/`, including
+`joint-capture/pure-stdout.json` and `verify_joint.py`. Local patch/ELF, saved
+bytes and frozen expectations were checked without executing target code;
+staging, historical prediction order, process exit, kernel-health and observed
+display provenance remain external actor evidence.
+
+**One commanded draw is not a measured internal physical pass count.** Only
+two user GPU BOs are exposed and no separate user RGB intermediate/conversion
+job is commanded. That does not reveal the silicon's internal processing.
+Likewise the two-step CPU oracle says nothing about internal GPU passes.
+This new result qualifies one aligned owned tuple, not arbitrary geometry,
+odd crop/chroma interpolation, other color modes, imported/decoded lifetime,
+panel-size combined operation, timing, scanout or 60 fps. The earlier RGB-only
+rotation latency cannot stand in for the combined operation's unknown latency.
 
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,

@@ -91,6 +91,19 @@ rotation/scaling/composed performance, scanout or 60 fps. No coefficient table
 was found in the reported vendor inspection; fixed-in-silicon is an inference,
 not an established internal implementation. No vendor code is packaged.
 
+`joint-csc-rotation-capture.json` records a separate primary PASS for owned
+32x16 NV12 (Y+256, UV+2048, both strides64) -> 16x32 AR24 (+64, pitch64),
+CSC plus 90-degree CCW in **one commanded draw**, one 16-wide band/104 words.
+Capture SHA256 is
+`ee38ffa5b1a31f60d50d4ee948094f0ca30d8403cf0c13ca8fcd10a57272f3dd`.
+`test_joint_csc_rotation.py` reconstructs every target byte by CPU CSC followed
+by forward CCW placement, validates full source/target hashes and guards,
+and distinguishes CW (1390 byte differences) and unrotated linear order (1402).
+The CPU two-step reconstruction is an oracle, not the GPU's execution model.
+The command exposes no RGB intermediate, but internal physical pass count
+is unproved. One fixed aligned tuple does not establish imported/odd-crop/
+interpolated/panel-size behavior, timing, scanout or 60 fps.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static

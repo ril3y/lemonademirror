@@ -396,6 +396,31 @@
       "path": "agent-mail/gc520-csc-unseen-prediction-20261207/frozen-models.json",
       "bytes": 945,
       "sha256": "8c17da24ca689d480af3d3e6dfd5989a23c7dcac9203381e708e05bbe803d307"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-owned-20261207/HANDOFF.md",
+      "bytes": 7821,
+      "sha256": "cb063f7546a55dd27878e1f0a25cdf0d319c88c4553aa72bed509673ed01ef43"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-owned-20261207/JOINT-manifest.json",
+      "bytes": 8884,
+      "sha256": "87c4d56bd6abd87f32871c2d6b2bc1094b0e8ed0e7a01545c59a53af8eb408d1"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-owned-20261207/joint-capture/pure-stdout.json",
+      "bytes": 17027,
+      "sha256": "ee38ffa5b1a31f60d50d4ee948094f0ca30d8403cf0c13ca8fcd10a57272f3dd"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-owned-20261207/frozen-models.json",
+      "bytes": 775,
+      "sha256": "42beb1c71dcd6020c6200c011ba23cdfd367e6a3a68702783e483960af3c2b7c"
+    },
+    {
+      "path": "agent-mail/gc520-csc-rotate-owned-20261207/verify_joint.py",
+      "bytes": 3301,
+      "sha256": "ff0db660ddfa16807d93e7f7603cb466d0586d5fc3daa3e441c07ab0eba18e78"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -965,5 +990,133 @@
       "scope": "Empirical observed-state model, not unique internal implementation or generic BT.601 specification"
     },
     "internal_coefficient_location": "No table found in reported libGAL inspection; fixed-silicon interpretation remains inference, not established"
-  }
+  },
+  "owned_nv12_32x16_ccw_csc_qualified": true,
+  "generic_joint_csc_rotation_qualified": false,
+  "joint_csc_rotation_captures": [
+    {
+      "case": 393217,
+      "capture_sha256": "ee38ffa5b1a31f60d50d4ee948094f0ca30d8403cf0c13ca8fcd10a57272f3dd",
+      "scope": "ONE fixed aligned owned NV12 32x16 ->AR24 16x32 CSC+CCW commanded draw",
+      "geometry": {
+        "source_format": "NV12 linear owned",
+        "source_physical": [
+          32,
+          16
+        ],
+        "Y_offset": 256,
+        "UV_offset": 2048,
+        "source_pitches": [
+          64,
+          64
+        ],
+        "target_format": "AR24 linear owned",
+        "target_physical": [
+          16,
+          32
+        ],
+        "target_offset": 64,
+        "target_pitch": 64,
+        "BO_bytes_each": 4096,
+        "active_target_bytes": 2048,
+        "active_target_bounds": [
+          64,
+          2112
+        ],
+        "source_Y_last_byte": 1247,
+        "source_UV_last_byte": 2527,
+        "semantic_rotation_CCW_degrees": 90,
+        "semantic_rotation_clockwise_degrees": 270,
+        "source_angle_field": 4,
+        "destination_angle_field": 0,
+        "logical_origin": [
+          0,
+          0
+        ],
+        "logical_size": [
+          16,
+          32
+        ],
+        "band_count": 1,
+        "band_width": 16,
+        "packet_words": 104,
+        "sorted_kernel_relocations": [
+          {
+            "submit_offset": 188,
+            "BO": "source",
+            "offset": 256
+          },
+          {
+            "submit_offset": 196,
+            "BO": "target",
+            "offset": 64
+          },
+          {
+            "submit_offset": 204,
+            "BO": "source",
+            "offset": 2048
+          }
+        ],
+        "SRC_CONFIG": "0x11000000",
+        "PE_CONTROL": 0,
+        "pitch_factor_states": {
+          "0x12980": 64,
+          "0x129a0": 64
+        },
+        "user_GPU_buffers": 2,
+        "user_intermediate_RGB_GPU_buffer": false,
+        "draw_count": 1,
+        "physical_internal_pass_count_proven": false
+      },
+      "recorded_result": {
+        "state": 7,
+        "error": 0,
+        "cleanup_error": 0,
+        "pixel_match": true,
+        "fence_checked": true,
+        "fence_status": 1,
+        "bytes_compared": 8192,
+        "scanout": false,
+        "gpu_qualified": false
+      },
+      "timing_measured": false,
+      "buffers": {
+        "source": {
+          "bytes": 4096,
+          "sha256": "ae8307ca19a3148e4632255d363b42ff9da49b67af9ecfc23d20401124201073",
+          "crc32": 3368645937
+        },
+        "target": {
+          "bytes": 4096,
+          "sha256": "4359a6845f4c03f6bd2e4c9b6532d9dc21ccb6cd75e44f23eeb336b0d35cfac8",
+          "crc32": 2005692926
+        }
+      },
+      "primary_target_sha256": "4359a6845f4c03f6bd2e4c9b6532d9dc21ccb6cd75e44f23eeb336b0d35cfac8",
+      "alternatives": {
+        "opposite-CW": {
+          "bytes": 4096,
+          "sha256": "f28a0f43a1bc9601b07bfc714ce69e8235fa7ad1d9a0ace50da7a2ef3c96824a",
+          "crc32": 3436530003
+        },
+        "unrotated-linear-order": {
+          "bytes": 4096,
+          "sha256": "1ca492e326f8a04e61709ac673b2fe84768eda4cbf836825ef2e54243b225330",
+          "crc32": 1553039051
+        },
+        "swappedUV-CCW": {
+          "bytes": 4096,
+          "sha256": "dc47501cc1612388ed89f126e7948fb60f382719c2c3859341c60fa01b2bf12e",
+          "crc32": 886791387
+        }
+      },
+      "recorded_actor_artifact": {
+        "patch_sha256": "5a1ff54011cbcfcc0c8c66d1545fabbf560d0a48dbe4b73e5bd349647fca53e9",
+        "elf_sha256": "45e49f3213d49ac79d47b6314c4598a97a1311cb67a6536c85499e1332c2e52b",
+        "local_bytes_verified_offline": true,
+        "runtime_staging_and_fault_health_provenance": "external actor evidence; not independently established by saved-byte replay"
+      },
+      "cpu_reconstruction": "Measured clamped601 CSC per source sample then forward CCW(x,y)=(y,31-x); no assertion about GPU internal passes"
+    }
+  ]
 }
