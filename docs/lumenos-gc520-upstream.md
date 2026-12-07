@@ -744,6 +744,66 @@ measure timing or prove 60fps. Future framebuffer acceptance, display-owner
 coordination, consumer retirement/restoration and decoded streaming remain
 separate rungs. GC600/default readiness and the image bake plan are unchanged.
 
+### Paused G1 decoded source and mxsfb foreign destination together
+
+Case 524290 recombines the real decoded-source and private foreign-destination
+legs in **one submit of the unchanged 1774-word/120-band CSC+CCW packet**.
+A paused Hantro G1 decoded NV12 DMA-BUF is imported as source; the mxsfb-drm
+exported dumb object is imported as destination. There are **zero owned GPU
+allocations and zero GPU/importer mappings**. This does not mean no CPU access:
+the source is snapshotted for validation and the owner maps/initializes/reads
+its display-driver object. No source or RGB CPU upload/converter fallback
+feeds the GPU operation.
+
+The existing fully tagged one-IDR clip is reused unchanged (71ab79bc), with
+software-reference decoded SHA cc6974a3 and explicit BT.601 limited range.
+Its coded/metadata width is 1088; visible crop is 1080x1920. Source pitches are
+1088/1088, offsets 0/2088960, with one memory and two planes. The reported
+3,110,400 compact active source bytes differ from the padded memory extent
+3,655,712 and exported FD extent 3,657,728. These descriptor bounds are checked;
+source and target storage_device/storage_inode pairs are distinct.
+
+The target remains 1920x1081x32, pitch 7680, logical size 8,302,080 and exported
+extent 8,302,592. The 1920x1080 image begins at offset 64 with 8192 guard bytes.
+After the known successful fence, the owner's mapping is read inside its
+balanced DMA_BUF_SYNC READ epoch, with the reviewed CPU ordering barriers.
+No foreign importer CPU_PREP/mmap is used. The source is snapshotted before
+and after and reported unchanged, then released during known-complete cleanup.
+SYNC success alone is not cache-maintenance proof, and the API establishes
+no physical CMA-contiguity or framebuffer acceptance claim.
+
+The saved result reports **target CRC 1755748580, source CRC 2022052628, zero
+pixel/guard mismatches**, state7/errors0/release0, two source READ epochs and
+one owner WRITE/READ epoch. Reported coverage is **11,412,992 B** = 3,110,400
+compact source + 8,302,592 full target, not the full padded source allocation
+or GPU traffic; the second source read does not double that declared extent.
+The actor independently checked the output with a NumPy oracle and reports
+exit0, zero faults and healthy kiosk. Raw actual GPU snapshots are unavailable;
+this package replays the saved report, not retained raw GPU target bytes.
+
+| Identity | SHA256 |
+| --- | --- |
+| Saved combined result | `6747663f588424e564de63638df33dabf89d313f06344da07984a7130bb3e4c2` |
+| Full source patch | `68542a6745595a64da599d4c5382523eb95454e1f2c540eeb4c82ac0b8212816` |
+| Runner ELF | `23c343356cbe57b8b388fcaa7716b28c61988288f776486211c0766c10f0699c` |
+| Unchanged encoded fixture | `71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4` |
+| Decoded reference | `cc6974a34c026fc41b80333a47be8fe119ae24399482f447fff0ca426fec7d6b` |
+
+Original evidence: `agent-mail/gc520-native-decoded-20261207/`, including
+`verify_native.py`. Host tests check capture/descriptor/epoch/import/cleanup
+records and derive the expected extended-target CRC from the previously
+frozen decoded-frame target plus 4096 A5 guard bytes. The existing optional
+software fixture/oracle test independently checks that original source and
+CSC/CCW target; the new CRC derivation is an expected-reference check, not
+a newly retained actual-target SHA. Runtime ordering, actor NumPy comparison,
+ELF staging and kernel/kiosk context remain externally supplied evidence.
+
+There were **no framebuffer, plane, CRTC or master-control operations**.
+This qualifies one paused-frame combined RAM tuple only. It does not establish
+streaming reuse, timing, framebuffer acceptance, scanout, presentation, overlays
+or 60fps. Generic streaming/display flags remain false, and GC600/default
+readiness and the image bake plan are unchanged.
+
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,
 generic decoded streaming/pool lifetime, general pitch/modifier/plane handling, generic CSC/layout combinations,

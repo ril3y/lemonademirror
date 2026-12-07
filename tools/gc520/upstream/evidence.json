@@ -596,6 +596,26 @@
       "path": "agent-mail/gc520-mxsfb-destination-20261207/mxsfb-capture/pure-stdout.json",
       "bytes": 1311,
       "sha256": "49cea95a93c8fa86ea6218dd13d22a397050d9bc251e344bb413516419b4fc39"
+    },
+    {
+      "path": "agent-mail/gc520-native-decoded-20261207/HANDOFF.md",
+      "bytes": 4422,
+      "sha256": "b0cac62611dced501b6ba35aaf14515ce2c5372a6ddf1a625deec3b6eab32d7a"
+    },
+    {
+      "path": "agent-mail/gc520-native-decoded-20261207/NATIVE-manifest.json",
+      "bytes": 8045,
+      "sha256": "e7e9837577160c84d1bc733371cda4c13c4fbe2dee85adea82f1bdefc5e9abc2"
+    },
+    {
+      "path": "agent-mail/gc520-native-decoded-20261207/verify_native.py",
+      "bytes": 5418,
+      "sha256": "d4d2adbb490e735688bcec995d372a6c5ac57ca3293dbfaaeb5be8057497f2cd"
+    },
+    {
+      "path": "agent-mail/gc520-native-decoded-20261207/native-capture/pure-stdout.json",
+      "bytes": 2580,
+      "sha256": "6747663f588424e564de63638df33dabf89d313f06344da07984a7130bb3e4c2"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -2116,6 +2136,78 @@
       "presentation_measured": false,
       "end_to_end_60fps_qualified": false,
       "runtime_identity_faults_and_kiosk_context": "External actor plus reviewed runner; saved report alone cannot independently authenticate hardware execution"
+    }
+  ],
+  "one_paused_g1_frame_to_mxsfb_foreign_destination_ram_qualified": true,
+  "native_decoded_captures": [
+    {
+      "case": 524290,
+      "capture_path": "native-decoded-result.json",
+      "capture_sha256": "6747663f588424e564de63638df33dabf89d313f06344da07984a7130bb3e4c2",
+      "scope": "One paused real G1 decoded NV12 source and private mxsfb-drm target, both imported to etnaviv, unchanged fused CSC/CCW, RAM readback only",
+      "patch_sha256": "68542a6745595a64da599d4c5382523eb95454e1f2c540eeb4c82ac0b8212816",
+      "elf_sha256": "23c343356cbe57b8b388fcaa7716b28c61988288f776486211c0766c10f0699c",
+      "fixture_path": "fixtures/portrait-601-vui4.h264",
+      "fixture_sha256": "71ab79bcf6335a5ad6c6a5b2cbc65825c79636419fc3bb30b20a3f260f586ab4",
+      "decoded_reference_sha256": "cc6974a34c026fc41b80333a47be8fe119ae24399482f447fff0ca426fec7d6b",
+      "imports": {
+        "source": 1,
+        "target": 1
+      },
+      "owned_gpu_allocations": 0,
+      "gpu_importer_mappings": 0,
+      "owner_allocations": 1,
+      "owner_mappings": 1,
+      "source_active_snapshot_bytes": 3110400,
+      "source_snapshot_count": 2,
+      "source_unchanged": true,
+      "target_exported_bytes": 8302592,
+      "target_logical_bytes": 8302080,
+      "target_geometry": [
+        1920,
+        1081,
+        32
+      ],
+      "target_pitch": 7680,
+      "target_image": [
+        1920,
+        1080
+      ],
+      "target_active_offset": 64,
+      "target_guard_bytes": 8192,
+      "target_expected_crc32": 1755748580,
+      "target_expected_reference_base": {
+        "bytes": 8298496,
+        "sha256": "ac804ecbedea6df2c370a0d13be7823aaf4da809a303ddf95eb774a4874f28f2",
+        "crc32": 4004207176,
+        "role": "Frozen software/reference buffer; no raw hardware target snapshot retained"
+      },
+      "target_guard_extension": {
+        "bytes": 4096,
+        "value": 165,
+        "derivation": "Extend prior frozen decoded-frame target with 4096 guard bytes; CRC is derived from that prior reference, not a retained actual-target SHA"
+      },
+      "reported_compared_bytes": 11412992,
+      "raw_actual_target_snapshots_available": false,
+      "actual_target_sha256_retained": false,
+      "packet_words": 1774,
+      "bands": 120,
+      "submit_count": 1,
+      "owner_read_epochs": 1,
+      "owner_write_epochs": 1,
+      "source_read_epochs": 2,
+      "source_target_storage_identity_distinct": true,
+      "source_lease_retirement_provenance": "Reviewed combined controller keeps producer lease through known fence/readback and releases after GPU/owner cleanup; actor context external",
+      "successful_sync_alone_is_not_cache_maintenance_proof": true,
+      "physical_cma_contiguity_proven": false,
+      "streaming_qualified": false,
+      "timing_measured": false,
+      "framebuffer_created": false,
+      "display_control_requested": false,
+      "scanout": false,
+      "presentation_measured": false,
+      "end_to_end_60fps_qualified": false,
+      "hardware_and_numpy_oracle_context": "External actor reports byte-exact independent NumPy comparison, exit0, zero faults and healthy kiosk; saved records alone do not authenticate execution"
     }
   ]
 }

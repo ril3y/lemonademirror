@@ -226,6 +226,24 @@ inferred. No framebuffer/plane/CRTC/master operation occurred, so framebuffer
 acceptance, timing, scanout, presentation and 60fps remain unqualified. The
 recorded card1 path is evidence, not a runtime selector. No renderer activation.
 
+`native-decoded-result.json` adds case 524290: one paused real G1 NV12
+source and private mxsfb target are both PRIME-imported into the same unchanged
+CSC/CCW packet. Zero owned GPU allocations/importer mappings does not imply
+no CPU validation: owner mapping and source snapshots remain. Source coded
+width 1088 vs visible 1080 is explicit, as are compact 3,110,400 source bytes vs
+padded allocation/FD bounds. Source/target storage identities are distinct.
+Owner-side readback reports CRC 1755748580, zero mismatches/guards, unchanged
+source, 11,412,992 B compared; no raw actual GPU target snapshot is retained.
+
+`test_native_decoded.py` replays imports/epochs/descriptors/cleanup and derives
+the target CRC from the prior frozen decoded target plus 4096 A5 guard bytes.
+Existing optional software-fixture tests check that prior forward CSC/CCW
+reference. Actor NumPy comparison/runtime provenance remain external. This
+qualifies one combined paused-frame RAM tuple, not streaming, timing,
+framebuffer/scanout/presentation or 60fps. Owner epochs do not independently
+prove physical CMA contiguity or generic cache maintenance. No framebuffer,
+plane, CRTC or master operation, no renderer/default-profile change.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static
