@@ -2,7 +2,7 @@
 
 This directory is a portable CPU-only regression artifact for the measured
 GC520 revision `0x5341` premultiplied AR24 OVER state and the narrow COPY and
-owned-rotation cases below. It is not a Mesa driver,
+owned-rotation and CSC cases below. It is not a Mesa driver,
 kernel patch, hardware runner, or proof of a 60 fps compositor.
 
 Run from the repository root:
@@ -73,6 +73,23 @@ CPU comparison are outside the latency. The approximately 119 ms burst provides
 neither sustained/thermal nor presentation/CSC/import/end-to-end 60 fps proof.
 Rotation alone fits within 16.7 ms with about 2x headroom at the worst observed
 latency **in this burst**. It is not a measured pipeline frame rate.
+
+`csc.py` and `csc-captures.json` add the measured owned 32x8 linear NV12 -> AR24
+601-state integer model and four exact saved result records. The model clamps
+Y to 16..235 and U/V to 16..240 before applying Q8 coefficients
+298 / R:410 / G:-101,-209 / B:519, bias128 and saturating 8-bit output.
+All four targets, including guards, match this model. The first three original
+state8/-74 comparisons remain failed; they are not relabeled by that model fit.
+The unseen raw-input PRIMARY STOP matched a clamp-both alternative frozen
+before its capture. The later boundary fixture is a new pre-capture PRIMARY
+PASS: 256 distinct YUV triplets, 228 outside nominal ranges, source/target hashes
+bound to capture `850cd861b28d0672d803a9f543c88777ca63dabc26fcf967333f33c47a1b27f9`.
+`test_csc.py` checks raw records, full bytes, coverage, bias discriminators and
+failure history. This is one fixed owned geometry/draw and observed state,
+not generic CSC, decoded/imported NV12, siting/interpolation generality,
+rotation/scaling/composed performance, scanout or 60 fps. No coefficient table
+was found in the reported vendor inspection; fixed-in-silicon is an inference,
+not an established internal implementation. No vendor code is packaged.
 
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,

@@ -2,7 +2,8 @@
 
 This is the offline parallel lane, initially at evidence revision `d13c8a8`,
 with the A2b3 allocator and fixed owned-rotation results recorded below,
-including the panel-size streaming comparison and separate host-latency burst. It
+including the panel-size streaming comparison, separate host-latency burst,
+and bounded owned-NV12 CSC prediction. It
 packages already-recorded results; it does not change the transport, enable a renderer,
 or claim the 60 fps goal is reached. The serial hardware ladder remains owned
 by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
@@ -247,9 +248,74 @@ fixtures. Saved-data replay checks timestamps and the final runner-reported
 streaming result; it does not recover actual readback snapshots or establish
 actor staging, kernel-health or observed-display facts independently.
 
-The image-receipt plan's earlier rotation-unavailable snapshot is historical;
+### Owned 32x8 NV12 -> AR24 CSC: clamped Q8 primary prediction
+
+The new boundary case 327684 passed against its **PRIMARY prediction frozen
+before capture**, on a new fixture containing 256 distinct YUV triplets,
+228 outside nominal code ranges. Source and target full 4096 B snapshots match
+the frozen bytes, including guards; state 7, errors 0, fence status 1 and
+pixel_match true. Actor exit, zero-fault and healthy-kiosk observations remain
+external runtime evidence. Geometry/state are fixed: owned linear NV12 32x8,
+Y at byte 256 and UV at 1024 in the same 4 KiB BO, both strides 64; owned AR24
+target at byte 64 / pitch 128; one 104-word draw, PE_CONTROL=0, SRC_CONFIG=0x11000000.
+
+For the recorded 601 state, define `Y'=clamp(Y,16,235)`,
+`U'=clamp(U,16,240)`, `V'=clamp(V,16,240)`, then `C=Y'-16`, `D=U'-128`,
+`E=V'-128`. The measured integer model is:
+
+```text
+R = clamp8((298*C + 410*E + 128) >> 8)
+G = clamp8((298*C - 101*D - 209*E + 128) >> 8)
+B = clamp8((298*C + 519*D + 128) >> 8)
+A = 255
+```
+
+The shift is arithmetic with output saturation to 0..255. This empirical
+model differs from a generic ideal BT.601 reference; the standard/generic M0
+reference and earlier runner comparisons stay unchanged. A coefficient table
+was not found in the reported static libGAL inspection. Fixed-in-silicon
+coefficients are a plausible interpretation, not established by that absence;
+neither unique internal arithmetic nor other color modes are proved.
+
+**Preserve the discovery history:**
+
+| Recorded run | Original comparison result | What the saved data established |
+| --- | --- | --- |
+| Smoke, case 327681 | STOP, state 8 / error -74 | One-LSB chroma disagreement with the original reference; no tolerance applied |
+| Chroma matrix, 327682 | Diagnostic state 8 / error -74 | Discriminated chroma arithmetic; not a primary PASS |
+| Unseen raw-input primary, 327683 | STOP, state 8 / error -74 | All 197 nominal positions matched; 74 byte differences at 59 out-of-nominal positions; full target matched a clamp-both alternative already frozen before capture |
+| New clamp boundary primary, 327684 | PASS, state 7 / error 0 | New primary prediction matches all source/target/guard bytes; explicit boundary values distinguish bias 128 from 127/129 |
+
+The final clamped model replays all four captured targets exactly, but that
+does not retroactively relabel the first three comparisons. The pre-capture
+clamp-both alternative has SHA256
+`fc96a11d0120b3364f01f8a7af8bdae29907f9a74f8234255aeb7fcd51542c2b`;
+its predictive success preceded the new boundary PRIMARY pass. Historical
+freezing/order/staging facts remain with the actor's original proposal and
+runtime evidence; offline replay verifies byte identities.
+
+New boundary capture SHA256:
+`850cd861b28d0672d803a9f543c88777ca63dabc26fcf967333f33c47a1b27f9`;
+patch `e4778d856817b5e641e444c749c4ce65fcf3b11d9d56d11d645d83705d9d799f`;
+ELF `59aa40dac4e3b5464b221f7f7626575026cc4723caaf6677604ce404eca3f927`.
+Frozen source SHA256:
+`b29b503a46dc5e7fbc99d90503a31b5c1eb02c29a619f114afb7000c691a3a46`;
+primary target:
+`2594f441031fe6078d211e2883fe414dbca4250582bf35bd18fdb79b9e2bd915`.
+Original sequence: `agent-mail/gc520-csc-{owned,chroma-matrix,unseen-prediction,clamp-boundary}-20261207/`.
+The package retains exact saved JSON and independent CPU model/replay code;
+no vendor implementation or hardware execution is added by this lane.
+
+This establishes the recorded owned linear NV12 tuple and sampled arithmetic,
+not exhaustive YUV coverage, chroma siting/interpolation generality, odd crops,
+different layouts/modifiers, decoder completion/imports, rotation, scaling,
+blend+CSC, panel-size CSC, scanout or performance/60 fps. The independent
+rotation timing cannot be added to an unmeasured CSC duration to claim a
+combined pipeline result.
+
+The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,
-decoded VPU/NV12 import, pitch/modifier/plane handling, CSC,
+decoded VPU/NV12 import, general pitch/modifier/plane handling, generic/full-size CSC,
 scanout/retirement, compositor integration and sustained 60 fps remain separate
 rungs. Existing [whole-frame acceleration ownership](lumenos-compositor-design.md)
 and the GC600 GL baseline remain in force. A backend must decline an unsupported

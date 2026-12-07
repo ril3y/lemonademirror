@@ -356,6 +356,46 @@
       "path": "agent-mail/gc520-rotation-timing-20261207/verify_timing.py",
       "bytes": 3882,
       "sha256": "adf9b625bf0d98b0ce91a2e73327408fa5b39f8b6e0b1ce1c75afb06fefb5b6a"
+    },
+    {
+      "path": "agent-mail/gc520-csc-owned-20261207/csc-capture/capture-clean.json",
+      "bytes": 17028,
+      "sha256": "9ff7f2d66408440f4255969c20aac0864dcd47a529c8facba5d26b1644411dc3"
+    },
+    {
+      "path": "agent-mail/gc520-csc-chroma-matrix-20261207/mtx-capture/capture-clean.json",
+      "bytes": 17029,
+      "sha256": "67dc8e06c637cf40af9991049363b90a1e38f23238c75fc7148bb2061aa7ffad"
+    },
+    {
+      "path": "agent-mail/gc520-csc-unseen-prediction-20261207/pred-capture/capture-clean.json",
+      "bytes": 17030,
+      "sha256": "ff314bc5330c4b140b2ea6dd2bfa3584c0b60f1ef2409f0d60aeb769b2cc5ebc"
+    },
+    {
+      "path": "agent-mail/gc520-csc-clamp-boundary-20261207/bnd-capture/capture-clean.json",
+      "bytes": 17027,
+      "sha256": "850cd861b28d0672d803a9f543c88777ca63dabc26fcf967333f33c47a1b27f9"
+    },
+    {
+      "path": "agent-mail/gc520-csc-clamp-boundary-20261207/HANDOFF.md",
+      "bytes": 6267,
+      "sha256": "05c93cf942ebeba83f341666b38e27e2e1e59d5f3581be4e396f73a94acb0d69"
+    },
+    {
+      "path": "agent-mail/gc520-csc-clamp-boundary-20261207/frozen-models.json",
+      "bytes": 1104,
+      "sha256": "f6b635324b742a3f2c7bf5787c2cf2d59b11393639d402cd1c3405ce1e4a6bae"
+    },
+    {
+      "path": "agent-mail/gc520-csc-clamp-boundary-20261207/BOUNDARY-manifest.json",
+      "bytes": 9171,
+      "sha256": "8be496d4f5f69b6ffad6bbe3f569c4a35864f1c1b55187b616e6b8c6a5583fd7"
+    },
+    {
+      "path": "agent-mail/gc520-csc-unseen-prediction-20261207/frozen-models.json",
+      "bytes": 945,
+      "sha256": "8c17da24ca689d480af3d3e6dfd5989a23c7dcac9203381e708e05bbe803d307"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -753,5 +793,177 @@
         "runtime_staging_and_fault_health_provenance": "external actor evidence; not independently established by saved-data replay"
       }
     }
-  ]
+  ],
+  "owned_nv12_32x8_601_csc_qualified": true,
+  "generic_csc_qualified": false,
+  "csc_captures": [
+    {
+      "label": "smoke",
+      "capture_sha256": "9ff7f2d66408440f4255969c20aac0864dcd47a529c8facba5d26b1644411dc3",
+      "recorded_result": {
+        "case": 327681,
+        "state": 8,
+        "error": -74,
+        "cleanup_error": 0,
+        "pixel_match": false,
+        "fence_checked": true,
+        "fence_status": 1,
+        "scanout": false,
+        "gpu_qualified": false
+      },
+      "buffers": {
+        "source": {
+          "bytes": 4096,
+          "sha256": "eb2946bc24f49f91ecbbd6723fcd23e5573ea70fcd3cc095a7f579b082104661",
+          "crc32": 668815915
+        },
+        "target": {
+          "bytes": 4096,
+          "sha256": "b124d53a69a32f12c02f3d0b793d6c441a9e234c8c9b260e3dece2ba71751177",
+          "crc32": 797814338
+        }
+      },
+      "final_empirical_model_full_target_differences": 0
+    },
+    {
+      "label": "chroma-matrix-diagnostic",
+      "capture_sha256": "67dc8e06c637cf40af9991049363b90a1e38f23238c75fc7148bb2061aa7ffad",
+      "recorded_result": {
+        "case": 327682,
+        "state": 8,
+        "error": -74,
+        "cleanup_error": 0,
+        "pixel_match": false,
+        "fence_checked": true,
+        "fence_status": 1,
+        "scanout": false,
+        "gpu_qualified": false
+      },
+      "buffers": {
+        "source": {
+          "bytes": 4096,
+          "sha256": "dc46261a5adbc2885b9529a136355b5df7e9c0220627776f1d64b495ddb47aab",
+          "crc32": 1283268094
+        },
+        "target": {
+          "bytes": 4096,
+          "sha256": "1382474aa828c537d9c32259f0fcb571ec37a95aa3664232b6a35e31b647c3a8",
+          "crc32": 476824890
+        }
+      },
+      "final_empirical_model_full_target_differences": 0
+    },
+    {
+      "label": "unseen-primary-stop",
+      "capture_sha256": "ff314bc5330c4b140b2ea6dd2bfa3584c0b60f1ef2409f0d60aeb769b2cc5ebc",
+      "recorded_result": {
+        "case": 327683,
+        "state": 8,
+        "error": -74,
+        "cleanup_error": 0,
+        "pixel_match": false,
+        "fence_checked": true,
+        "fence_status": 1,
+        "scanout": false,
+        "gpu_qualified": false
+      },
+      "buffers": {
+        "source": {
+          "bytes": 4096,
+          "sha256": "ffc55f18c52d16894c7a985a9362669813e282458dd70f61b33edcea5bacbf6b",
+          "crc32": 3789709095
+        },
+        "target": {
+          "bytes": 4096,
+          "sha256": "fc96a11d0120b3364f01f8a7af8bdae29907f9a74f8234255aeb7fcd51542c2b",
+          "crc32": 1926754958
+        }
+      },
+      "final_empirical_model_full_target_differences": 0,
+      "pre_capture_clamp_both_alternative_sha256": "fc96a11d0120b3364f01f8a7af8bdae29907f9a74f8234255aeb7fcd51542c2b",
+      "interpretation": "Raw-code PRIMARY remains STOP; complete actual matches an independently frozen pre-capture diagnostic alternative"
+    },
+    {
+      "label": "clamp-boundary-primary-pass",
+      "capture_sha256": "850cd861b28d0672d803a9f543c88777ca63dabc26fcf967333f33c47a1b27f9",
+      "recorded_result": {
+        "case": 327684,
+        "state": 7,
+        "error": 0,
+        "cleanup_error": 0,
+        "pixel_match": true,
+        "fence_checked": true,
+        "fence_status": 1,
+        "scanout": false,
+        "gpu_qualified": false
+      },
+      "buffers": {
+        "source": {
+          "bytes": 4096,
+          "sha256": "b29b503a46dc5e7fbc99d90503a31b5c1eb02c29a619f114afb7000c691a3a46",
+          "crc32": 1013582537
+        },
+        "target": {
+          "bytes": 4096,
+          "sha256": "2594f441031fe6078d211e2883fe414dbca4250582bf35bd18fdb79b9e2bd915",
+          "crc32": 3441560614
+        }
+      },
+      "final_empirical_model_full_target_differences": 0
+    }
+  ],
+  "csc_primary_prediction": {
+    "target_sha256": "2594f441031fe6078d211e2883fe414dbca4250582bf35bd18fdb79b9e2bd915",
+    "scope": "New clamped Q8 PRIMARY frozen before boundary capture; not retroactive acceptance of previous failures",
+    "source_sha256": "b29b503a46dc5e7fbc99d90503a31b5c1eb02c29a619f114afb7000c691a3a46",
+    "captured_distinct_triplets": 256,
+    "out_of_nominal_positions": 228,
+    "recorded_actor_artifact": {
+      "patch_sha256": "e4778d856817b5e641e444c749c4ce65fcf3b11d9d56d11d645d83705d9d799f",
+      "elf_sha256": "59aa40dac4e3b5464b221f7f7626575026cc4723caaf6677604ce404eca3f927",
+      "local_bytes_verified_offline": true,
+      "runtime_staging_and_fault_health_provenance": "external actor evidence"
+    },
+    "geometry": {
+      "source": "owned linear NV12, 32x8, one BO, Y+256 UV+1024, both strides64",
+      "target": "owned linear AR24, 32x8, +64 pitch128",
+      "bo_bytes_each": 4096,
+      "packet_words": 104,
+      "draws": 1,
+      "PE_CONTROL": 0,
+      "SRC_CONFIG": "0x11000000"
+    },
+    "model": {
+      "input_clamps": {
+        "Y": [
+          16,
+          235
+        ],
+        "U": [
+          16,
+          240
+        ],
+        "V": [
+          16,
+          240
+        ]
+      },
+      "coefficients": {
+        "Y": 298,
+        "R_V": 410,
+        "G_U": -101,
+        "G_V": -209,
+        "B_U": 519
+      },
+      "bias": 128,
+      "shift": 8,
+      "output_clamp": [
+        0,
+        255
+      ],
+      "alpha": 255,
+      "scope": "Empirical observed-state model, not unique internal implementation or generic BT.601 specification"
+    },
+    "internal_coefficient_location": "No table found in reported libGAL inspection; fixed-silicon interpretation remains inference, not established"
+  }
 }
