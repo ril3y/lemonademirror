@@ -1,0 +1,126 @@
+# GC520 upstream evidence and product integration plan
+
+This is the offline parallel lane at evidence revision `d13c8a8`. It packages
+already-recorded results; it does not change the transport, enable a renderer,
+or claim the 60 fps goal is reached. The serial hardware ladder remains owned
+by the transport team in [the bring-up log](lumenos-gc520-bringup-log.md).
+
+## What can be proposed upstream now
+
+The [portable evidence directory](../tools/gc520/upstream/README.md) contains an
+independent CPU oracle, observed synthetic vectors, input identities and tests.
+It can accompany an etnaviv register-documentation discussion or a future
+Mesa/libdrm regression submission. No external message or submission is made
+by this work. Maintainers still decide the appropriate repository/test harness;
+this does not invent a ready-made Gallium 2D compositor interface.
+
+The measured configuration is GC520 model `0x520`, revision `0x5341`, product
+`0x5202`, customer `0`, eco `0`, with the captured 13 feature words. Source and
+destination are linear premultiplied AR24, global opacity 255, source factor
+ONE and destination INVERSED. Little-endian memory byte order is B,G,R,A.
+Register state is ALPHA_CONTROL=1, ALPHA_MODES=0x31000000,
+COLOR_MULTIPLY_MODES=0. Do not generalize to another core/revision, straight
+alpha, global opacity, other formats, or other state without new evidence.
+
+For 8-bit inputs define `E(x) = x + (x >> 7)` and `k = 256 - E(As)`:
+
+```text
+B,G,R: out[c] = min(255, S[c] + ((D[c] * k) >> 8))
+alpha: q = E(As) + ((E(Ad) * k) >> 8)
+       out[A] = min(255, q - (1 if q >= 128 else 0))
+```
+
+This differs from an ideal nearest-rounded divide-by-255 reference. Source
+alpha sweep: 768 pixels, As=0..255 and Ad={86,254,255}; complementary sweep:
+768 pixels, As={2,64,128} and Ad=0..255. Nine alpha pairs overlap; there are
+1,527 distinct pairs and 759 new complementary pairs. Both measured buffers
+match the rule exactly, including guards. The complementary prediction was
+frozen before that capture; its target SHA256 is
+`4ac393cb50eaac2d106cb68c821718513a833b81d4bd60b5814712683f4523d4`.
+
+The original run records correctly retain `state=8,error=-74,pixel_match=false`
+against the old nearest-rounding oracle. The saved-data model pass is a
+different statement. It cannot silently change the original result to PASS.
+Likewise a prediction outside these measured colors is not another silicon
+observation: e.g. S=(2,1,0,2), D=(128,64,0,128) predicts (129,64,0,128), RGB>A.
+No captured matrix pixel exercises that case. Do not clamp it away or call
+it confirmed hardware behavior. The older 3,917-pair count elsewhere concerns
+a different alpha candidate model, not this final expanded/compressed rule.
+
+The [rnndb note](../tools/gc520/upstream/rnndb-notes.md) separates the static
+vendor bit-21 observation from the arithmetic evidence. Its semantics remain
+unknown; no production bit or packet is changed. The package uses independently
+written equations and synthetic observations, with explicit source identities;
+it does not distribute vendor implementation material or claim an audited
+clean-room process.
+
+## PRIME results and their precise boundary
+
+| Recorded test | Established result | Scope still open |
+| --- | --- | --- |
+| A2a source, case 131074 | Context A initializes/exports, independently opened B imports the same DMA-BUF and COPY reads it; source/target each match 4 KiB expectations | Foreign exporter, differing scatter-gather/cache protocol, decoder output |
+| A2a destination, case 131075 | B COPY writes A's imported target; after successful fence both B's target view and A's own CPU_PREP-read view match the same 4 KiB expectation | Scanout eligibility, display presentation, asynchronous external producer/consumer stress |
+
+Both saved records have state 7, errors 0, fence status 1, exports/imports 1,
+source CRC32 2044969099 and target CRC32 442182194. Destination owner readback
+adds another matching 4 KiB view (three snapshots of two physical BOs, not
+12 KiB of unique storage). They are same-device etnaviv cross-client cached
+GEM sharing, **not** a foreign VPU import. CPU initialization followed by
+successful fence/readback does not establish every in-flight producer dependency
+or retirement interleaving. Metadata, buffer hashes and owner result are in
+`evidence.json`; staged binary/profile/operator and kernel-health provenance
+stay with the original actor evidence.
+
+Foreign VPU/NV12 import, pitch/modifier/plane handling, CSC, 90-degree transform,
+scanout/retirement, compositor integration and sustained 60 fps remain separate
+rungs. Existing [whole-frame acceleration ownership](lumenos-compositor-design.md)
+and the GC600 GL baseline remain in force. A backend must decline an unsupported
+whole frame before submission; ambiguous submissions retain/quarantine leases,
+never attempt a mixed partial-render fallback.
+
+## Image bake plan: preserve the qualified baseline
+
+1. Land this documentation/vector package independently of image behavior.
+   Existing host CI can run its CPU tests. No device runner starts at build,
+   firstboot, compositor startup, SSH login, or installer verification.
+2. Once the serial owner freezes a transport release, cross-build its exact
+   source with the source-built kernel UAPI/toolchain contract. Install a
+   versioned diagnostic under `/opt/lumenos/gc520/<identity>/`, with source,
+   license, ELF/hash and profile receipts. This is an optional diagnostic
+   component, not a driver replacement or default renderer. Do not ship libGAL,
+   galcore, vendor disassembly or unpinned generated executables.
+3. Extend image/release receipts with exact source commit, toolchain, ELF hash,
+   kernel/UAPI identity, hardware profile identity (including feature words),
+   vector/evidence-package digests and narrow qualification scope. A metadata
+   assertion is not authorization; external release pin and component-byte
+   validation remain mandatory. Existing locks/receipts stay canonical, with
+   no second installer or self-trusted manifest.
+4. Keep graphics selection GC600 GL; no GC520 service, automatic probe-submit,
+   render-node guessing or profile promotion. Device nodes are discovered and
+   checked at runtime against the reviewed profile, not copied from this unit's
+   card numbers. Read-only identification and writes/submits stay distinct.
+5. After foreign-buffer/display rungs pass, a separately reviewed compositor
+   adapter can consume the complete-frame seam and preserve fences/FD leases
+   through actual KMS retirement. Requalify the rebuilt image and rerun the
+   clean-build comparison when build inputs change. The frozen `5cb3587`
+   reproducibility result does not automatically cover a new image recipe.
+
+This increment implements none of steps 2–5 and does not alter the image builder.
+
+## Lemonshatter seam
+
+The host installer can explain the graphics scope, retain reviewed release
+component identities, and prepare host files without owning DRM. It must not
+turn a saved PASS, a profile dropdown, or a supplied receipt into a live GPU
+capability. Target kernel/profile match, full display qualification, signed or
+externally pinned release data, and actual device/write support remain distinct.
+
+The parallel frontend slice adds only a read-only installation notice. It
+offers no GC520 selector, submit action, new IPC command, device writer, or
+claim that a connected unit was probed. The existing host-file preparation
+capability remains unchanged. Future receipt display should show source and
+scope alongside the release pin; live activation requires a separately reviewed
+target service and explicit core integration outside the standing HOLD.
+
+`restore.rs`, `lib.rs`, `sdp/*`, `main.rs`, `tools/gc520/transport/*`, and the
+bring-up log are untouched by this lane. No hardware work is included.
