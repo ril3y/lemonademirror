@@ -326,6 +326,40 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ✅ Real decoded frame → GC520 → display-controller buffer, zero-copy BOTH legs — PROVEN, RAM-only (2026-12-07)
+This joins the two previous results: the **Hantro G1 decoder's own buffer** in,
+and the **mxsfb display driver's own buffer** out. One paused real decoded NV12
+frame (BT.601 limited, coded 1088×1920) was PRIME-imported as the source. A
+private mxsfb dumb buffer was PRIME-imported as the destination. One submit of
+the unchanged fused CSC+CCW packet ran.
+
+The GPU allocated nothing and mapped nothing; no pixel was copied by the CPU.
+
+```
+exit 0 · case 524290 · state 7 · stage 16 · 1 submit · 2 foreign imports · 0 owned GPU BOs
+mxsfb owner readback (DMA_BUF_SYNC READ): 0 mismatches, guards intact
+decoded source unchanged before/after · 11 412 992 B compared · fence 1
+producer released cleanly · dmesg unchanged (incl. hantro/vb2/mxsfb/cma) · kiosk alive
+```
+
+Independent checks:
+- I recomputed the expected output from the decoded NV12 with numpy; it is
+  byte-identical. The source CRC equals the earlier decoded-frame pass.
+- Lifetime review: GPU imports are released before the decoder sample goes back
+  to its pool.
+
+CmaFree read 67.7 → 64.2 MB at exit and was back to 67.6 MB about 6 s later.
+That is context only, not proof of release.
+
+Evidence: `agent-mail/gc520-native-decoded-20261207/` (patch `68542a67`, ELF
+`23c34335`, `native-capture/` capture sha `6747663f`).
+
+**Next:** showing it on the panel. The plan is a fullscreen Wayland client on
+the existing kiosk Weston, with buffer_transform matched to the output's
+rotate-90. Whether Weston scans the buffer out directly or composites it must be
+proven from presentation feedback. **This is the first visible step, so I'll
+check with the user before running it.**
+
 ### ✅ GC520 output into a DISPLAY-CONTROLLER (mxsfb) buffer — PROVEN, RAM-only (2026-12-07)
 This is the prerequisite for scanout: the GPU writes into a buffer owned by the
 *display* driver rather than its own. A private mxsfb-drm dumb buffer on `card1`
