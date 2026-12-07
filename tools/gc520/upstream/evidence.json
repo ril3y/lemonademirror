@@ -551,6 +551,26 @@
       "path": "agent-mail/gc520-stream-foundation-20261207/verify_stream.py",
       "bytes": 6280,
       "sha256": "9ca7e23ccb4c1acf9f8f93c6338717c7fa36f1194fce7a3d63076001ca118312"
+    },
+    {
+      "path": "agent-mail/gc520-stream-timing-20261207/HANDOFF.md",
+      "bytes": 4108,
+      "sha256": "a49b99f110480913fd275be3381e00871dbb1ef383b5c647b2e991bb2fb4a160"
+    },
+    {
+      "path": "agent-mail/gc520-stream-timing-20261207/TIMING-manifest.json",
+      "bytes": 8387,
+      "sha256": "5a5b1433afab66e4c831c035f8915d61febe47a32625e8d45158bc4d69c2fbff"
+    },
+    {
+      "path": "agent-mail/gc520-stream-timing-20261207/verify_timing.py",
+      "bytes": 7183,
+      "sha256": "daac9199057619c45a9fadb6e79a40aa95957f3577cd4929d5a01bea023e6d20"
+    },
+    {
+      "path": "agent-mail/gc520-stream-timing-20261207/timing-capture/pure-stdout.json",
+      "bytes": 34619,
+      "sha256": "d7adac33bec050bc71e34ec77f3078708a69519cabb984762371428ef69538fc"
     }
   ],
   "foreign_allocator_prefix_copy_qualified": true,
@@ -1865,6 +1885,128 @@
       "end_to_end_60fps_qualified": false,
       "reference_decoded_sha256": "ec012452c13fe9ec58f968ef5d976cd8137ef200298c89071f6de73fe4bd4ff9",
       "reference_decoded_bytes": 99532800
+    }
+  ],
+  "retained_target_32_idr_host_latency_measured": true,
+  "retained_stream_timing_captures": [
+    {
+      "case": 458755,
+      "capture_path": "stream-retained-timing-result.json",
+      "capture_sha256": "d7adac33bec050bc71e34ec77f3078708a69519cabb984762371428ef69538fc",
+      "scope": "One retained owned target and 32 distinct all-IDR G1 sources, one job in flight, fresh import/known-fence retirement; host timing for middle frames, endpoint pixels only",
+      "patch_sha256": "51a70fe8261f00bf6e5bc50b317fe388e44b31682442a562772964e9b7a89018",
+      "elf_sha256": "c836ef83abb178a8f726ea967a95bbfb24fdb380162211bf0307057900a6d221",
+      "corpus_contract_path": "fixtures/stream32-contract.json",
+      "corpus_contract_sha256": "b82945f40353988c80c01694804507b8b3c36881ef633569ec7377e2c5e8d2d6",
+      "timing_clock": "Host CLOCK_MONOTONIC, not isolated GPU hardware time",
+      "measured_indices_inclusive": [
+        1,
+        30
+      ],
+      "completion_interval_indices_inclusive": [
+        2,
+        30
+      ],
+      "excluded_first_gap_reason": "Completion 0->1 includes CPU diagnostics after frame0 completion",
+      "metrics": {
+        "acquisition": {
+          "n": 30,
+          "sum_ns": 15839405,
+          "min_ns": 270496,
+          "median_ns": 391494.5,
+          "mean_ns": 527980.1666666666,
+          "max_ns": 1094735,
+          "intervals_over_1_60s": 0
+        },
+        "import_build": {
+          "n": 30,
+          "sum_ns": 2537963,
+          "min_ns": 68874,
+          "median_ns": 81749.0,
+          "mean_ns": 84598.76666666666,
+          "max_ns": 130373,
+          "intervals_over_1_60s": 0
+        },
+        "submit_ioctl": {
+          "n": 30,
+          "sum_ns": 3664579,
+          "min_ns": 94499,
+          "median_ns": 119248.5,
+          "mean_ns": 122152.63333333333,
+          "max_ns": 180623,
+          "intervals_over_1_60s": 0
+        },
+        "submit_to_known_fence": {
+          "n": 30,
+          "sum_ns": 191152747,
+          "min_ns": 5826045,
+          "median_ns": 6176915.0,
+          "mean_ns": 6371758.233333333,
+          "max_ns": 7858892,
+          "intervals_over_1_60s": 0
+        },
+        "known_fence_to_retired": {
+          "n": 30,
+          "sum_ns": 6580285,
+          "min_ns": 172248,
+          "median_ns": 214622.0,
+          "mean_ns": 219342.83333333334,
+          "max_ns": 282871,
+          "intervals_over_1_60s": 0
+        },
+        "acquire_to_retired": {
+          "n": 30,
+          "sum_ns": 216120775,
+          "min_ns": 6459037,
+          "median_ns": 7006403.5,
+          "mean_ns": 7204025.833333333,
+          "max_ns": 8540883,
+          "intervals_over_1_60s": 0
+        },
+        "completion_intervals": {
+          "n": 29,
+          "sum_ns": 209143497,
+          "min_ns": 6396787,
+          "median_ns": 7038779,
+          "mean_ns": 7211844.724137931,
+          "max_ns": 8534507,
+          "intervals_over_1_60s": 0
+        }
+      },
+      "metrics_overlap": "Submit ioctl is included in submit-to-known-fence; do not sum those durations",
+      "diagnostic_indices": [
+        0,
+        31
+      ],
+      "all_frame_pixels_checked": false,
+      "middle_pixels_checked": false,
+      "reported_compared_bytes": 22817792,
+      "raw_actual_target_snapshots_available": false,
+      "retained_target": true,
+      "allocated_targets": 1,
+      "mapped_targets": 1,
+      "fresh_imports": 32,
+      "in_flight_max": 1,
+      "source_storage": {
+        "unique": 11,
+        "reused": 21,
+        "max_uses": 3,
+        "histogram": {
+          "3": 10,
+          "2": 1
+        }
+      },
+      "cpu_source_read_epochs": 4,
+      "producer_released": 32,
+      "source_lease_retirement_provenance": "Reviewed controller closes imported handle and releases source only after known fence; saved JSON and actor context support this, not independent runtime authentication",
+      "start_to_end_ns": 1102297582,
+      "decode_throughput_separately_measured": false,
+      "isolated_gpu_time": false,
+      "sustained_or_thermal_qualified": false,
+      "scanout": false,
+      "presentation_measured": false,
+      "overlays_qualified": false,
+      "end_to_end_60fps_qualified": false
     }
   ]
 }

@@ -189,6 +189,25 @@ nominal High@4.2/60-1 metadata is not measured cadence. Source-pool turnover doe
 not qualify a retained target/import cache, long-GOP/B-frame streams, timing,
 scanout, presentation, overlays or 60 fps. GC600/default remains unchanged.
 
+`stream-retained-timing-result.json` adds the separate case 458755: one
+retained owned target/context, 32 fresh source imports and known-fence releases.
+Only endpoint frames 0/31 have pixel comparisons; middle frames 1..30 check
+metadata/PTS/generation/fences, not pixels. Their zero mismatch counters must
+not be interpreted as pixel correctness. The all-32-pixel proof above used
+fresh targets and remains distinct.
+
+`test_stream_retained_timing.py` independently replays all host-clock deltas,
+30 middle-frame statistics and 29 successive completion gaps (1->2 through
+29->30, excluding the diagnostic 0->1 gap). Mean acquire->retired is 7.204 ms
+(max 8.541), submit->known-fence 6.372 ms (max 7.859), completion gap 7.212 ms
+(max 8.535). These observations fit a 1/60s budget for this short burst; they
+are not isolated GPU time, separately measured decode throughput, sustained
+performance, scanout/presentation, overlays or 60fps. Submit ioctl duration
+is contained in submit->fence, not additive. Storage pairs again show 11
+identities/21 reuse events. Corpus bytes and frozen contract are reused,
+not replaced. The narrow retained-target host-latency flag is independent of
+the still-false generic streaming qualification; GC600/default stays unchanged.
+
 The model is newly written MIT-licensed test code. Vectors are deterministic
 synthetic test surfaces, not camera or user images. No vendor executable,
 disassembly, command implementation, or binary HAL is copied here. Static

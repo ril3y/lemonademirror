@@ -616,6 +616,69 @@ sustained/thermal behavior, scanout/presentation, overlays or end-to-end 60 fps.
 The generic streaming and retained-target flags remain false; the new positive
 names only this 32-distinct-frame all-IDR result. No renderer is activated.
 
+### Retained target: fresh-frame host-latency burst, endpoint pixels only
+
+Case 458755 uses **one retained owned target/mapping and one render context**
+through 32 distinct all-IDR frames from one live G1 producer. Each source is
+PRIME-imported afresh, one job at a time, and retired after its known fence.
+This advances the retained-target host-latency experiment; it does not qualify
+a generic streaming renderer or persistent import cache.
+
+**Only frames 0 and 31 are pixel-checked**, both byte-exact against the frozen
+corpus, including target guards and source-before/after checks. Frames 1..30
+validate descriptors, PTS, global generation and known fences, with pixel
+checks explicitly disabled. Their zero mismatch counters are not evidence of
+zero pixel differences. The two endpoints report 22,817,792 compared bytes;
+no raw actual target snapshots were saved. The previous all-32-pixel result
+remains separate: it used fresh targets/contexts, not this retained target.
+
+Host CLOCK_MONOTONIC intervals recomputed from the saved per-frame timestamps:
+
+| Interval | n | Mean ms | Median ms | Max ms |
+| --- | ---: | ---: | ---: | ---: |
+| Acquire source | 30 | 0.528 | 0.391 | 1.095 |
+| Acquired -> import/build ready | 30 | 0.085 | 0.082 | 0.130 |
+| Submit ioctl | 30 | 0.122 | 0.119 | 0.181 |
+| Submit -> known fence | 30 | 6.372 | 6.177 | 7.859 |
+| Known fence -> source retired | 30 | 0.219 | 0.215 | 0.283 |
+| Acquire start -> retired | 30 | 7.204 | 7.006 | 8.541 |
+| Successive known completions | 29 | 7.212 | 7.039 | 8.535 |
+
+Stage measurements cover frames 1..30. Completion gaps cover 1->2 through
+29->30, excluding 0->1 because frame0 CPU diagnostics happen after its known
+completion. Submit-ioctl time is contained in submit->known-fence time: these
+columns are not additive. No measured whole-frame/completion interval exceeds
+1/60 s; that budget observation is not proof of physical presentation at 60fps.
+Acquisition includes delivery/wait from this live pipeline, not an isolated
+decoder benchmark. Decode throughput was not separately measured.
+
+The result reports one target allocation/mapping, 32 imports and 32 releases;
+11 source `(storage_device,storage_inode)` identities with 21 reuse events
+(maximum three uses), balanced four source READ epochs/readbacks, EOS/finished
+and no producer error. The reviewed controller retains the target and releases
+each source after known completion; actor evidence supplies execution identity,
+exit0, zero kernel faults and healthy kiosk. Saved data alone cannot authenticate
+runtime ordering. The descriptor-local generation1 is distinct from the stream generations
+1..32; it is not itself evidence of cross-frame storage lifetime. No renderer or display is activated
+by this evidence package.
+
+| Identity | SHA256 |
+| --- | --- |
+| Saved retained-target result | `d7adac33bec050bc71e34ec77f3078708a69519cabb984762371428ef69538fc` |
+| Full source patch | `51a70fe8261f00bf6e5bc50b317fe388e44b31682442a562772964e9b7a89018` |
+| Timing runner ELF | `c836ef83abb178a8f726ea967a95bbfb24fdb380162211bf0307057900a6d221` |
+
+The encoded corpus and contract are unchanged from the preceding 32-frame
+experiment (40f778de / b82945f4). Original evidence is in
+`agent-mail/gc520-stream-timing-20261207/`, including `verify_timing.py`.
+The package independently recomputes every stage/gap statistic and storage
+count. The 1.102297582 s start/end envelope includes setup, endpoint diagnostics
+and cleanup and is not used as throughput. This is a short serial all-IDR burst,
+not isolated GPU time, sustained/thermal performance, arbitrary decode streams,
+scanout, presentation, overlays or end-to-end 60fps. The broad retained-target
+streaming and generic renderer flags remain false; the narrow positive records
+only this measured host-latency case. GC600/default readiness is unchanged.
+
 The image-receipt plan's earlier unavailable snapshots are historical;
 only the specific diagnostic tuples above advance. Generic/combined rotation,
 generic decoded streaming/pool lifetime, general pitch/modifier/plane handling, generic CSC/layout combinations,
