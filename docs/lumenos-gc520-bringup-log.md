@@ -326,6 +326,45 @@ decoder** (Hantro, `v4l2slh264dec`), which already exports dma-buf fds in-system
 write-combined foreign import and capture any 2D-core pitch/tiling/alignment
 constraints on foreign buffers (an undocumented corner for upstream).
 
+### ⏱ Decode → import → fused CSC+CCW → release LOOP: mean 7.21 ms/frame, 0 of 29 over 16.7 ms (2026-12-07)
+Setup: one live G1 decoder and **one retained GC520 target**. 32 distinct frames
+ran with one job in flight. Each frame got a fresh zero-copy PRIME import,
+released after its known fence. Frames 0 and 31 were fully checked
+(byte-exact). Frames 1..30 were checked for metadata, PTS, generation and fence
+only; their pixels were deliberately unchecked, so the timing isn't distorted.
+
+```
+host CLOCK_MONOTONIC, frames 1..30, ms (mean / median / max):
+  acquire (pull+map)       0.528 / 0.391 / 1.095
+  import + packet build    0.085 / 0.082 / 0.130
+  submit ioctl             0.122 / 0.119 / 0.181
+  submit -> known fence    6.372 / 6.177 / 7.859
+  retire (close+release)   0.219 / 0.215 / 0.283
+  whole frame              7.204 / 7.006 / 8.541
+  completion interval      7.212 / 7.039 / 8.535  (n=29, 0→1 excluded) ≈ 139 serial fps
+state 7 · 32 imports / 32 releases · pool reuse 21/11 · zero faults · kiosk healthy
+```
+
+I recomputed these from the raw timestamps; they match `verify_timing.py`
+(PASS). I also reviewed the new retained-target executor's lifetime path. It is
+sound, with one cosmetic error-path counter nit reported to codex.
+
+Evidence: `agent-mail/gc520-stream-timing-20261207/` (patch `51a70fe8`, ELF
+`c836ef83`, `timing-capture/`).
+
+**Meaning:** the whole per-frame video loop, from getting a decoded frame to
+handing back the portrait RGB frame, uses about 43% of a 60 Hz frame. It runs
+fully serial, with no overlap yet.
+
+**Caveats:**
+- These are host timings, not isolated GPU time.
+- It was a short all-IDR burst.
+- The decoder runs concurrently. The small acquire time shows it kept ahead in
+  this burst, but decode throughput was not separately measured.
+
+**Still open:** a scanout-capable (mxsfb/CMA) destination, real presentation and
+page-flip, and sustained 60 fps with UI overlays.
+
 ### ✅ 32 DISTINCT decoded frames, one live decoder, pool turnover observed — PROVEN (2026-12-07)
 This moves from one paused frame to a real stream. **One live GStreamer + Hantro
 G1 pipeline** decoded 32 different all-IDR frames: portrait 1080×1920,
