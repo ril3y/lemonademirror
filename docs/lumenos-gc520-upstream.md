@@ -106,6 +106,9 @@ never attempt a mixed partial-render fallback.
    reproducibility result does not automatically cover a new image recipe.
 
 This increment implements none of steps 2–5 and does not alter the image builder.
+The proposed field/check chain and implementation boundaries are expanded in
+[the diagnostic receipt contract](lumenos-gc520-image-receipts.md); it remains
+PLAN-only and does not promote foreign import or a renderer.
 
 ## Lemonshatter seam
 
