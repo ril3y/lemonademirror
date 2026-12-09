@@ -26,6 +26,21 @@ So several ✅ rows in [STATUS.md](STATUS.md) are not proven at a clean cold boo
 | **sudo** | `sudo -n` works on the **hand-assembled unit** (NOPASSWD). The generic image grants no NOPASSWD. | lemonshatter acceptance uses `sudo -S` with the password it provisioned (decided 2026-12-09). Don't assume NOPASSWD. |
 | Tools present on unit | hciconfig, hcitool, btmgmt, bluetoothctl, speaker-test, aplay, arecord, modetest, eglinfo, gst-inspect/launch, media-ctl, v4l2-ctl, evtest | The image's mandatory diagnostics set must include these, plus `iw` and `wireless-regdb`. |
 
+
+## 1b. Supervised reboot result (user-approved, 2026-12-09 17:19, boot_id 010b1f93…)
+
+All per-unit files were present before this reboot. Results:
+
+- **Bluetooth: FIXED at boot.** The log shows `BCM4345C0 'brcm/BCM4345C0.hcd' Patch`, then `BCM4345C0 Murata Type-1MW UART 37.4 MHz BT 5.0`. hci0 is UP RUNNING. The Dec 5 failure happened because the file was absent at that boot.
+- **Amps: both probed with DSP at boot** (no firmware -2). `speaker-test` played Front Left, then Front Right, and the **user heard both channels**.
+- **Audio error flood (cosmetic, but visible on the panel):** 120× `ASoC error (-22)` + 60× `fsl-sai … channel not supported`. These come from PipeWire probing unsupported formats/channel counts before falling back. The amps take S16 2ch only (STATUS D4). Image fix: pin PipeWire/ALSA to S16_LE 2ch.
+- **NEW kernel oops:** `synchronous external abort` in `caam_probe` (udev-worker, kernel tainted M). The likely cause is the CAAM job rings being owned by the secure world (OP-TEE also fails -22). Image fix: blacklist/disable `caam` in the DT/modprobe config. It wasn't found in earlier saved logs.
+- **Errors visible on the screen:** console loglevel is 15 and `console=tty0`, and the hand-assembled unit's `lumenos-kiosk.service` is **disabled at boot** (it was always hand-started). So after any reboot the panel shows raw kernel messages. Image fix: `quiet loglevel=3` and the managed kiosk enabled at boot (the managed image already uses managed Weston/Cog).
+- **Running kernel is the legacy `6.18.60-dirty #5`, CMA 128 MiB**, not the source-built CMA256 kernel. The GC520 product runtime `/opt/lumenos/gc520` is **not installed** on this unit. The 60fps work exists only as hand-run experiment dirs in `/home/mirror/gc520-*`. The first lemonshatter-written image is the first boot of CMA256 + the packaged GC520 runtime, so acceptance must run the GC520 player, not just check that etnaviv bound.
+- Wi-Fi unchanged: connected, regulatory.db missing, chanspec -52 ×10. Camera: CSI `Lost Frame Start`/CRC events at boot (watch item).
+
+Image to-do added from this: enable the kiosk at boot, `quiet loglevel=3`, pin PipeWire to S16 2ch, disable `caam`, add `wireless-regdb` + `iw`.
+
 ## 2. Readiness checklist — all must be ✅ before PROG mode
 
 ### A. lemonshatter (the GUI must do everything; no terminal step)
