@@ -1,0 +1,64 @@
+# Pre-flight readiness: before PROG mode → lemonshatter restore → shatter
+
+**Goal (user, 2026-12-09):** double-check everything *before* the Mirror goes into PROG/SDP mode and
+lemonshatter, by itself from the GUI, (1) restores the unit to factory and then (2) writes ("shatters")
+LumenOS with every driver and blob working. Nothing in this file authorizes a device write.
+Every write session needs the user's fresh OK with the user present.
+
+Permission (user, 2026-12-09): read-only queries on the running Mirror are allowed without asking.
+Writes, SDP/UMS, reboot, package installs and config changes are not.
+
+## 1. Live-unit findings (read-only SSH, 2026-12-09 17:1x, boot_id 0e5bda0e…)
+
+The unit has been up since **2026-12-05 17:14**. It runs the *hand-assembled* Dec 5/6 state on kernel
+`6.18.60-dirty`. It is not a cold-booted managed image. Some per-unit files were added **after** that boot.
+So several ✅ rows in [STATUS.md](STATUS.md) are not proven at a clean cold boot:
+
+| Area | What the current boot's kernel log shows | Consequence for the image / acceptance |
+|---|---|---|
+| **Sound (D4)** | At boot (7.59 s): `Direct firmware load for tas5805m_dsp_tweeters.bin / woofers.bin failed -2`, so both amps' probe failed. The DSP files were copied in at **17:59** (45 min after boot), and the amps were re-probed by hand at uptime 2685 s. That was followed by `ASoC error (-22) at __soc_pcm_hw_params()` ×8 and `DAC IN overwritten`. | Per-unit DSP files **must be in the rootfs before first boot** (lemonshatter composes them in). Acceptance must show both amps probed **at boot** with no ASoC errors, plus an audible tone on L and R. Today's state does **not** prove this. |
+| **Bluetooth (D7)** | `BCM4345C0 (003.001.025) build 0000`, then `BCM: firmware Patch file not found`, tried `brcm/BCM4345C0.lululemon,mirror-v1.1.hcd`, `brcm/BCM4345C0.hcd`, `brcm/BCM.*`. The file `/lib/firmware/brcm/BCM4345C0.hcd` (58514 B, image-epoch mtime) **is present now**. hci0 is UP RUNNING on **ROM firmware, unpatched**. | Open question: why the patch didn't load although the file exists (timing? path? load mechanism?). Acceptance must require a successful patch-load line for the current boot, plus `hci0` UP and an LE scan with results. |
+| **Wi-Fi (D6)** | brcmfmac uses `brcm/brcmfmac43455-sdio` for BCM4345/6. The board-specific `.lululemon,mirror-v1.1.bin` is absent, so it falls back to the generic file (fine). Firmware `7.45.214 (9c83742 CY)` loaded. `regulatory.db` is missing (-2). Ten `set chanspec … fail, reason -52` lines appear. | Add `wireless-regdb` (regulatory.db) to the image. Treat chanspec failures as a check item. Note: `iw` and `ethtool` are **missing** on the unit and in the image package sets. |
+| **GPU** | etnaviv GC600 rev 4653 @38000000 and GC520 rev 5341 @38008000 bound. | OK. |
+| **VPU** | hantro G1 → /dev/video1, G2 → /dev/video2. | OK. |
+| **Camera** | ov5640 bound; /dev/video0, /dev/video10 (camhub loopback); camhub active. | OK. |
+| **"LED"** | The only LED class is `disp-ble-en`, the display-enable GPIO and not a status LED. | Acceptance checks the line and asks the user to confirm the display is lit. Never blink it. |
+| **sudo** | `sudo -n` works on the **hand-assembled unit** (NOPASSWD). The generic image grants no NOPASSWD. | lemonshatter acceptance uses `sudo -S` with the password it provisioned (decided 2026-12-09). Don't assume NOPASSWD. |
+| Tools present on unit | hciconfig, hcitool, btmgmt, bluetoothctl, speaker-test, aplay, arecord, modetest, eglinfo, gst-inspect/launch, media-ctl, v4l2-ctl, evtest | The image's mandatory diagnostics set must include these, plus `iw` and `wireless-regdb`. |
+
+## 2. Readiness checklist — all must be ✅ before PROG mode
+
+### A. lemonshatter (the GUI must do everything; no terminal step)
+- [ ] Native SDP RAM-boot engine with pinned role bundles (codex-mirror-2), with simulated wire/lineage fault tests.
+- [ ] UMS claim with RUNBOOK §3 identity gates (iSerial == SoC UID `072d39aac2a35eb9`, port, 30621696 sectors, ro/nofs/noholders, fd + flock, diskseq).
+- [ ] Restore executor = 1:1 translation of `RUNBOOK-ACCEPTED-M2-aa3cb069.md` (codex-mailbox), with fault tests.
+- [ ] Install writer (#9 → #4 → env-last) at `d059879`+ (codex-mailbox; accepted by M2 at model scope) wired in.
+- [ ] First-boot acceptance (27 probes, sudo -S, storage/disp-ble-en fixes) wired in.
+- [ ] All Tauri commands registered: backup → restore → build blobs → install → acceptance.
+- [ ] host_extent_trial fault tests made deterministic (serial gating / separate process phase).
+- [ ] Full GUI dry run end-to-end against simulated device + ordinary-file targets, with evidence saved.
+- [ ] Independent reviews: codex-mirror-2 ↔ codex-mailbox cross-review, plus Claude parity check against TASKING.md.
+
+### B. Image (what lemonshatter writes)
+- [ ] Per-unit DSP + Wi-Fi/BT firmware composed into the rootfs **before** first boot (verify in the composed image, offline).
+- [ ] Root-cause the BT patch not loading at boot; fix it in the image.
+- [ ] Root-cause the amp `hw_params -22` errors; confirm a clean probe path when the DSP is present at boot.
+- [ ] Add `wireless-regdb`, `iw` and the mandatory diagnostics package set.
+- [ ] Release published (GC520 provenance gate) and lemonshatter pin updated.
+
+### C. Data safety (done 2026-12-09 unless noted)
+- [x] Factory user image `436043f9…` + boot0 `43f7533c…` / boot1 `c5c3f246…` in 3 places (snowcrash, zeus ZFS, QNAP).
+- [x] Proven console scripts + 4 RAM-boot bundles archived read-only: `/fast-pool/home-ril3y/mirror-proven-archive-20261209/`. Note: the Dec 5 `flash-mirror.py` differs from the repo copy.
+- [x] Tags `pre-gui-device-integration-20261209` (lemonshatter @0cd097d, lumenos, codex-mailbox writer @d059879).
+- [ ] Session checkpoint of the current LumenOS state (part of the restore flow; keep it, because the current unit is the only LumenOS ever proven on glass).
+
+### D. Session
+- [ ] User present: ~4–4.5 h restore + install + first-boot acceptance.
+- [ ] Audible tone on the Mirror before any panel/video takeover.
+- [ ] Mirror on snowcrash's USB; PROG1 button + power steps per lemonshatter guidance.
+
+## 3. Optional pre-check that needs the user's OK (not a write, but a reboot)
+
+A supervised **reboot of the current unit** would show whether the BT patch and the DSP now load at
+cold boot (all files are present now). That separates "image/firstboot ordering bug" from "driver bug"
+before we shatter. It needs the user's OK because it reboots the device.
