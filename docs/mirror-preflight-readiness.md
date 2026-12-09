@@ -41,6 +41,17 @@ All per-unit files were present before this reboot. Results:
 
 Image to-do added from this: enable the kiosk at boot, `quiet loglevel=3`, pin PipeWire to S16 2ch, disable `caam`, add `wireless-regdb` + `iw`.
 
+
+## 1c. Our kernel vs the running kernel (offline diff, 2026-12-09) and the kexec hang
+
+A RAM-only `kexec` into our `6.18.60-lumenos-cma256` hung right after `reboot: Restarting system with kexec`. Nothing was written; a power cycle restored the old kernel.
+
+Offline comparison of the running kernel (`/proc/config.gz`, `/sys/firmware/fdt`) with ours:
+- **Kernel config:** effectively identical. The only real deltas are CMA 32→256 (the DT overrides it anyway), `CONFIG_I2C_MUX_PCA954x` y→n, and the newer compiler (GCC 14.2 Debian vs 13.3 Ubuntu, with RELR). `CONFIG_BT_LE` is **not set in both**, so BLE is equally missing in the running kernel (fix pending).
+- **Device tree:** identical except CMA 128→256 MiB **and the fixups U-Boot adds at boot:** the `memory` node trimmed to `0x7e000000` (2 GiB minus 32 MiB), `reserved-memory` `optee_core@0xbe000000` (28 MiB) + `optee_shm@0xbfc00000` (4 MiB) `no-map`, a `firmware/optee` node, `serial-number`, and `chosen/bootargs`.
+- **Most likely cause of the hang:** kexec passed our *raw* DTB, without U-Boot's OP-TEE carve-out, so the new kernel treated the TrustZone-owned top 32 MiB as normal RAM. Touching secure memory gives an external abort/hang. A normal U-Boot boot (the path lemonshatter installs) applies these fixups, as it does for the running kernel today.
+- Retest: kexec with `ours-fixedup.dtb` (= our DTB + exactly those U-Boot fixups; sha256 `ae5390d8…`). Don't retry kexec with a raw DTB.
+
 ## 2. Readiness checklist — all must be ✅ before PROG mode
 
 ### A. lemonshatter (the GUI must do everything; no terminal step)
