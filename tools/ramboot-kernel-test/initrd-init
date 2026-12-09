@@ -1,0 +1,24 @@
+#!/bin/busybox sh
+# LumenOS RAM-boot kernel test: eMMC root mounted READ-ONLY (noload = no journal replay),
+# all changes land in a tmpfs overlay; our modules are copied into the overlay.
+/bin/busybox --install -s /bin
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
+log(){ echo "lumenos-ramtest: $*" > /dev/kmsg; }
+log "initramfs started, waiting for /dev/mmcblk2p9"
+i=0; while [ ! -b /dev/mmcblk2p9 ] && [ $i -lt 150 ]; do sleep 0.1; i=$((i+1)); done
+blockdev --setro /dev/mmcblk2 && blockdev --setro /dev/mmcblk2p9 || { log "SETRO FAILED"; exec sh; }
+mkdir -p /lower /rw /newroot
+mount -t ext4 -o ro,noload /dev/mmcblk2p9 /lower || { log "ROOT RO MOUNT FAILED"; exec sh; }
+mount -t tmpfs -o size=512m,mode=0755 tmpfs /rw
+mkdir -p /rw/upper /rw/work
+insmod /modules/6.18.60-lumenos-cma256/kernel/fs/overlayfs/overlay.ko || { log "overlay insmod FAILED"; exec sh; }
+mount -t overlay overlay -o lowerdir=/lower,upperdir=/rw/upper,workdir=/rw/work /newroot || { log "OVERLAY MOUNT FAILED"; exec sh; }
+mkdir -p /newroot/usr/lib/modules
+cp -a /modules/6.18.60-lumenos-cma256 /newroot/usr/lib/modules/
+# keep systemd from trying to fsck/remount the real disk
+mkdir -p /newroot/etc
+sed -i 's|^LABEL=MIRRORROOT.*|# ramtest: root is overlay (eMMC ro)|' /newroot/etc/fstab
+log "overlay root ready (eMMC ro,noload), switching root"
+umount /proc /sys
+mount --move /dev /newroot/dev
+exec switch_root /newroot /sbin/init

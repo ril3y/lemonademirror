@@ -1,0 +1,15 @@
+uuu_version 1.5.4
+# RAM-ONLY boot of OUR LumenOS kernel (6.18.60-lumenos-cma256) via the proven SDP chain.
+# Nothing is written to eMMC: test U-Boot has env-nowhere/no-saveenv and bootcmd=booti from RAM;
+# the initrd locks mmcblk2 read-only and runs the root as a tmpfs overlay over ro,noload ext4.
+# Same signed SPL/ATF/TEE/U-Boot-control-DTB/shim and addresses as proven ram-boot.uuu.
+SDP: boot -f spl_0-60k.img
+SDPV: write -f atf.bin    -addr 0x00920000
+SDPV: write -f tee.bin    -addr 0xbe000000
+SDPV: write -f u-boot.bin -addr 0x40200000
+SDPV: write -f fdt.dtb    -addr 0x43000000
+SDPV: write -f kernel.dtb -addr 0x4f000000
+SDPV: write -f Image      -addr 0x50000000
+SDPV: write -f initrd.gz  -addr 0x58000000
+SDPV: write -f shim.imx   -addr 0x40000000
+SDPV: jump   -addr 0x40000000
