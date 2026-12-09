@@ -14,6 +14,12 @@ could. The median subtraction cancels the uniform step; the cell count keeps the
 local movement. THRESHOLD is PROVISIONAL until qualified against a labelled
 still/wave run on the unit (watch it with the debug overlay).
 
+Room light: the same frames give the mean luma (0-100 %). AmbientGate turns that into
+a dark/lit decision with two thresholds and a hold time, published as 1 or 0 in
+AMBIENT_FILE for the dimmer's quiet policy. A flip either way also counts as presence:
+someone worked a light switch. DARK_BELOW / LIT_ABOVE are PROVISIONAL like THRESHOLD;
+the camera's auto-exposure and the screen's own glow both move the reading.
+
 SCORE_FILE gets the latest scalar score each frame so the on-glass debug overlay
 can show what THIS feeder sees. It is diagnostics only; nothing may act on it.
 
@@ -43,6 +49,10 @@ CELL = int(os.environ.get("CELL", "3"))                 # cell edge in frame pix
 SFILE = os.environ.get("SCORE_FILE", "/run/lumenos/presence-score.json")
 PFILE = os.environ.get("PRESENCE_FILE", "/run/lumenos/presence")
 HFILE = os.environ.get("SOURCE_HEARTBEAT_FILE", "/run/lumenos/presence-health")
+AFILE = os.environ.get("AMBIENT_FILE", "/run/lumenos/ambient-dark")
+DARK_BELOW = float(os.environ.get("DARK_BELOW", "8"))   # % mean luma: at or under => room is dark (PROVISIONAL)
+LIT_ABOVE = float(os.environ.get("LIT_ABOVE", "16"))    # % mean luma: at or over => room is lit
+DARK_HOLD = float(os.environ.get("DARK_HOLD", "3"))     # seconds a reading must persist before the decision flips
 WARMUP = int(os.environ.get("WARMUP_FRAMES", "8"))      # skip AE/AWB settling frames
 
 
@@ -67,6 +77,29 @@ def changed_pct(cells, previous, per_cell):
     delta = [c - p for c, p in zip(cells, previous)]
     shift = statistics.median(delta)
     return 100.0 * sum(1 for d in delta if abs(d - shift) > per_cell) / len(delta)
+
+
+class AmbientGate:
+    """Dark/lit decision from mean luma: two thresholds, and a flip only after `hold` seconds."""
+    def __init__(self, dark_below, lit_above, hold):
+        if not 0 <= dark_below < lit_above <= 100 or hold < 0:
+            raise ValueError('ambient thresholds need 0 <= DARK_BELOW < LIT_ABOVE <= 100')
+        self.dark_below, self.lit_above, self.hold = dark_below, lit_above, hold
+        self.dark = False
+        self.since = None                                # when the opposite reading began
+
+    def update(self, level, now):
+        """Feed one reading (0-100); return True when the decision just flipped."""
+        opposite = level >= self.lit_above if self.dark else level <= self.dark_below
+        if not opposite:
+            self.since = None
+            return False
+        if self.since is None:
+            self.since = now
+        if now - self.since < self.hold:
+            return False
+        self.dark, self.since = not self.dark, None
+        return True
 
 
 def write_presence(ts,path=PFILE,text=None):
@@ -101,7 +134,7 @@ def main():
         "fdsink", "fd=1", "sync=false",
     ]
     fsz = W * H
-    print(f"[presence-cam] dev={DEV} {W}x{H}@{FPS}fps changed-cells>={THRESH}% per-cell>{PER_CELL} -> {PFILE}", flush=True)
+    print(f"[presence-cam] dev={DEV} {W}x{H}@{FPS}fps changed-cells>={THRESH}% per-cell>{PER_CELL} dark<={DARK_BELOW}% lit>={LIT_ABOVE}% -> {PFILE}", flush=True)
     if not write_presence(time.time()):                  # seed: start bright
         raise RuntimeError('cannot publish initial presence')
 
@@ -109,6 +142,9 @@ def main():
     prev = None
     n = 0
     score_ok = True
+    gate = AmbientGate(DARK_BELOW, LIT_ABOVE, DARK_HOLD)
+    if not write_presence(0, AFILE, "0\n"):
+        raise RuntimeError('cannot publish ambient state')
     try:
         while True:
             buf = proc.stdout.read(fsz)
@@ -124,20 +160,27 @@ def main():
                 continue
             score = changed_pct(cells, prev, PER_CELL)
             prev = cells
-            moving = score >= THRESH
+            ambient = sum(cells) / len(cells) / 2.55
+            flipped = gate.update(ambient, time.monotonic())
+            if flipped and not write_presence(0, AFILE, "1\n" if gate.dark else "0\n"):
+                raise RuntimeError('cannot publish ambient state')
+            if flipped:
+                print(f"[presence-cam] room {'dark' if gate.dark else 'lit'} at ambient {ambient:.1f}%", flush=True)
+            moving = score >= THRESH or flipped
             if moving and not write_presence(time.time()):
                 raise RuntimeError('cannot publish motion')
             if score_ok:                                 # diagnostics must never stop the feeder
                 score_ok = write_presence(0, SFILE, json.dumps({
                     "score": round(score, 1), "threshold": THRESH, "perCell": PER_CELL,
-                    "metric": "changed-cell-pct", "motion": moving, "ts": round(time.time(), 2)}) + "\n")
+                    "metric": "changed-cell-pct", "motion": moving,
+                    "ambient": round(ambient, 1), "dark": gate.dark, "ts": round(time.time(), 2)}) + "\n")
     finally:
         try:
             proc.terminate()
             try:proc.wait(timeout=2)
             except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=2)
         finally:
-            for stale in (HFILE, SFILE):
+            for stale in (HFILE, SFILE, AFILE):
                 try:os.unlink(stale)
                 except FileNotFoundError:pass
 

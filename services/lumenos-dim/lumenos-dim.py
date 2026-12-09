@@ -35,6 +35,9 @@ DEFAULTS = {
     "PRESENCE_FILE": "/run/lumenos/presence",
     "FULL_PCT": "100",
     "PREDIM_PCT": "12",                       # brightness during the pre-off dim cue
+    "QUIET_PCT": "5",                         # the one quiet level: night clock, dark room, short idle
+    "QUIET_IDLE": "0",                        # seconds of no motion -> quiet level (0 = no idle quiet step)
+    "AMBIENT_FILE": "/run/lumenos/ambient-dark",  # 1 = room dark, 0 = lit; written by the presence feeder
     "IDLE_TIMEOUT": "60",                     # seconds of no motion -> backlight OFF
     "PREDIM_LEAD": "10",                      # dim cue starts this many s BEFORE off (0 = no cue)
     "RAMP_MS": "600",
@@ -62,11 +65,11 @@ def load_conf(path):
     for k in list(cfg):                        # env overrides conf
         if k in os.environ:
             cfg[k] = os.environ[k]
-    for key in ('FULL_PCT','PREDIM_PCT','IDLE_TIMEOUT','PREDIM_LEAD','RAMP_MS','POLL_MS','SOURCE_MAX_AGE','MANUAL_WAKE_HOLD_SEC'):
+    for key in ('FULL_PCT','PREDIM_PCT','QUIET_PCT','QUIET_IDLE','IDLE_TIMEOUT','PREDIM_LEAD','RAMP_MS','POLL_MS','SOURCE_MAX_AGE','MANUAL_WAKE_HOLD_SEC'):
         value=float(cfg[key])
         if not math.isfinite(value) or value<0:
             raise ValueError('invalid dim configuration: '+key)
-    if not 0<float(cfg['FULL_PCT'])<=100 or float(cfg['PREDIM_PCT'])>float(cfg['FULL_PCT']):
+    if not 0<float(cfg['FULL_PCT'])<=100 or max(float(cfg['PREDIM_PCT']),float(cfg['QUIET_PCT']))>float(cfg['FULL_PCT']) or float(cfg['QUIET_PCT'])<=0:
         raise ValueError('invalid dim brightness bounds')
     if min(float(cfg[k])for k in ('IDLE_TIMEOUT','POLL_MS','SOURCE_MAX_AGE'))<=0:
         raise ValueError('dim timeout/poll bounds must be positive')
@@ -161,6 +164,29 @@ def manual_wake_active(cfg, window_start, now, monotonic):
         return False
 
 
+def quiet_reason(cfg, settings, state, window):
+    """Why the display is quiet now, else None. Every dimming cause goes through here.
+
+    'hours' = inside the quietHours clock window; 'dark' = the feeder reports a dark room;
+    'idle' = no motion for quietIdleSec. All three give the same QUIET_PCT level. Dark and
+    idle need a live feeder, so a dead one still fails to full outside quiet hours.
+    """
+    if window is not None:
+        return 'hours'
+    if state['status'] != 'fresh':
+        return None
+    if settings.get('quietWhenDark') is not False:
+        try:
+            if read_scalar(cfg['AMBIENT_FILE']) == 1:
+                return 'dark'
+        except (OSError, ValueError):
+            pass
+    idle = settings.get('quietIdleSec')
+    if not (type(idle) in (int, float) and math.isfinite(idle) and 0 <= idle <= 86400):
+        idle = float(cfg['QUIET_IDLE'])
+    return 'idle' if idle > 0 and state['presenceAge'] >= idle else None
+
+
 def display_state(cfg, now=None, monotonic=None, local_now=None):
     """Read-only policy snapshot shared by the daemon and UI state bridge.
 
@@ -176,10 +202,15 @@ def display_state(cfg, now=None, monotonic=None, local_now=None):
     if type(idle) in (int, float) and math.isfinite(idle) and 1 <= idle <= 86400:
         cfg = dict(cfg, IDLE_TIMEOUT=str(idle))
     state = presence_state(cfg, now, monotonic)
-    state.update(quiet=window is not None, policy_api=POLICY_API)
-    if window is not None:
-        wake = settings['quietHours'].get('allowManualWake') is True and manual_wake_active(cfg, window, now, monotonic)
-        state['mode'] = 'full' if wake else 'off'
+    reason = quiet_reason(cfg, settings, state, window)
+    state.update(quiet=reason is not None, quietReason=reason, policy_api=POLICY_API)
+    if reason is not None:
+        hours = settings['quietHours'] if reason == 'hours' else {}
+        wake = hours.get('allowManualWake') is True and manual_wake_active(cfg, window, now, monotonic)
+        # Quiet never brightens. Stillness past the idle timeout still powers off. Quiet
+        # hours without nightClock are fully dark, whatever moves and even with a dead feeder.
+        lit = reason != 'hours' or hours.get('nightClock') is True
+        state['mode'] = 'full' if wake else ('quiet' if lit and state['mode'] != 'off' else 'off')
     state['awake'] = state['mode'] != 'off'
     return state
 
@@ -266,6 +297,7 @@ def main():
 
     FULL = pct(cfg["FULL_PCT"])
     PREDIM = pct(cfg["PREDIM_PCT"])
+    LEVEL = {"full": FULL, "predim": PREDIM, "quiet": max(1, pct(cfg["QUIET_PCT"]))}
     idle_to = float(cfg["IDLE_TIMEOUT"])
     lead = float(cfg["PREDIM_LEAD"])
     predim_at = max(0.0, idle_to - lead)
@@ -311,13 +343,13 @@ def main():
     # Apply the policy before initial illumination; no full-bright startup flash
     # inside a quiet window. Administrative stop/--restore retains fail-bright.
     initial = display_mode(cfg)
-    cur = 0 if initial == 'off' else (PREDIM if initial == 'predim' else FULL)
+    cur = 0 if initial == 'off' else LEVEL[initial]
     if initial == 'off':
         wfile(bright_path, 0); set_power(False)
     else:
         set_power(True); wfile(bright_path, cur)
     powered = initial != 'off'
-    print(f"[lumenos-dim] bl={bl} max={maxb} FULL={FULL} PREDIM={PREDIM} "
+    print(f"[lumenos-dim] bl={bl} max={maxb} FULL={FULL} PREDIM={PREDIM} QUIET={LEVEL['quiet']} "
           f"off@{idle_to}s predim@{predim_at}s presence={pfile}", flush=True)
 
     while True:
@@ -330,7 +362,7 @@ def main():
                 cur = 0
                 powered = False
         else:
-            lvl = FULL if mode == "full" else PREDIM
+            lvl = LEVEL[mode]
             if not powered:
                 set_power(True)
                 cur = ramp(0, lvl)

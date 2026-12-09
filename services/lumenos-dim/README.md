@@ -75,6 +75,26 @@ Outside it, the normal dead-source FULL fail-safe applies. Administrative stop,
 SIGTERM/SIGINT and `--restore` still restore FULL; this is a service policy, not an
 invariant against stopping the daemon. Clock/timezone correctness matters.
 
+### One quiet level, three causes
+
+Everything that dims the screen without turning it off goes through `quiet_reason()`
+in `lumenos-dim.py` and lands on the same level, `QUIET_PCT` (default 5 %). Motion never
+brightens past it, and stillness past `idleSleepSec` still powers the backlight off.
+
+| `quietReason` | Cause | Switch |
+|---|---|---|
+| `hours` | inside the `quietHours` window | `quietHours.nightClock: true` gives the quiet level; without it the window is fully dark |
+| `dark` | the room is dark | on by default; `"quietWhenDark": false` in settings.json ignores it |
+| `idle` | no motion for a while | `"quietIdleSec": 300` in settings.json, or `QUIET_IDLE` in dim.conf; 0 = off |
+
+`dark` comes from the presence feeder: mean luma of its camera frames (0-100 %), dark at or
+under `DARK_BELOW` (8), lit at or over `LIT_ABOVE` (16), each held for `DARK_HOLD` (3 s),
+published as 1/0 in `/run/lumenos/ambient-dark`. A flip either way also counts as motion.
+The thresholds are PROVISIONAL: one lit room read 51 %; no dark-room reading has been taken,
+and the screen's own glow and camera auto-exposure both move the number. Read it live with
+`scripts/dim/mirror-dim.sh status` ("ambient"). `dark` and `idle` need a live feeder, so a
+dead feeder still fails to FULL outside quiet hours.
+
 `allowManualWake:true` reserves a **30-second** explicit tap/touch lease (configurable
 with `MANUAL_WAKE_HOLD_SEC`); it never treats presence, swipes or a scene preference
 as a manual tap. There is **no enabled event producer yet**. An eventual trusted

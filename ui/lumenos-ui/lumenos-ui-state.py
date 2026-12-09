@@ -146,6 +146,7 @@ def compute(now=None, monotonic=None, policy=None, config=None):
         "presenceAge": decision['presenceAge'],
         "backlightMode": decision['mode'],
         "quiet": decision['quiet'],
+        "quietReason": decision.get('quietReason'),
         "ts": round(now, 2),
     }
 

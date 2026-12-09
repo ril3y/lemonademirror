@@ -27,7 +27,7 @@ class DimImage(unittest.TestCase):
         with patch.dict(os.environ,{},clear=True):
             self.cfg=DIM.load_conf(str(REPO/'services/lumenos-dim/dim.conf'))
         self.cfg.update(PRESENCE_FILE=str(self.root/'presence'),SOURCE_HEARTBEAT_FILE=str(self.root/'health'),
-                        SETTINGS_FILE=str(self.root/'settings.json'),MANUAL_WAKE_FILE=str(self.root/'manual.json'))
+                        SETTINGS_FILE=str(self.root/'settings.json'),MANUAL_WAKE_FILE=str(self.root/'manual.json'),AMBIENT_FILE=str(self.root/'ambient-dark'))
 
     def test_real_config_inline_comments_are_numeric(self):
         self.assertEqual(float(self.cfg['FULL_PCT']),100)
@@ -85,6 +85,60 @@ class DimImage(unittest.TestCase):
         self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'off')
         settings.write_text(json.dumps(self.quiet(enabled=False)))
         self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'full')
+
+    def test_night_clock_caps_brightness_but_still_sleeps_and_never_fails_full(self):
+        date=datetime.datetime(2026,12,6,23,0);now=date.timestamp()
+        (self.root/'settings.json').write_text(json.dumps(self.quiet(nightClock=True,end='08:00')))
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'quiet')          # dead feeder: dim, not full
+        (self.root/'health').write_text('100');(self.root/'presence').write_text(str(now))
+        state=DIM.display_state(self.cfg,now,100,date)
+        self.assertEqual((state['mode'],state['awake'],state['quiet']),('quiet',True,True))   # motion does not brighten
+        (self.root/'presence').write_text(str(now-50))
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'quiet')          # no pre-dim step at night
+        (self.root/'presence').write_text(str(now-3600))
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'off')            # stillness still powers off
+        morning=datetime.datetime(2026,12,7,8,0)
+        (self.root/'presence').write_text(str(morning.timestamp()))
+        self.assertEqual(DIM.display_mode(self.cfg,morning.timestamp(),100,morning),'full')
+        with self.assertRaises(ValueError):
+            with patch.dict(os.environ,{'QUIET_PCT':'0'}): DIM.load_conf('/nonexistent')
+
+    def test_dark_room_and_short_idle_route_through_the_same_quiet_level(self):
+        date=datetime.datetime(2026,12,6,14,0);now=date.timestamp()
+        settings=self.root/'settings.json';ambient=self.root/'ambient-dark'
+        settings.write_text(json.dumps({'idleSleepSec':1800,'quietIdleSec':300}))
+        ambient.write_text('1')
+        self.assertEqual(DIM.display_state(self.cfg,now,100,date)['quietReason'],None)   # dead feeder: full
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'full')
+        (self.root/'health').write_text('100');(self.root/'presence').write_text(str(now))
+        state=DIM.display_state(self.cfg,now,100,date)
+        self.assertEqual((state['mode'],state['quiet'],state['quietReason']),('quiet',True,'dark'))  # motion does not brighten
+        ambient.write_text('0')
+        self.assertEqual(DIM.display_state(self.cfg,now,100,date)['mode'],'full')
+        for age,mode,reason in ((299,'full',None),(300,'quiet','idle'),(1795,'quiet','idle'),(1800,'off','idle')):
+            (self.root/'presence').write_text(str(now-age))
+            state=DIM.display_state(self.cfg,now,100,date)
+            self.assertEqual((state['mode'],state['quietReason']),(mode,reason))
+        ambient.write_text('1');(self.root/'presence').write_text(str(now-1800))
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'off')                 # dark and still: off
+        (self.root/'presence').write_text(str(now))
+        settings.write_text(json.dumps({'quietWhenDark':False}))
+        self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'full')
+        settings.write_text(json.dumps(self.quiet(start='13:00',end='15:00')))
+        state=DIM.display_state(self.cfg,now,100,date)                                  # clock window wins: dark style
+        self.assertEqual((state['mode'],state['quietReason']),('off','hours'))
+        for bad in ('nan','bad','2'):
+            ambient.write_text(bad);settings.write_text('{}')
+            self.assertEqual(DIM.display_mode(self.cfg,now,100,date),'full')
+
+    def test_ambient_gate_needs_a_held_reading_and_two_thresholds(self):
+        gate=CAM.AmbientGate(8,16,3)
+        self.assertFalse(gate.update(5,0));self.assertFalse(gate.update(5,2.9));self.assertFalse(gate.dark)
+        self.assertFalse(gate.update(12,3))                       # interrupted: the hold restarts
+        self.assertFalse(gate.update(5,4));self.assertTrue(gate.update(5,7));self.assertTrue(gate.dark)
+        self.assertFalse(gate.update(12,8));self.assertFalse(gate.update(12,20));self.assertTrue(gate.dark)  # between thresholds
+        self.assertFalse(gate.update(40,21));self.assertTrue(gate.update(40,24));self.assertFalse(gate.dark)
+        with self.assertRaises(ValueError):CAM.AmbientGate(16,8,3)
 
     def test_settings_faults_do_not_disable_fail_bright_or_block_on_fifo(self):
         path=self.root/'settings.json'
