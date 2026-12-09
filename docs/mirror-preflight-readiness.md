@@ -51,6 +51,9 @@ Offline comparison of the running kernel (`/proc/config.gz`, `/sys/firmware/fdt`
 - **Device tree:** identical except CMA 128→256 MiB **and the fixups U-Boot adds at boot:** the `memory` node trimmed to `0x7e000000` (2 GiB minus 32 MiB), `reserved-memory` `optee_core@0xbe000000` (28 MiB) + `optee_shm@0xbfc00000` (4 MiB) `no-map`, a `firmware/optee` node, `serial-number`, and `chosen/bootargs`.
 - **Most likely cause of the hang:** kexec passed our *raw* DTB, without U-Boot's OP-TEE carve-out, so the new kernel treated the TrustZone-owned top 32 MiB as normal RAM. Touching secure memory gives an external abort/hang. A normal U-Boot boot (the path lemonshatter installs) applies these fixups, as it does for the running kernel today.
 - Retest: kexec with `ours-fixedup.dtb` (= our DTB + exactly those U-Boot fixups; sha256 `ae5390d8…`). Don't retry kexec with a raw DTB.
+- **Retest result (18:16):** our kernel + `ours-fixedup.dtb` also hung at the same line.
+- **Control test (18:21):** kexec into the **known-good running kernel** (`6.18.60-dirty #5`, the exact Image from boot_b, verified by build stamp) with the live `/sys/firmware/fdt` and no initrd **also hung** at `reboot: Restarting system with kexec`. Power cycle recovered it.
+- **Conclusion: kexec does not work on this board/firmware stack at all** (likely ATF/OP-TEE PSCI CPU-off/handover or devices left running). The hang says **nothing** about our kernel. **Do not use kexec to test kernels on the Mirror.** Test our kernel through U-Boot instead: an SDP RAM-boot (uuu loads our Image/DTB/initrd to RAM, U-Boot `booti`, eMMC untouched), or its first real boot after the lemonshatter install (protected by the full checkpoint + restore).
 
 ## 2. Readiness checklist — all must be ✅ before PROG mode
 
