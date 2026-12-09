@@ -59,11 +59,65 @@ keys / horizontal drag switch scenes manually (auto resumes after 60 s).
 ## Location & privacy
 
 Weather/tide location lives in `/etc/lumenos/location.conf` (or env):
-`LAT`, `LON`, `TIDE_STATION` (NOAA CO-OPS id), `LOC_NAME`. It defaults to the
-Palm Island reference from the design kit — **set your real values there.**
-`lumenos-conditions.py` sends *only* that lat/lon + station id to the public
-APIs, with a generic User-Agent. No name, email, host, or other identity is
+`ZIP` (with `COUNTRY`, default `US`) or `LAT` + `LON`, plus `TIDE_STATION` (NOAA CO-OPS
+id) and `LOC_NAME`. Nothing is built in: with no location the weather and tide read
+"unavailable". A ZIP is looked up once per start with Open-Meteo's geocoder; explicit
+`LAT`/`LON` win over it. On a development mirror, set it with
+`scripts/ui/mirror-ui.sh location ZIP [STATION] [NAME]`. Keep real values out of the repo.
+`lumenos-conditions.py` sends *only* the ZIP and country (to the geocoder), the lat/lon
+and the station id to the public APIs, with a generic User-Agent. No name, email, host, or other identity is
 ever transmitted, and the mirror works offline (conditions marked unavailable).
+
+## Five-day forecast
+
+`lumenos-conditions.py` asks Open-Meteo for five days of highs, lows, conditions and rain
+chance and writes them as `weather.forecast` in `conditions.json`. The home screen lists
+day / high / low under the current temperature; the full Weather app adds the conditions
+and rain chance. Units follow the Settings F/C choice.
+
+## Push API: other services put text on the mirror
+
+`lumenos-push.py` is a small HTTP service. A service pushes a **card**: a title and a
+Markdown body. Cards show in the middle of the home screen; with more than one they take
+turns every 12 seconds. Supported Markdown: headings, paragraphs, bulleted / numbered /
+task lists, pipe tables with alignment, fenced code, quotes, rules, and bold, italic,
+strikethrough and inline code. Links show as their text. HTML in a card is shown as
+literal characters, never run.
+
+On a development mirror:
+
+```sh
+scripts/ui/mirror-ui.sh push-on                      # start it; prints the URL and token
+scripts/ui/mirror-ui.sh push ci "CI status" report.md
+scripts/ui/mirror-ui.sh push-clear ci
+```
+
+From any service on the LAN (`$TOKEN` is the first line of `/etc/lumenos/push-token`):
+
+```sh
+# JSON
+curl -X POST http://MIRROR:8788/v1/cards -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"ci","title":"CI status","markdown":"| job | state |\n|---|---|\n| api | ok |","ttlSec":900}'
+# or a raw Markdown file
+curl -X PUT "http://MIRROR:8788/v1/cards/ci?title=CI%20status&ttlSec=900" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: text/markdown' --data-binary @report.md
+curl -X DELETE http://MIRROR:8788/v1/cards/ci -H "Authorization: Bearer $TOKEN"
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | 1-64 of `A-Z a-z 0-9 . _ -`. Pushing the same id replaces the card. Omitted: a random id is returned. |
+| `title` | one line, up to 120 characters; optional |
+| `markdown` | the body, up to 16 KB |
+| `ttlSec` | seconds until the card removes itself: default 3600, max 604800, `null` = until deleted |
+| `priority` | -9..9, higher shows first; default 0 |
+
+`GET /v1/cards` lists the cards; `DELETE /v1/cards` removes all. At most 12 cards are kept;
+the oldest low-priority one is dropped to make room. Every request needs the bearer token,
+and there is no mode without one. Traffic is plain HTTP: trusted LAN only. If the service
+stops, the UI hides the cards within two minutes. **Not yet in the image build**: there is
+no packaged unit, and the image's page server does not serve `cards.json`.
 
 ## Status (overnight build)
 

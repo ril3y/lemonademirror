@@ -110,6 +110,38 @@ class Packaging(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'not configured'): BRIEF.ask_llm('fixture')
             fetch.assert_not_called()
 
+    def test_zip_resolves_once_and_forecast_is_five_clean_days(self):
+        with mock.patch.dict(os.environ, {'ZIP': '99950'}, clear=True), mock.patch.object(CONDITIONS, 'CONF', '/missing/config'):
+            cfg = CONDITIONS.load_conf()
+        days = ['2026-12-0%d' % d for d in range(1, 8)]
+        forecast = {'current': {'temperature_2m': 71.6, 'weather_code': 0}, 'daily': {
+            'time': days, 'weather_code': [0, 3, 61, 95, 2, 0, 0],
+            'temperature_2m_max': [78.1, 76, None, 80, 81, 82, 83], 'temperature_2m_min': [61, 60, 59, 62, 63, 64, 65],
+            'precipitation_probability_max': [5, 10, 80, 60, None, 0, 0]}}
+        places = {'results': [{'latitude': 1.0, 'longitude': 2.0, 'postcodes': ['11111']},
+                              {'latitude': 55.5, 'longitude': -131.5, 'postcodes': ['99950', '99901']}]}
+        with mock.patch.object(CONDITIONS, '_get', side_effect=[places, forecast, forecast]) as fetch:
+            weather = CONDITIONS.fetch_weather(cfg)
+            CONDITIONS.fetch_weather(cfg)
+        urls = [call.args[0] for call in fetch.call_args_list]
+        self.assertEqual(len(urls), 3)                       # geocoded once, then reused
+        self.assertIn('geocoding-api.open-meteo.com', urls[0]); self.assertIn('name=99950', urls[0]); self.assertIn('countryCode=US', urls[0])
+        self.assertIn('latitude=55.5', urls[1]); self.assertIn('forecast_days=5', urls[1]); self.assertNotIn('99950', urls[1])
+        self.assertEqual((weather['temp'], weather['tempF']), ('72°', 71.6))
+        self.assertEqual([d['date'] for d in weather['forecast']], [days[0], days[1], days[3], days[4]])   # day 3 has no high
+        self.assertEqual(weather['forecast'][0], {'date': days[0], 'hiF': 78.1, 'loF': 61, 'desc': 'Clear', 'rainPct': 5})
+        self.assertIsNone(weather['forecast'][3]['rainPct'])
+        for bad_zip, found in (('99950', {'results': [{'latitude': 1.0, 'longitude': 2.0, 'postcodes': ['11111']}]}),
+                               ('99950', {}), ('x; rm', None)):
+            cfg = dict(cfg, LAT='', LON='', ZIP=bad_zip)
+            with mock.patch.object(CONDITIONS, '_get', return_value=found) as fetch, self.assertRaises(ValueError):
+                CONDITIONS.fetch_weather(cfg)
+            self.assertEqual(fetch.call_count, 0 if found is None else 1)
+        cfg = dict(cfg, LAT='10', LON='20', ZIP='99950')     # explicit coordinates win: no geocoding
+        with mock.patch.object(CONDITIONS, '_get', return_value=forecast) as fetch:
+            CONDITIONS.fetch_weather(cfg)
+        self.assertEqual(fetch.call_count, 1); self.assertIn('latitude=10', fetch.call_args.args[0])
+
     def test_missing_runtime_or_wrong_architecture_refused(self):
         required = [p.strip() for p in (REPO/'image/required-web-packages.txt').read_text().splitlines()
                     if p.strip() and not p.startswith('#')]

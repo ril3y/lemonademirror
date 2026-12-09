@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {AppRegistry,createContextStore,freshRecord,sensorSnapshot} from "../apps/framework.js";
-import {weatherView} from "../apps/weather.js";
-import {tideView} from "../apps/tides.js";
+import {weatherView,forecastView} from "../apps/weather.js";
+import {parseMarkdown,parseInline,liveCards} from "../apps/markdown.js";
+import {tideView,tidePoint,tideCurve} from "../apps/tides.js";
 import {SwipeDetector,GestureRouter,LocalHandAdapter} from "../apps/gestures.js";
 import {createAppShell,quietHoursActive} from "../apps/shell.js";
 
@@ -69,6 +70,15 @@ test("Weather converts only known producer Fahrenheit data and never invents liv
   assert.equal(tideView(ctx).phase,null);
 });
 
+test("Tide dot sits on the drawn curve: low at the ends, high in the middle",()=>{
+  const low=tidePoint(0),high=tidePoint(.5),next=tidePoint(1);
+  assert.ok(high.y<low.y&&low.y===next.y);assert.ok(low.x<high.x&&high.x<next.x);
+  assert.ok(tidePoint(.25).y>high.y&&tidePoint(.25).y<low.y);
+  for(const p of [0,.1,.25,.5,.528,.75,1]){const point=tidePoint(p);
+    assert.ok(tideCurve(200).includes(`${point.x.toFixed(1)} ${point.y.toFixed(1)}`)||
+      tideCurve(1000).includes(`${point.x.toFixed(1)} ${point.y.toFixed(1)}`),`phase ${p} on curve`);
+    assert.ok(point.x>=4&&point.x<=196&&point.y>=4&&point.y<=32);}
+});
 test("Tides requires fresh feed and phase in bounds",()=>{
   const ctx={conditionsStatus:"live",conditions:{tide:{text:"Rising",loc:"Station",phase:.5}}};
   assert.equal(tideView(ctx).phase,.5);ctx.conditions.tide.phase=2;assert.equal(tideView(ctx).phase,null);
@@ -146,4 +156,46 @@ test("shell hooks publish typed input; missing native bridges remain explicitly 
   const release=shell.gestures.registerSource("native-bridge");assert.equal(shell.store.snapshot().capabilities.gesture,true);
   release();assert.equal(shell.store.snapshot().capabilities.gesture,false);shell.dispose();shell.dispose();
   assert.throws(()=>shell.gestures.registerSource("late"),/disposed/);assert.equal(scenes,0);
+});
+
+test("Forecast shows five clean days from today in the chosen units",()=>{
+  const day=(date,hiF,loF,extra={})=>({date,hiF,loF,desc:"Clear",rainPct:20,...extra});
+  const ctx={conditionsStatus:"live",settings:{units:"F"},conditions:{ts:10,temperatureUnit:"F",weather:{forecast:[
+    day("2026-12-07",70,50),day("2026-12-08",78.4,61),day("2026-12-09",77,60,{rainPct:null}),{date:"2026-12-10",hiF:"80",loF:60},
+    day("bad",1,1),day("2026-12-11",80,62),day("2026-12-12",81,63),day("2026-12-13",82,64),day("2026-12-14",83,65)]}}};
+  const today=new Date(2026,11,8,19,0),view=forecastView(ctx,today);
+  assert.deepEqual(view.map(d=>d.day),["Today","Wed","Fri","Sat","Sun"]);
+  assert.deepEqual(view[0],{day:"Today",high:"78°",low:"61°",description:"Clear",rain:"20%"});
+  assert.equal(view[1].rain,"");
+  ctx.settings.units="C";assert.equal(forecastView(ctx,today)[0].high,"26°");
+  ctx.conditionsStatus="unavailable";assert.deepEqual(forecastView(ctx,today),[]);
+  ctx.conditionsStatus="live";delete ctx.conditions.weather.forecast;assert.deepEqual(forecastView(ctx,today),[]);
+});
+
+test("Markdown parses headings, lists, tables, code and inline styles without touching HTML",()=>{
+  const text=parseInline("a **bold _both_** `x*y` ~~old~~ [link](http://example.invalid) 2 * 3 snake_case <b>&amp;</b> \\*lit\\*");
+  assert.deepEqual(text.filter(s=>s.bold).map(s=>[s.text,!!s.italic]),[["bold ",false],["both",true]]);
+  assert.deepEqual(text.find(s=>s.code),{text:"x*y",code:true});
+  assert.equal(text.find(s=>s.strike).text,"old");
+  const plain=text.filter(s=>!s.bold&&!s.code&&!s.strike).map(s=>s.text).join("");
+  assert.equal(plain,"a    link 2 * 3 snake_case <b>&amp;</b> *lit*");
+  const blocks=parseMarkdown(["# Title","","para one","still one","","- a","  - b","- [x] done","- [ ] todo","","1. first","2) second","",
+    "| Name | Qty | Note |","|:-----|----:|:----:|","| nut | 12 | a \\| b |","| bolt | 3 |","","```","<script>x</script>","**raw**","```","","> quoted","> more","","---"].join("\n"));
+  assert.deepEqual(blocks.map(b=>b.type),["heading","paragraph","list","list","table","code","quote","rule"]);
+  assert.equal(blocks[0].level,1);assert.equal(blocks[1].inline[0].text,"para one still one");
+  assert.deepEqual(blocks[2].items.map(i=>[i.depth,i.checked,i.inline[0].text]),[[0,null,"a"],[1,null,"b"],[0,true,"done"],[0,false,"todo"]]);
+  assert.equal(blocks[2].ordered,false);assert.equal(blocks[3].ordered,true);assert.equal(blocks[3].items.length,2);
+  const table=blocks[4];
+  assert.deepEqual(table.align,["left","right","center"]);assert.deepEqual(table.head.map(c=>c[0].text),["Name","Qty","Note"]);
+  assert.equal(table.rows[0][2][0].text,"a | b");assert.deepEqual(table.rows[1].map(c=>c.length),[1,1,0]);
+  assert.equal(blocks[5].text,"<script>x</script>\n**raw**");assert.equal(blocks[6].inline[0].text,"quoted more");
+  assert.equal(parseMarkdown("x\n\n".repeat(500)).length,200);
+  assert.deepEqual(parseMarkdown("a | b\nplain"),[{type:"paragraph",inline:[{text:"a | b plain"}]}]);
+});
+test("Only fresh, unexpired, well-formed cards are shown",()=>{
+  const now=1_000_000_000,card=(id,expires,extra={})=>({id,title:"T",markdown:"m",expires,...extra});
+  const record={ok:true,ts:now/1000-5,cards:[card("keep",null),card("live",now/1000+10),card("gone",now/1000-1),card("bad",null,{markdown:5}),null]};
+  assert.deepEqual(liveCards(record,now).map(c=>c.id),["keep","live"]);
+  assert.deepEqual(liveCards({...record,ts:now/1000-600},now),[]);
+  assert.deepEqual(liveCards({...record,ok:false},now),[]);assert.deepEqual(liveCards(null,now),[]);
 });

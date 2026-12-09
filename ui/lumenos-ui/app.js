@@ -8,10 +8,12 @@
  *
  *   ./state.json       {scene, awake, auto, light}   <- lumenos-ui-state.py
  *   ./conditions.json  {weather:{temp,desc,icon}, tide:{text,phase,loc}}  <- conditions fetcher
+ *   ./cards.json       {cards:[{id,title,markdown,expires}]}  <- lumenos-push.py (other services push text)
  */
 "use strict";
 import {createAppShell} from "./apps/shell.js";
-import {Icon} from "./apps/components.js";
+import {Icon, el} from "./apps/components.js";
+import {renderMarkdown, liveCards} from "./apps/markdown.js";
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const screen = byId("screen");
@@ -155,6 +157,26 @@ function updateChip(st, q) {
   chip.textContent = `${current}${light} · ${mode}${screen.classList.contains("asleep") ? " · asleep" : ""}${quiet}`;
 }
 
+/* ---------- pushed cards (Markdown from other services, via lumenos-push.py) ---------- */
+let cards = [], cardIndex = 0, cardKey = "";
+function showCard() {
+  const host = byId("cards");
+  if (!cards.length) { host.hidden = true; host.replaceChildren(); return; }
+  const card = cards[cardIndex % cards.length];
+  host.replaceChildren(...[
+    card.title ? el("div", {class:"card-title"}, card.title) : null,
+    el("div", {class:"card-body"}, renderMarkdown(card.markdown)),
+    cards.length > 1 ? el("div", {class:"card-count"}, `${cardIndex % cards.length + 1} / ${cards.length}`) : null,
+  ].filter(Boolean));
+  host.hidden = false;
+}
+async function pollCards() {
+  const live = liveCards(await getJSON("cards.json")), key = JSON.stringify(live);
+  if (key === cardKey) return;
+  cardKey = key; cards = live; cardIndex = 0; showCard();
+}
+function nextCard() { if (cards.length > 1) { cardIndex = (cardIndex + 1) % cards.length; showCard(); } }
+
 /* ---------- boot ---------- */
 function boot() {
   if (new URLSearchParams(location.search).get("kiosk") === "1")
@@ -173,5 +195,6 @@ function boot() {
   pollState(); setInterval(pollState, 2000);
   pollConditions(); setInterval(pollConditions, 60_000);
   pollBrief(); setInterval(pollBrief, 60_000);
+  pollCards(); setInterval(pollCards, 5000); setInterval(nextCard, 12_000);
 }
 boot();

@@ -40,13 +40,16 @@
     </span>
   </header>
 
+  <!-- text pushed by other services (lumenos-push.py); empty and hidden when there is none -->
+  <section class="cards" id="cards" aria-label="Pushed cards" aria-live="polite" hidden></section>
+
   <img class="logo" id="logo" alt="LumenOS"
        src="../../design/design-kit/logos/LumenOS-daybreak.svg">
 
   <div class="tide" id="tideWidget">
     <svg aria-hidden="true" viewBox="0 0 200 36" preserveAspectRatio="none">
-      <path id="tideCurve" d="M0 27C31 27 41 6 74 6S121 30 152 30 179 16 200 12" fill="none" stroke="currentColor" stroke-width="1.5"/>
-      <circle id="tideDot" cx="74" cy="6" r="3.5" fill="currentColor"/>
+      <path id="tideCurve" d="M8 29C39 29 69 7 100 7S161 29 192 29" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <circle id="tideDot" cx="100" cy="7" r="3.5" visibility="hidden" fill="currentColor"/>
     </svg>
     <div id="tide">—</div>
     <small id="tide-loc">Palm Island</small>

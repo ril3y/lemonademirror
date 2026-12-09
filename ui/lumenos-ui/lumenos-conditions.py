@@ -2,23 +2,30 @@
 """lumenos-conditions — real weather + tide for the LumenOS UI.
 
 Writes conditions.json that the UI merges over its sample values:
-  {"ok":true, "weather":{"temp":"76°","desc":"Mostly sunny"},
+  {"ok":true, "weather":{"temp":"76°","tempF":76.2,"desc":"Mostly sunny",
+     "forecast":[{"date":"2026-12-08","hiF":78.1,"loF":61.0,"desc":"Clear","rainPct":5}, ...5 days]},
    "tide":{"text":"Rising · High 11:36 AM","phase":0.31,"loc":"Palm Island"}, "ts":...}
 
 Sources (both free, NO API KEY):
   * weather: Open-Meteo   https://api.open-meteo.com
   * tides:   NOAA CO-OPS  https://api.tidesandcurrents.noaa.gov
 
-PRIVACY: the only data sent out is the configured latitude/longitude and NOAA
-station id, with a generic User-Agent. No name, email, host, or other identity
+Location is LAT + LON, or just ZIP: a ZIP is looked up once per run with Open-Meteo's
+geocoding API (https://geocoding-api.open-meteo.com) and the coordinates it returns are
+used from then on. Explicit LAT/LON win over ZIP.
+
+PRIVACY: the only data sent out is the configured latitude/longitude (or ZIP and
+country code, to the geocoder) and NOAA station id, with a generic User-Agent. No name, email, host, or other identity
 is ever transmitted. Location lives in LOCATION_CONF (or env) so the owner sets
 it; no location or station is baked into the image. Missing configuration/network
 produces unavailable data — the mirror still works offline.
 
-Env / LOCATION_CONF keys: LAT LON TIDE_STATION LOC_NAME CONDITIONS_OUT COND_PERIOD
+Env / LOCATION_CONF keys: LAT LON ZIP COUNTRY TIDE_STATION LOC_NAME CONDITIONS_OUT COND_PERIOD
 """
 import json
+import math
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -28,7 +35,7 @@ CONF = os.environ.get("LOCATION_CONF", "/etc/lumenos/location.conf")
 
 
 def load_conf():
-    cfg = {"LAT": "", "LON": "", "TIDE_STATION": "",
+    cfg = {"LAT": "", "LON": "", "ZIP": "", "COUNTRY": "US", "TIDE_STATION": "",
            "LOC_NAME": "",
            "CONDITIONS_OUT": os.environ.get("CONDITIONS_OUT", "/run/lumenos/conditions.json"),
            "COND_PERIOD": "600"}
@@ -46,6 +53,7 @@ def load_conf():
     return cfg
 
 
+FORECAST_DAYS = 5
 UA = {"User-Agent": "LumenOS-mirror/1.0 (appliance weather/tide client)"}
 WMO = {
     0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
@@ -63,21 +71,64 @@ def _get(url, timeout=8):
         return json.loads(r.read().decode("utf-8"))
 
 
-def fetch_weather(cfg):
-    if not cfg["LAT"] or not cfg["LON"]:
+def _number(value):
+    return value if type(value) in (int, float) and math.isfinite(value) else None
+
+
+def resolve_location(cfg):
+    """Fill LAT/LON from ZIP when they are not set. Returns cfg (updated in place)."""
+    if cfg["LAT"] and cfg["LON"]:
+        return cfg
+    if not cfg["ZIP"]:
         raise ValueError("weather location is not configured")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 -]{1,10}", cfg["ZIP"]) or not re.fullmatch(r"[A-Za-z]{2}", cfg["COUNTRY"]):
+        raise ValueError("ZIP/COUNTRY are not a postal code and a two-letter country")
+    q = urllib.parse.urlencode({"name": cfg["ZIP"], "countryCode": cfg["COUNTRY"].upper(),
+                                "count": "10", "language": "en", "format": "json"})
+    found = _get("https://geocoding-api.open-meteo.com/v1/search?" + q).get("results") or []
+    # Only a place that lists this postal code: a bare number can also match a place name.
+    place = next((r for r in found if cfg["ZIP"] in (r.get("postcodes") or [])
+                  and _number(r.get("latitude")) is not None and _number(r.get("longitude")) is not None), None)
+    if place is None:
+        raise ValueError("ZIP was not found by the geocoder")
+    cfg["LAT"], cfg["LON"] = str(place["latitude"]), str(place["longitude"])
+    return cfg
+
+
+def daily_forecast(daily, days=FORECAST_DAYS):
+    """Open-Meteo `daily` arrays -> [{date, hiF, loF, desc, rainPct}], bad days dropped."""
+    if not isinstance(daily, dict):
+        return []
+    column = lambda key: daily.get(key) if isinstance(daily.get(key), list) else []
+    out = []
+    for i, date in enumerate(column("time")[:days]):
+        pick = lambda key: column(key)[i] if i < len(column(key)) else None
+        hi, lo = _number(pick("temperature_2m_max")), _number(pick("temperature_2m_min"))
+        if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) or hi is None or lo is None:
+            continue
+        out.append({"date": date, "hiF": hi, "loF": lo, "desc": WMO.get(pick("weather_code"), "—"),
+                    "rainPct": _number(pick("precipitation_probability_max"))})
+    return out
+
+
+def fetch_weather(cfg):
+    resolve_location(cfg)
     q = urllib.parse.urlencode({
         "latitude": cfg["LAT"], "longitude": cfg["LON"],
         "current": "temperature_2m,weather_code",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "forecast_days": str(FORECAST_DAYS),
         "temperature_unit": "fahrenheit", "timezone": "auto",
     })
     d = _get("https://api.open-meteo.com/v1/forecast?" + q)
     cur = d.get("current", {})
-    temp = cur.get("temperature_2m")
+    temp = _number(cur.get("temperature_2m"))
     code = cur.get("weather_code")
     return {
         "temp": f"{round(temp)}°" if temp is not None else None,
+        "tempF": temp,
         "desc": WMO.get(code, "—"),
+        "forecast": daily_forecast(d.get("daily")),
     }
 
 
