@@ -78,10 +78,13 @@ and rain chance. Units follow the Settings F/C choice.
 ## Push API: other services put text on the mirror
 
 `lumenos-push.py` is a small HTTP service. A service pushes a **card**: a title and a
-Markdown body. Cards show in the middle of the home screen; with more than one they take
-turns every 12 seconds. Supported Markdown: headings, paragraphs, bulleted / numbered /
+Markdown body. Cards show in the middle of the home screen as pages, one at a time, followed by a
+built-in Weather page (the five-day forecast). Pages turn every 20 seconds; a swipe,
+arrow key or drag turns the page at once and holds it for a minute. Supported Markdown: headings, paragraphs, bulleted / numbered /
 task lists, pipe tables with alignment, fenced code, quotes, rules, and bold, italic,
-strikethrough and inline code. Links show as their text. HTML in a card is shown as
+strikethrough and inline code. Links show as their text. A styled span,
+`[text]{pulse #f47b20 #2ec4b6}`, fades the text between two colours (`glow` gives a
+steady halo; one or two `#rgb`/`#rrggbb` colours); nothing else in the braces is honoured. HTML in a card is shown as
 literal characters, never run.
 
 On a development mirror:
@@ -89,6 +92,7 @@ On a development mirror:
 ```sh
 scripts/ui/mirror-ui.sh push-on                      # start it; prints the URL and token
 scripts/ui/mirror-ui.sh push ci "CI status" report.md
+scripts/ui/mirror-ui.sh push team "Home games" games.md logo.png   # with a logo beside the title
 scripts/ui/mirror-ui.sh push-clear ci
 ```
 
@@ -112,12 +116,58 @@ curl -X DELETE http://MIRROR:8788/v1/cards/ci -H "Authorization: Bearer $TOKEN"
 | `markdown` | the body, up to 16 KB |
 | `ttlSec` | seconds until the card removes itself: default 3600, max 604800, `null` = until deleted |
 | `priority` | -9..9, higher shows first; default 0 |
+| `image` | optional, JSON only: a PNG, JPEG, WebP or GIF as a base64 data URL, up to 256 KB. Shown beside the title (a logo). Saved on the mirror under `card-assets/` and removed with the card; the UI never loads a remote image. |
 
 `GET /v1/cards` lists the cards; `DELETE /v1/cards` removes all. At most 12 cards are kept;
 the oldest low-priority one is dropped to make room. Every request needs the bearer token,
 and there is no mode without one. Traffic is plain HTTP: trusted LAN only. If the service
 stops, the UI hides the cards within two minutes. **Not yet in the image build**: there is
 no packaged unit, and the image's page server does not serve `cards.json`.
+
+## Data sources: cards that fill themselves
+
+A **source** fetches something and turns it into a block of Markdown. A **card** is one
+page on the glass, built from one or more sources stacked in order. `lumenos-sources.py`
+runs each source on its own timer and publishes the cards through the push API, so a card
+from a source and a card pushed by another service are the same thing to the UI.
+
+`/etc/lumenos/sources.json`:
+
+```json
+{"cards": [
+  {"id": "school", "title": "Home games", "image": "/etc/lumenos/card-images/school.png", "priority": 1,
+   "sources": [{"kind": "maxpreps-schedule", "days": 10, "home_style": "pulse #f47b20 #2ec4b6",
+                "teams": [{"label": "Boys Basketball", "path": "fl/town/school-mascot/basketball"}]}]},
+  {"id": "brief", "title": "Markets and news",
+   "sources": [{"kind": "stocks", "heading": "Markets", "symbols": ["^GSPC", "^DJI"]},
+               {"kind": "rss", "heading": "Headlines", "url": "https://feeds.npr.org/1001/rss.xml", "count": 6}]}
+]}
+```
+
+| Kind | Shows | Options |
+|---|---|---|
+| `maxpreps-schedule` | a school's upcoming games as a table | `teams` (label + MaxPreps path), `days`, `limit`, `home_style` |
+| `rss` | headlines from an RSS or Atom feed | `url` (https), `count` |
+| `stocks` | price and day change per symbol | `symbols` (Yahoo Finance symbols; unofficial endpoint, may break) |
+| `text` | fixed Markdown from the config | `markdown` |
+
+Every source also takes `heading` (shown when a card has several sources) and `every`
+(seconds between fetches, minimum 60; each kind has a default).
+
+```sh
+scripts/ui/mirror-ui.sh sources my-sources.json logo.png   # install config + images, start the runner
+python3 ui/lumenos-ui/lumenos-sources.py --dry-run         # (SOURCES_CONF=file) print each card, push nothing
+python3 ui/lumenos-ui/lumenos-sources.py --check           # validate the config, no network
+```
+
+Behaviour worth knowing: a failing source keeps its last good section for three refresh
+periods, then drops out; one failing source never blanks the rest of its card; a card's
+lifetime is three periods, so if the runner stops the card ages out instead of going stale.
+
+**Adding a source** is one class in `sources/`: set `kind`, validate options in
+`configure()`, return a `Section` from `fetch(ctx)`, and add the module to the import
+list in `sources/__init__.py` (which documents the interface in full). A source reaches
+the network only through `ctx`, which is what the tests replace; see `tests/test_sources.py`.
 
 ## Status (overnight build)
 

@@ -7,10 +7,23 @@
  * Blocks: # headings, paragraphs, - / * / 1. lists (nesting by indent, - [x] tasks),
  * | pipe | tables | with :--: alignment, ``` fenced code, > quotes, --- rules.
  * Inline: **bold**, *italic* / _italic_, ~~strike~~, `code`, [text](url).
+ * Styled spans: [text]{pulse #f47b20 #00a79d}. Words in the braces, in any order: one effect
+ * (pulse = fades between the two colours, glow = soft halo) and up to two #rgb / #rrggbb
+ * colours. Anything else in the braces is ignored; there is no way to pass CSS or a class.
  */
 import {el} from "./components.js";
 
-const INLINE = /(`+)([^`]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![A-Za-z0-9])_([^_\s](?:[^_]*[^_\s])?)_(?![A-Za-z0-9])|\[([^\]]+)\]\([^)\s]*\)/;
+const INLINE = /(`+)([^`]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![A-Za-z0-9])_([^_\s](?:[^_]*[^_\s])?)_(?![A-Za-z0-9])|\[([^\]]+)\]\{([^}\n]{0,60})\}|\[([^\]]+)\]\([^)\s]*\)/;
+const EFFECTS = ["pulse", "glow"];
+
+export function spanStyle(words) {
+  const style = {};
+  for (const word of String(words).trim().split(/\s+/)) {
+    if (EFFECTS.includes(word)) style.fx ??= word;
+    else if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(word) && (style.colors ??= []).length < 2) style.colors.push(word.toLowerCase());
+  }
+  return style;
+}
 
 export function parseInline(text, style = {}) {
   const out = [];
@@ -25,7 +38,8 @@ export function parseInline(text, style = {}) {
     else if (match[3] !== undefined || match[4] !== undefined) out.push(...parseInline(plain(match[3] ?? match[4]), {...style, bold: true}));
     else if (match[5] !== undefined) out.push(...parseInline(plain(match[5]), {...style, strike: true}));
     else if (match[6] !== undefined || match[7] !== undefined) out.push(...parseInline(plain(match[6] ?? match[7]), {...style, italic: true}));
-    else out.push(...parseInline(plain(match[8]), style));
+    else if (match[8] !== undefined) out.push(...parseInline(plain(match[8]), {...style, ...spanStyle(plain(match[9]))}));
+    else out.push(...parseInline(plain(match[10]), style));
     rest = rest.slice(match.index + match[0].length);
   }
   return out;
@@ -102,6 +116,10 @@ function inlineNodes(inline) {
   return inline.map((span) => {
     let node = span.code ? el("code", {}, span.text) : document.createTextNode(span.text);
     for (const [flag, tag] of [["bold", "strong"], ["italic", "em"], ["strike", "s"]]) if (span[flag]) node = el(tag, {}, node);
+    if (span.fx || span.colors) {
+      node = el("span", {class: "fx" + (span.fx ? " fx-" + span.fx : "")}, node);
+      (span.colors ?? []).forEach((colour, index) => node.style.setProperty("--c" + (index + 1), colour));   // validated hex only
+    }
     return node;
   });
 }
@@ -131,5 +149,7 @@ export function liveCards(record, nowMs = Date.now(), maxAgeMs = 120_000) {
   if (Math.abs(nowMs - record.ts * 1000) > maxAgeMs) return [];           // the push service stopped: show nothing stale
   return record.cards.filter((card) => card && typeof card.id === "string" && typeof card.markdown === "string" &&
     (card.expires === null || (Number.isFinite(card.expires) && card.expires * 1000 > nowMs)))
-    .map((card) => ({id: card.id, title: typeof card.title === "string" ? card.title.slice(0, 120) : "", markdown: card.markdown.slice(0, 16384)}));
+    .map((card) => ({id: card.id, title: typeof card.title === "string" ? card.title.slice(0, 120) : "", markdown: card.markdown.slice(0, 16384),
+      // only a file the push service saved beside the page; never a remote or data: URL from the card
+      image: typeof card.image === "string" && /^card-assets\/[A-Za-z0-9._-]{1,64}\.(png|jpg|webp|gif)\?v=\d{1,12}$/.test(card.image) && !card.image.includes("..") ? card.image : null}));
 }

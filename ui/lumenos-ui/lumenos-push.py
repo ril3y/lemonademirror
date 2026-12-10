@@ -10,12 +10,16 @@ API (every request needs `Authorization: Bearer <token>`):
 
   POST   /v1/cards            create or replace a card. JSON body:
                                 {"id": "build", "title": "CI", "markdown": "| a | b |\\n|---|---|\\n| 1 | 2 |",
-                                 "ttlSec": 3600, "priority": 0}
+                                 "ttlSec": 3600, "priority": 0,
+                                 "image": "data:image/png;base64,..."}
                               or a raw Markdown body (Content-Type: text/markdown) with
                               ?id=&title=&ttlSec=&priority= in the URL.
                               id: 1-64 of A-Z a-z 0-9 . _ -  (omitted = a random one, returned).
                               ttlSec: seconds until the card removes itself; default 3600,
                               max 604800, null = stays until deleted. priority: -9..9, higher first.
+                              image (JSON only, optional): a PNG, JPEG, WebP or GIF as a base64
+                              data URL, up to 256 KB; shown beside the title, e.g. a team logo.
+                              It is saved under card-assets/ and removed with the card.
   PUT    /v1/cards/<id>       same as POST with that id
   GET    /v1/cards            the cards now showing
   DELETE /v1/cards/<id>       remove one
@@ -23,7 +27,7 @@ API (every request needs `Authorization: Bearer <token>`):
 
 Replies are JSON: {"ok": true, ...} or {"ok": false, "error": "..."}.
 
-Limits: Markdown up to 16 KB, title up to 120 characters, 12 cards (the oldest
+Limits: request body up to 512 KB, Markdown up to 16 KB, title up to 120 characters, 12 cards (the oldest
 low-priority card is dropped to make room).
 
 Token: the first line of PUSH_TOKEN_FILE (default /etc/lumenos/push-token), at
@@ -32,6 +36,7 @@ no unauthenticated mode. Traffic is plain HTTP, so use it on a trusted LAN only.
 
 Env: PUSH_BIND (0.0.0.0) PUSH_PORT (8788) PUSH_TOKEN_FILE CARDS_OUT (./cards.json)
 """
+import base64
 import hmac
 import json
 import os
@@ -44,9 +49,14 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MAX_BODY = 64 * 1024
+MAX_BODY = 512 * 1024
+MAX_IMAGE = 256 * 1024
+IMAGE_RE = re.compile(r"data:image/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})")
+IMAGE_MAGIC = {"png": (b"\x89PNG\r\n\x1a\n",), "jpeg": (b"\xff\xd8\xff",), "gif": (b"GIF87a", b"GIF89a"), "webp": (b"RIFF",)}
+IMAGE_EXT = {"png": "png", "jpeg": "jpg", "webp": "webp", "gif": "gif"}
 MAX_MARKDOWN = 16 * 1024
 MAX_TITLE = 120
+ASSETS = "card-assets"
 MAX_CARDS = 12
 DEFAULT_TTL = 3600
 MAX_TTL = 7 * 86400
@@ -67,11 +77,27 @@ def read_token(path):
     return token
 
 
+def decode_image(value):
+    """A base64 image data URL -> (file extension, bytes). Raster formats only, checked by signature."""
+    match = IMAGE_RE.fullmatch(value) if isinstance(value, str) else None
+    if not match:
+        raise Refused(400, "image must be a base64 data URL of a PNG, JPEG, WebP or GIF")
+    try:
+        data = base64.b64decode(match[2], validate=True)
+    except ValueError:
+        raise Refused(400, "image is not valid base64")
+    if len(data) > MAX_IMAGE:
+        raise Refused(413, f"image is limited to {MAX_IMAGE} bytes")
+    if not data.startswith(IMAGE_MAGIC[match[1]]) or (match[1] == "webp" and data[8:12] != b"WEBP"):
+        raise Refused(400, "image bytes are not the declared format")
+    return IMAGE_EXT[match[1]], data
+
+
 def make_card(fields, now):
-    """Validate one pushed card. `fields` is the decoded request; returns the stored record."""
+    """Validate one pushed card. Returns (stored record, image or None); image is (ext, bytes)."""
     if not isinstance(fields, dict):
         raise Refused(400, "body must be a JSON object")
-    unknown = set(fields) - {"id", "title", "markdown", "ttlSec", "priority"}
+    unknown = set(fields) - {"id", "title", "markdown", "ttlSec", "priority", "image"}
     if unknown:
         raise Refused(400, "unknown field: " + sorted(unknown)[0])
     card_id = fields.get("id") or secrets.token_hex(6)
@@ -91,14 +117,16 @@ def make_card(fields, now):
     priority = fields.get("priority", 0)
     if type(priority) is not int or not -9 <= priority <= 9:
         raise Refused(400, "priority must be an integer -9..9")
+    image = decode_image(fields["image"]) if fields.get("image") is not None else None
     return {"id": card_id, "title": title.strip(), "markdown": markdown, "priority": priority,
-            "ts": round(now, 2), "expires": None if ttl is None else round(now + ttl, 2)}
+            "ts": round(now, 2), "expires": None if ttl is None else round(now + ttl, 2)}, image
 
 
 class Store:
     """The cards on show, kept in one JSON file the UI reads."""
     def __init__(self, path):
         self.path = path
+        self.assets = os.path.join(os.path.dirname(path) or ".", ASSETS)
         self.lock = threading.Lock()
         self.cards = {}
         try:
@@ -118,10 +146,21 @@ class Store:
         os.replace(tmp, self.path)
         return ordered
 
+    def _drop_image(self, card_id):
+        for ext in IMAGE_EXT.values():
+            try:
+                os.unlink(os.path.join(self.assets, f"{card_id}.{ext}"))
+            except OSError:
+                pass
+
+    def _remove(self, card_id):
+        self.cards.pop(card_id, None)
+        self._drop_image(card_id)
+
     def _prune(self, now):
         gone = [k for k, c in self.cards.items() if c.get("expires") is not None and c["expires"] <= now]
         for key in gone:
-            del self.cards[key]
+            self._remove(key)
         return bool(gone)
 
     def list(self, now):
@@ -129,24 +168,32 @@ class Store:
             self._prune(now)
             return self._write(now)          # also refreshes ts: the UI's liveness check
 
-    def put(self, card, now):
+    def put(self, card, now, image=None):
         with self.lock:
             self._prune(now)
+            self._drop_image(card["id"])
+            if image is not None:
+                os.makedirs(self.assets, exist_ok=True)
+                name = f"{card['id']}.{image[0]}"
+                tmp = os.path.join(self.assets, "." + name + ".tmp")
+                with open(tmp, "wb") as f:
+                    f.write(image[1])
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, os.path.join(self.assets, name))
+                card = dict(card, image=f"{ASSETS}/{name}?v={int(now)}")   # ?v= makes a replaced image reload
             self.cards[card["id"]] = card
             while len(self.cards) > MAX_CARDS:
                 oldest = min((c for c in self.cards.values() if c["id"] != card["id"]),
                              key=lambda c: (c["priority"], c["ts"]))
-                del self.cards[oldest["id"]]
+                self._remove(oldest["id"])
             self._write(now)
 
     def delete(self, card_id, now):
         with self.lock:
             self._prune(now)
             found = len(self.cards) if card_id is None else int(card_id in self.cards)
-            if card_id is None:
-                self.cards.clear()
-            else:
-                self.cards.pop(card_id, None)
+            for key in list(self.cards) if card_id is None else [card_id]:
+                self._remove(key)
             self._write(now)
             return found
 
@@ -226,8 +273,8 @@ def make_handler(store, token, clock=time.time):
                 fields = self.body_fields(query)
                 if card_id is not None and isinstance(fields, dict):
                     fields["id"] = card_id
-                card = make_card(fields, now)
-                store.put(card, now)
+                card, image = make_card(fields, now)
+                store.put(card, now, image)
                 return self.reply(200, {"ok": True, "id": card["id"], "expires": card["expires"]})
             except Refused as error:
                 self.close_connection = True     # an unread body must not be parsed as the next request

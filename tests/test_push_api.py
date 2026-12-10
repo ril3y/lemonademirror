@@ -83,6 +83,29 @@ class PushApi(unittest.TestCase):
             self.assertEqual((status, reply['ok']), (want, False), (method, path, body if body != {'markdown': big} else 'big'))
         self.assertEqual(self.call('GET', '/v1/cards')[1]['cards'], [])
 
+    def test_image_is_saved_beside_the_cards_and_removed_with_them(self):
+        import base64
+        png = b'\x89PNG\r\n\x1a\n' + b'fixture'
+        url = lambda kind, data: 'data:image/%s;base64,%s' % (kind, base64.b64encode(data).decode())
+        assets = Path(self.temp.name) / 'card-assets'
+        self.assertEqual(self.call('POST', '/v1/cards', {'id': 'team', 'markdown': 'x', 'image': url('png', png), 'ttlSec': 60})[0], 200)
+        card = self.call('GET', '/v1/cards')[1]['cards'][0]
+        self.assertEqual(card['image'], 'card-assets/team.png?v=1000')
+        self.assertEqual((assets / 'team.png').read_bytes(), png)
+        self.call('PUT', '/v1/cards/team', {'markdown': 'x', 'image': url('gif', b'GIF89a...'), 'ttlSec': 60})
+        self.assertEqual(sorted(p.name for p in assets.iterdir()), ['team.gif'])        # replaced, old format gone
+        self.call('PUT', '/v1/cards/team', {'markdown': 'no logo now', 'ttlSec': 60})
+        self.assertEqual(list(assets.iterdir()), []); self.assertNotIn('image', self.call('GET', '/v1/cards')[1]['cards'][0])
+        self.call('PUT', '/v1/cards/team', {'markdown': 'x', 'image': url('png', png), 'ttlSec': 60})
+        self.now += 61; self.call('GET', '/v1/cards')
+        self.assertEqual(list(assets.iterdir()), [])                                    # expired card takes its image
+        for bad, want in ((url('png', b'GIF89a not a png'), 400), ('http://example.invalid/a.png', 400),
+                          ('data:image/svg+xml;base64,PHN2Zz4=', 400), ('data:image/png;base64,!!!', 400),
+                          (url('png', png + b'x' * PUSH.MAX_IMAGE), 413), (5, 400)):
+            status, reply = self.call('POST', '/v1/cards', {'id': 'bad', 'markdown': 'x', 'image': bad})
+            self.assertEqual((status, reply['ok']), (want, False))
+        self.assertEqual(self.call('GET', '/v1/cards')[1]['cards'], []); self.assertEqual(list(assets.iterdir()), [])
+
     def test_oldest_low_priority_card_makes_room(self):
         self.call('POST', '/v1/cards', {'id': 'pinned', 'markdown': 'x', 'priority': 9})
         for n in range(PUSH.MAX_CARDS + 2):

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {AppRegistry,createContextStore,freshRecord,sensorSnapshot} from "../apps/framework.js";
 import {weatherView,forecastView} from "../apps/weather.js";
-import {parseMarkdown,parseInline,liveCards} from "../apps/markdown.js";
+import {parseMarkdown,parseInline,liveCards,spanStyle} from "../apps/markdown.js";
 import {tideView,tidePoint,tideCurve} from "../apps/tides.js";
 import {SwipeDetector,GestureRouter,LocalHandAdapter} from "../apps/gestures.js";
 import {createAppShell,quietHoursActive} from "../apps/shell.js";
@@ -196,6 +196,20 @@ test("Only fresh, unexpired, well-formed cards are shown",()=>{
   const now=1_000_000_000,card=(id,expires,extra={})=>({id,title:"T",markdown:"m",expires,...extra});
   const record={ok:true,ts:now/1000-5,cards:[card("keep",null),card("live",now/1000+10),card("gone",now/1000-1),card("bad",null,{markdown:5}),null]};
   assert.deepEqual(liveCards(record,now).map(c=>c.id),["keep","live"]);
+  const image=(value)=>liveCards({ok:true,ts:now/1000,cards:[card("c",null,{image:value})]},now)[0].image;
+  assert.equal(image("card-assets/team.png?v=1000"),"card-assets/team.png?v=1000");
+  for(const bad of ["http://example.invalid/a.png","data:image/png;base64,AAAA","card-assets/../state.json?v=1","card-assets/a.svg?v=1","/etc/a.png?v=1",5,undefined])
+    assert.equal(image(bad),null);
   assert.deepEqual(liveCards({...record,ts:now/1000-600},now),[]);
   assert.deepEqual(liveCards({...record,ok:false},now),[]);assert.deepEqual(liveCards(null,now),[]);
+});
+
+test("Styled spans take one effect and two hex colours, nothing else",()=>{
+  assert.deepEqual(spanStyle("pulse #F47B20 #0a9"),{fx:"pulse",colors:["#f47b20","#0a9"]});
+  assert.deepEqual(spanStyle("glow pulse red #12 #123456 #abc #def url(x) color:red;"),{fx:"glow",colors:["#123456","#abc"]});
+  assert.deepEqual(spanStyle("nonsense"),{});
+  const spans=parseInline("home: [vs **Venice**]{pulse #f47b20 #00a79d} and [link](http://example.invalid) [plain]{}");
+  assert.deepEqual(spans.map(s=>s.text),["home: ","vs ","Venice"," and ","link"," ","plain"]);
+  assert.deepEqual(spans[2],{text:"Venice",fx:"pulse",colors:["#f47b20","#00a79d"],bold:true});
+  assert.equal(spans[1].fx,"pulse");assert.equal(spans[4].fx,undefined);assert.equal(spans[6].fx,undefined);
 });

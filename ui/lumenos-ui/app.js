@@ -14,6 +14,7 @@
 import {createAppShell} from "./apps/shell.js";
 import {Icon, el} from "./apps/components.js";
 import {renderMarkdown, liveCards} from "./apps/markdown.js";
+import {forecastView} from "./apps/weather.js";
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const screen = byId("screen");
@@ -98,6 +99,7 @@ function cycle(dir) {
   const state=apps.store.snapshot();
   if(!state.awake||state.quiet)return false;
   if(apps.navigateApp(dir))return true;
+  if(turnPage(dir))return true;                // pages first; scenes only when there is nothing to turn
   const i = (SCENES.indexOf(current) + dir + SCENES.length) % SCENES.length;
   manualUntil = Date.now() + 60_000;   // hold manual choice for 60s, then resume auto
   applyScene(SCENES[i]);
@@ -147,6 +149,7 @@ async function pollState() {
 async function pollConditions() {
   const c = await getJSON("conditions.json");
   apps.updateConditions(c);
+  refreshPages();
 }
 
 function updateChip(st, q) {
@@ -157,25 +160,43 @@ function updateChip(st, q) {
   chip.textContent = `${current}${light} · ${mode}${screen.classList.contains("asleep") ? " · asleep" : ""}${quiet}`;
 }
 
-/* ---------- pushed cards (Markdown from other services, via lumenos-push.py) ---------- */
-let cards = [], cardIndex = 0, cardKey = "";
-function showCard() {
+/* ---------- pages: pushed cards (lumenos-push.py) plus a built-in weather page ----------
+   One page shows at a time in the middle of the glass, starting with the first pushed card.
+   Pages turn by themselves every PAGE_SECONDS. A left/right swipe, arrow key or drag turns
+   the page at once (see cycle) and holds it for PAGE_HOLD_SECONDS before the timer resumes. */
+const PAGE_SECONDS = 20, PAGE_HOLD_SECONDS = 60;
+let cards = [], pages = [], pageId = null, pageKey = "", pageHeldUntil = 0;
+function weatherPage() {
+  const days = forecastView(apps.store.snapshot());
+  if (!days.length) return null;
+  return {id: "builtin:weather", title: "Weather", image: null, markdown: ["| Day | High | Low | Conditions | Rain |", "|:--|--:|--:|:--|--:|",
+    ...days.map((d) => `| ${d.day} | ${d.high} | ${d.low} | ${d.description.replace(/[|\\[\]*_`~]/g, " ")} | ${d.rain} |`)].join("\n")};
+}
+function pageIndex() { return Math.max(0, pages.findIndex((page) => page.id === pageId)); }
+function showPage() {
   const host = byId("cards");
-  if (!cards.length) { host.hidden = true; host.replaceChildren(); return; }
-  const card = cards[cardIndex % cards.length];
+  if (!pages.length) { host.hidden = true; host.replaceChildren(); return; }
+  const index = pageIndex(), page = pages[index];
   host.replaceChildren(...[
-    card.title ? el("div", {class:"card-title"}, card.title) : null,
-    el("div", {class:"card-body"}, renderMarkdown(card.markdown)),
-    cards.length > 1 ? el("div", {class:"card-count"}, `${cardIndex % cards.length + 1} / ${cards.length}`) : null,
+    page.title || page.image ? el("div", {class:"card-title"}, [page.image ? el("img", {src:page.image, alt:""}) : null, page.title]) : null,
+    el("div", {class:"card-body"}, renderMarkdown(page.markdown)),
+    pages.length > 1 ? el("div", {class:"card-count"}, pages.map((_, i) => el("span", {class: i === index ? "on" : null}))) : null,
   ].filter(Boolean));
   host.hidden = false;
 }
-async function pollCards() {
-  const live = liveCards(await getJSON("cards.json")), key = JSON.stringify(live);
-  if (key === cardKey) return;
-  cardKey = key; cards = live; cardIndex = 0; showCard();
+function refreshPages() {
+  const next = [...cards, weatherPage()].filter(Boolean), key = JSON.stringify(next);
+  if (key === pageKey) return;
+  pageKey = key; pages = next; showPage();
 }
-function nextCard() { if (cards.length > 1) { cardIndex = (cardIndex + 1) % cards.length; showCard(); } }
+async function pollCards() { cards = liveCards(await getJSON("cards.json")); refreshPages(); }
+function turnPage(dir, manual = true) {
+  if (pages.length < 2) return false;
+  if (manual) pageHeldUntil = Date.now() + PAGE_HOLD_SECONDS * 1000;
+  pageId = pages[(pageIndex() + (dir < 0 ? -1 : 1) + pages.length) % pages.length].id;
+  showPage();
+  return true;
+}
 
 /* ---------- boot ---------- */
 function boot() {
@@ -195,6 +216,7 @@ function boot() {
   pollState(); setInterval(pollState, 2000);
   pollConditions(); setInterval(pollConditions, 60_000);
   pollBrief(); setInterval(pollBrief, 60_000);
-  pollCards(); setInterval(pollCards, 5000); setInterval(nextCard, 12_000);
+  pollCards(); setInterval(pollCards, 5000);
+  setInterval(() => { if (Date.now() >= pageHeldUntil && apps.store.snapshot().awake) turnPage(1, false); }, PAGE_SECONDS * 1000);
 }
 boot();

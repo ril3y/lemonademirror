@@ -14,9 +14,16 @@
 #   scripts/ui/mirror-ui.sh push-on                start the push API (lumenos-push.py) on port 8788,
 #                                                  creating its token on first use; prints URL + token
 #   scripts/ui/mirror-ui.sh push-off               stop the push API (cards vanish from the glass)
-#   scripts/ui/mirror-ui.sh push ID TITLE FILE     push a Markdown file as a card (FILE - = stdin);
+#   scripts/ui/mirror-ui.sh push ID TITLE FILE [IMAGE]
+#                                                  push a Markdown file as a card (FILE - = stdin);
+#                                                  IMAGE = a PNG/JPEG/WebP/GIF shown beside the title;
 #                                                  PUSH_TTL=seconds (default 3600, "null" = until deleted)
 #   scripts/ui/mirror-ui.sh push-clear [ID]        remove one card, or all of them
+#   scripts/ui/mirror-ui.sh sources FILE [IMAGE...]
+#                                                  install FILE as /etc/lumenos/sources.json (the cards
+#                                                  and their data sources), copy any IMAGEs to
+#                                                  /etc/lumenos/card-images/, and (re)start the runner
+#   scripts/ui/mirror-ui.sh sources-off            stop the source runner (its cards age out)
 #   scripts/ui/mirror-ui.sh status                 feeder state, its log, the conditions it wrote
 #
 # Environment:
@@ -36,6 +43,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=6 "$MIRROR")
 UNIT=lumenos-conditions-dev
 PUSH_UNIT=lumenos-push-dev
+SOURCES_UNIT=lumenos-sources-dev
 HTTP_UNIT=lumenos-http-dev
 HTTP_PORT=8080
 KIOSK_UNIT=lumenos-cog-dev          # a transient unit: once stopped it is gone, so deploy starts it afresh
@@ -51,6 +59,15 @@ push_start() {   # only when a token exists: the service has no unauthenticated 
     systemd-run --user --quiet --unit=$PUSH_UNIT -p WorkingDirectory=\$HOME/$UI_DIR \
       -E CARDS_OUT=\$HOME/$UI_DIR/cards.json -E PUSH_PORT=$PUSH_PORT -E PUSH_TOKEN_FILE=$PUSH_TOKEN_FILE \
       /usr/bin/python3 -I lumenos-push.py"
+}
+sources_start() {   # only with a config and a push token; the runner publishes through the push API
+  "${SSH[@]}" "export XDG_RUNTIME_DIR=/run/user/\$(id -u)
+    test -s /etc/lumenos/sources.json && test -s $PUSH_TOKEN_FILE || exit 0
+    systemctl --user stop $SOURCES_UNIT 2>/dev/null; systemctl --user reset-failed $SOURCES_UNIT 2>/dev/null
+    systemd-run --user --quiet --unit=$SOURCES_UNIT -p WorkingDirectory=\$HOME/$UI_DIR -E TZ=$MIRROR_TZ \
+      -p StandardOutput=append:\$HOME/lumenos/sources.log -p StandardError=append:\$HOME/lumenos/sources.log \
+      -E PUSH_URL=http://127.0.0.1:$PUSH_PORT/v1/cards -E PUSH_TOKEN_FILE=$PUSH_TOKEN_FILE \
+      /usr/bin/python3 -I lumenos-sources.py"
 }
 push_token() { "${SSH[@]}" "cat $PUSH_TOKEN_FILE" </dev/null; }   # must not swallow a card on stdin
 push_url() { echo "http://${MIRROR#*@}:$PUSH_PORT/v1/cards"; }
@@ -75,7 +92,7 @@ case "${1:-}" in
     tar -C "$REPO/ui/lumenos-ui" --exclude=node_modules --exclude=__pycache__ \
         --exclude=state.json --exclude=conditions.json --exclude=brief.json --exclude='*.tmp' -cf - . |
       "${SSH[@]}" "mkdir -p \$HOME/$UI_DIR && tar -C \$HOME/$UI_DIR -xf -"
-    restart_feeder; push_start
+    restart_feeder; push_start; sleep 1; sources_start
     # Page server with Cache-Control: no-cache (see dev-server.py), in place of whatever holds the port.
     scp -q -O "$REPO/scripts/ui/dev-server.py" "${MIRROR}:lumenos/dev-server.py"
     "${SSH[@]}" "export XDG_RUNTIME_DIR=/run/user/\$(id -u)
@@ -134,15 +151,37 @@ PY
     "${SSH[@]}" "export XDG_RUNTIME_DIR=/run/user/\$(id -u); systemctl --user stop $PUSH_UNIT; rm -f \$HOME/$UI_DIR/cards.json; systemctl --user is-active $PUSH_UNIT || true"
     ;;
   push)
-    id="${2:?usage: push ID TITLE FILE}"; title="${3:?usage: push ID TITLE FILE}"; file="${4:?usage: push ID TITLE FILE}"
+    id="${2:?usage: push ID TITLE FILE [IMAGE]}"; title="${3:?usage: push ID TITLE FILE [IMAGE]}"; file="${4:?usage: push ID TITLE FILE [IMAGE]}"
     [ "$file" = - ] && file=/dev/stdin
-    query="$(python3 -I -c 'import sys, urllib.parse; print(urllib.parse.urlencode({"title": sys.argv[1], "ttlSec": sys.argv[2]}))' "$title" "${PUSH_TTL:-3600}")"
-    curl -sS --max-time 10 -X PUT -H "Authorization: Bearer $(push_token)" -H 'Content-Type: text/markdown' \
-      --data-binary @"$file" "$(push_url)/$id?$query"; echo
+    token="$(push_token)"
+    python3 -I -c '
+import base64, json, sys
+title, ttl, path, image = sys.argv[1:5]
+card = {"title": title, "markdown": open(path).read(), "ttlSec": None if ttl == "null" else float(ttl)}
+if image:
+    kind = {"png": "png", "jpg": "jpeg", "jpeg": "jpeg", "webp": "webp", "gif": "gif"}[image.rsplit(".", 1)[-1].lower()]
+    card["image"] = "data:image/%s;base64,%s" % (kind, base64.b64encode(open(image, "rb").read()).decode())
+json.dump(card, sys.stdout)' "$title" "${PUSH_TTL:-3600}" "$file" "${5:-}" |
+      curl -sS --max-time 10 -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+        --data-binary @- "$(push_url)/$id"; echo
     ;;
   push-clear)
     curl -sS --max-time 10 -X DELETE -H "Authorization: Bearer $(push_token)" "$(push_url)${2:+/$2}"; echo
     ;;
+  sources)
+    file="${2:?usage: sources FILE [IMAGE...]}"; shift 2
+    TZ="$MIRROR_TZ" SOURCES_CONF="$file" python3 -I "$REPO/ui/lumenos-ui/lumenos-sources.py" --check   # refuse a bad config here
+    scp -q -O "$file" "$@" "${MIRROR}:/tmp/"
+    names="$(for f in "$@"; do basename "$f"; done)"
+    "${SSH[@]}" "sudo -n install -d -m0755 /etc/lumenos/card-images
+      sudo -n install -m0644 /tmp/$(basename "$file") /etc/lumenos/sources.json; rm -f /tmp/$(basename "$file")
+      for n in $names; do sudo -n install -m0644 /tmp/\$n /etc/lumenos/card-images/\$n; rm -f /tmp/\$n; done"
+    sources_start; sleep 12
+    "${SSH[@]}" "export XDG_RUNTIME_DIR=/run/user/\$(id -u); systemctl --user is-active $SOURCES_UNIT; tail -6 \$HOME/lumenos/sources.log"
+    ;;
+  sources-off)
+    "${SSH[@]}" "export XDG_RUNTIME_DIR=/run/user/\$(id -u); systemctl --user stop $SOURCES_UNIT; systemctl --user is-active $SOURCES_UNIT || true"
+    ;;
   status) status ;;
-  *) sed -n '2,28p' "$0"; exit 2 ;;
+  *) sed -n '2,37p' "$0"; exit 2 ;;
 esac
