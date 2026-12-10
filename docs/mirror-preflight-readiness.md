@@ -148,3 +148,4 @@ before we shatter. It needs the user's OK because it reboots the device.
   - Both amps probed. L/R tones played.
 - Still present (old rootfs): the caam synchronous-external-abort oops; ASoC -22 hw_params noise (40).
 - **DRM numbering is NOT stable across boots/kernels:** on r2 lcdif=card1, etnaviv=card0 (the opposite of fdf16 earlier tonight). This confirms by-path/driver lookup is mandatory, not a renumbering.
+- **GC520 60 fps on r2 (user watched: "looks good")**: visible-cadence-333 rebuilt with only the Weston PID pin changed (605). On r2 lcdif=card1, so the original card1/minor-1 pins applied unchanged. Result: state 7, 333/333 presented, ZERO_COPY 333/333, **299/299 consecutive vblanks, 60.006 Hz** (16.280–17.055 ms). **0 CMA alloc failures.** Evidence: agent-mail/gc520-ourkernel-cadence-20261209/gc520-r2.json. (A first attempt failed with ENOTCONN because of a stale build dir that still held PID 8462; it was clean-rebuilt.)
