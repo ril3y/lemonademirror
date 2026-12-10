@@ -126,3 +126,11 @@ Verified on `6.18.60-lumenos-cma256` (GCC 14.2/binutils 2.44, RELR), **eMMC unto
 A supervised **reboot of the current unit** would show whether the BT patch and the DSP now load at
 cold boot (all files are present now). That separates "image/firstboot ordering bug" from "driver bug"
 before we shatter. It needs the user's OK because it reboots the device.
+
+### 1e-2. GC520 60 fps on our kernel (2026-12-09 22:2x, user watched: "that works")
+- Same frozen visible-cadence-333 source, rebuilt with **only** device-identity pins changed: Weston peer PID 8462→1121, display node `/dev/dri/card1`→`card0` and DRM minor 1→0 (mxsfb/linux.c, mxsfb/execute.c, native-decoded/owner.c). Run via systemd-run with the original argv/env/timeout; camhub stopped for the run.
+- **Result: state 7, exit 0, 333/333 presented, ZERO_COPY 333/333, 299/299 consecutive vblanks, mean 16.667 ms (59.999 Hz), min 16.277 / max 17.053 ms.**
+- **CMA: 256 MiB pool, 0 "cma alloc failed" this boot** (the recurring 893-page warning is gone with CMA 256). CmaFree 235504 → 227124 kB.
+- Evidence: agent-mail/gc520-ourkernel-cadence-20261209/.
+- **IMAGE FINDING (must fix): DRM card numbering differs on our kernel.** lcdif/mxsfb = card0, etnaviv = card1 (the prebuilt has the reverse). `launch-kiosk.sh --drm-device=card1` makes Weston fail ("not a KMS device"). The GC520 tools hard-code card1/minor 1. Use `/dev/dri/by-path/platform-32e00000.lcdif-card` (Weston) and look nodes up by driver name, not by number.
+- Also on this test boot: the LumenOS UI server on :8080 is not running (old rootfs, kiosk disabled), so Cog shows a white page.
