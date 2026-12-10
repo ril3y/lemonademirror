@@ -134,3 +134,17 @@ before we shatter. It needs the user's OK because it reboots the device.
 - Evidence: agent-mail/gc520-ourkernel-cadence-20261209/.
 - **IMAGE FINDING (must fix): DRM card numbering differs on our kernel.** lcdif/mxsfb = card0, etnaviv = card1 (the prebuilt has the reverse). `launch-kiosk.sh --drm-device=card1` makes Weston fail ("not a KMS device"). The GC520 tools hard-code card1/minor 1. Use `/dev/dri/by-path/platform-32e00000.lcdif-card` (Weston) and look nodes up by driver name, not by number.
 - Also on this test boot: the LumenOS UI server on :8080 is not running (old rootfs, kiosk disabled), so Cog shows a white page.
+
+### 1e-3. r2 candidate kernel RAM-boot (2026-12-09 22:57, user present)
+- Kit: snowcrash ~/lumenos-flash/ramboot-kernel-test/r2 (host copy agent-mail/ramboot-r2-kit-20261209).
+  - Image d71e8e53 (codex-mirror-2 c642c63).
+  - initrd 8b6d6fc2 (0x13a9bd2), header cd7b6489. Hardened initrd-init: every step checked, plus RO readback via blockdev and sysfs before any mount.
+  - The same 3 steps all passed. booti → USB gone at 2.2 s → SSH at 22:57:36.
+- **6.18.60-lumenos-cma256-r2**: eMMC mmcblk2/p9 ro=1 (verified in the initrd and live). Overlay root. CmaTotal 262144 kB.
+- Results:
+  - **BT_LE=y and I2C_MUX_PCA954x=y confirmed** (/proc/config.gz). HCD patched, hci0 UP. btmgmt shows `le` + advertising supported. **BLE scan: 20 devices**.
+  - Wi-Fi associated.
+  - GC600 + GC520 bound. G1/G2 VPU and camera nodes present.
+  - Both amps probed. L/R tones played.
+- Still present (old rootfs): the caam synchronous-external-abort oops; ASoC -22 hw_params noise (40).
+- **DRM numbering is NOT stable across boots/kernels:** on r2 lcdif=card1, etnaviv=card0 (the opposite of fdf16 earlier tonight). This confirms by-path/driver lookup is mandatory, not a renumbering.
