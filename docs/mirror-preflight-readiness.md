@@ -64,6 +64,8 @@ Harness: tools/ramboot-kernel-test (RAM-only; initrd locks mmcblk2 ro and uses a
 - The debug U-Boot (`bootcmd=fastboot 0`, UUU support, `hash -v`) allows driving each step over USB. NXP fastboot start-up only reads the GPT; eMMC write paths are only reached via lock/erase/reboot-bootloader commands, which we never send.
 - **Result:** with all payloads verified, `booti` handed off (did not return), but the Mirror never reached the network and Linux never took over the USB port within 3.5 min, with no panic=10 reboot. So it hangs early.
 - **Not yet attributable to our kernel:** the known-good `6.18.60-dirty` has never been booted through this EVK U-Boot. The next step is a CONTROL run (`ramboot-kernel-test/control/control.uuu`: boot_b known-good Image + live fixed-up DTB, no initrd).
+- **CONTROL RESULT (19:40):** the known-good `6.18.60-dirty #5` (boot_b Image, sha 97c5b8a8…, plus the live fixed-up DTB, no initrd), fully hash-verified in RAM, **also hangs identically** after `booti` through the EVK test U-Boot. So **the SDP+EVK-U-Boot path cannot boot any Linux on this board**, and the hangs say nothing about our kernel.
+- **Conclusion:** neither kexec nor the EVK RAM U-Boot can pre-test kernels here without a serial console. Our kernel's config is effectively identical to the working kernel (§1c), and so is its DT apart from CMA 256 MiB. It will boot through the Mirror's own U-Boot + boot.scr (the path the working kernel uses). Its first real boot is the lemonshatter install, protected by the full checkpoint + restore. The EVK path stays useful for UMS (proven) and RAM inspection only.
 
 ## 2. Readiness checklist — all must be ✅ before PROG mode
 
