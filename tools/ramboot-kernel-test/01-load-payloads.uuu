@@ -1,0 +1,13 @@
+uuu_version 1.5.4
+# REVIEW DRAFT, NOT RUN. Fresh user OK/presence and existing one-board/port/UID gates required.
+# Same debug fastboot build and six bootstrap inputs as the staged experiment, NOT vendor U-Boot.
+SDP: boot -f spl_0-60k.img
+SDPV: write -f atf.bin -addr 0x00920000
+SDPV: write -f tee.bin -addr 0xbe000000
+SDPV: write -f u-boot-fastboot.bin -addr 0x40200000
+SDPV: write -f fdt.dtb -addr 0x43000000
+SDPV: write -f working-fixedup.dtb -addr 0x4f000000
+SDPV: write -f Image -addr 0x50000000
+SDPV: write -f initrd.gz -addr 0x58000000
+SDPV: write -f shim.imx -addr 0x40000000
+SDPV: jump -addr 0x40000000

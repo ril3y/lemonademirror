@@ -1,0 +1,6 @@
+uuu_version 1.5.4
+# Separate reviewed boot selection AFTER 03b succeeds. Kernel success requires an actual Linux marker.
+# Mandatory: reviewed matching initrd-init locks the whole eMMC RO before any ro,noload/overlay root access.
+# root=/dev/ram0 ro prevents a writable bare-root fallback; panic=0 prevents automatic normal boot.
+FB: ucmd setenv bootargs 'console=tty0 console=ttymxc1,115200 earlycon ignore_loglevel root=/dev/ram0 ro rdinit=/init panic=0 fbcon=rotate:3 consoleblank=0'
+FB[-t 20000]: ucmd booti 0x50000000 0x57ffffc0 0x4f000000
