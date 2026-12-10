@@ -3,6 +3,11 @@
 # and any failure stops in a RAM-only shell (no fallback root, no reboot).
 /bin/busybox --install -s /bin || exec /bin/busybox sh
 die(){ echo "lumenos-ramtest: STOP: $*" > /dev/kmsg 2>/dev/null; echo "lumenos-ramtest: STOP: $*"; exec sh; }
+require_one(){
+  _ro_label=$1; shift
+  _ro_value=$("$@") || die "$_ro_label read command failed"
+  [ "$_ro_value" = 1 ] || die "$_ro_label not read-only"
+}
 mount -t proc proc /proc || exec sh
 mount -t sysfs sys /sys || die "sysfs mount"
 mount -t devtmpfs dev /dev || die "devtmpfs mount"
@@ -15,13 +20,13 @@ i=0; while [ ! -b /dev/mmcblk2p9 ] && [ $i -lt 150 ]; do sleep 0.1; i=$((i+1)); 
 # Lock the whole device and the root partition read-only, then READ BACK the lock.
 blockdev --setro /dev/mmcblk2 || die "setro mmcblk2"
 blockdev --setro /dev/mmcblk2p9 || die "setro mmcblk2p9"
-[ "$(blockdev --getro /dev/mmcblk2)" = 1 ] || die "mmcblk2 ro readback"
-[ "$(blockdev --getro /dev/mmcblk2p9)" = 1 ] || die "mmcblk2p9 ro readback"
-[ "$(cat /sys/block/mmcblk2/ro)" = 1 ] || die "sysfs mmcblk2 ro readback"
-[ "$(cat /sys/block/mmcblk2/mmcblk2p9/ro)" = 1 ] || die "sysfs p9 ro readback"
+require_one "mmcblk2 ro readback" blockdev --getro /dev/mmcblk2
+require_one "mmcblk2p9 ro readback" blockdev --getro /dev/mmcblk2p9
+require_one "sysfs mmcblk2 ro readback" cat /sys/block/mmcblk2/ro
+require_one "sysfs p9 ro readback" cat /sys/block/mmcblk2/mmcblk2p9/ro
 for b in /sys/block/mmcblk2boot*; do
   [ -e "$b/force_ro" ] || continue
-  [ "$(cat "$b/force_ro")" = 1 ] || die "boot area $b not force_ro"
+  require_one "boot area $b force_ro readback" cat "$b/force_ro"
 done
 log "eMMC locked read-only (verified)"
 mkdir -p /lower /rw /newroot || die "mkdir mountpoints"
@@ -37,10 +42,15 @@ cp -a "/modules/$KREL" /newroot/usr/lib/modules/ || die "copy modules"
 [ -f "/newroot/usr/lib/modules/$KREL/modules.dep" ] || die "modules copy incomplete"
 if [ -f /newroot/etc/fstab ]; then
   sed -i 's|^LABEL=MIRRORROOT.*|# ramtest: root is overlay (eMMC ro)|' /newroot/etc/fstab || die "fstab edit"
-  grep -q '^LABEL=MIRRORROOT' /newroot/etc/fstab && die "fstab still mounts eMMC root"
+  if grep -q '^LABEL=MIRRORROOT' /newroot/etc/fstab; then
+    die "fstab still mounts eMMC root"
+  else
+    _fstab_scan_rc=$?
+    [ "$_fstab_scan_rc" -eq 1 ] || die "fstab verification read failed"
+  fi
 fi
 [ -x /newroot/sbin/init ] || die "no /sbin/init in overlay"
-[ "$(cat /sys/block/mmcblk2/ro)" = 1 ] || die "ro lock lost before switch_root"
+require_one "final mmcblk2 ro readback" cat /sys/block/mmcblk2/ro
 log "overlay root ready (eMMC ro,noload, verified), switching root"
 umount /proc /sys || die "umount proc/sys"
 mount --move /dev /newroot/dev || die "move /dev"
