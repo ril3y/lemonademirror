@@ -68,6 +68,28 @@ Harness: tools/ramboot-kernel-test (RAM-only; initrd locks mmcblk2 ro and uses a
 - **CONTROL RESULT (19:40):** the known-good `6.18.60-dirty #5` (boot_b Image, sha 97c5b8a8…, plus the live fixed-up DTB, no initrd), fully hash-verified in RAM, **also hangs identically** after `booti` through the EVK test U-Boot. At the time this looked like the SDP+EVK path couldn't boot Linux. **Superseded by the ROOT CAUSE above:** the duplicate OP-TEE DT node made U-Boot hang before Linux.
 - **Earlier conclusion (now superseded for the RAM path):** neither kexec nor the EVK RAM U-Boot can pre-test kernels here without a serial console. Our kernel's config is effectively identical to the working kernel (§1c), and so is its DT apart from CMA 256 MiB. It will boot through the Mirror's own U-Boot + boot.scr (the path the working kernel uses). Its first real boot is the lemonshatter install, protected by the full checkpoint + restore. The EVK path stays useful for UMS (proven) and RAM inspection only.
 
+
+## 1e. OUR KERNEL BOOTS: RAM-boot success (2026-12-09 22:07)
+
+Procedure: codex-mirror-2's staged plan (agent-mail/mirror-ram-kernel-investigation-m2-20261209), with booti via `ucmd` (not `acmd`).
+1. 03a: SDP-load the debug fastboot U-Boot (e64ec565), our Image (fdf16bfb), the RO-lock initrd (90a0eed1) and ours-fixedup.dtb (ae5390d8).
+2. 01: on a scratch copy of the fixed-up DTB, `fdt systemsetup` **fails** (duplicate-fixup cause **proven on board**). 02: `true` shows U-Boot still alive.
+3. 03b: restore the first 4 MiB and verify the full Image, initrd and DTB hashes; place the 64-byte ramdisk header, `iminfo` OK.
+4. Remove the U-Boot-generated nodes from the boot DTB. **Note: our DTB spells them `optee_core@0xbe000000` / `optee_shm@0xbfc00000` (U-Boot's own misc.c format is `%s@0x%llx`), plus `/firmware/optee`.**
+5. Scratch-copy `fdt systemsetup` now **passes** and generates core be000000/1c00000 and shm bfc00000/400000, method smc, linaro,optee-tz. The boot DTB has no optee node.
+6. 04: bootargs `… earlycon ignore_loglevel root=/dev/ram0 ro rdinit=/init panic=0 …`, then `ucmd booti 0x50000000 0x57ffffc0 0x4f000000`. **USB disconnected 2.2 s later (real handoff).** SSH up at 22:07:51.
+
+Verified on `6.18.60-lumenos-cma256` (GCC 14.2/binutils 2.44, RELR), **eMMC untouched** (mmcblk2 and p9 ro=1, overlay root over ro,noload ext4):
+- Display on glass (user-observed).
+- Sound: L/R tone heard through both amps via `plughw:0,1`, DSP files loaded.
+- BT: BCM4345C0 .hcd patch loaded, Murata BT 5.0, hci0 UP RUNNING. **BLE scan found 21–22 devices even with CONFIG_BT_LE off.**
+- Wi-Fi associated (brcmfmac 7.45.214).
+- GC600 rev 4653 + GC520 rev 5341 bound.
+- G1/G2 VPU decoders, csi capture and Mirror-Camera present.
+- **CmaTotal 262144 kB**. OP-TEE reservations present.
+- Still present: the caam synchronous-external-abort oops (old rootfs; the image adds a caam module block). PipeWire in this test showed only Dummy Output (old userland plus RAM modules), so the direct ALSA tone worked.
+- **Conclusion: the GCC 14.2 source-built kernel boots and drives the hardware. kexec and the first two RAM-boot "hangs" were never the kernel.**
+
 ## 2. Readiness checklist — all must be ✅ before PROG mode
 
 ### A. lemonshatter (the GUI must do everything; no terminal step)
