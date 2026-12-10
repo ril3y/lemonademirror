@@ -55,6 +55,16 @@ Offline comparison of the running kernel (`/proc/config.gz`, `/sys/firmware/fdt`
 - **Control test (18:21):** kexec into the **known-good running kernel** (`6.18.60-dirty #5`, the exact Image from boot_b, verified by build stamp) with the live `/sys/firmware/fdt` and no initrd **also hung** at `reboot: Restarting system with kexec`. Power cycle recovered it.
 - **Conclusion: kexec does not work on this board/firmware stack at all** (likely ATF/OP-TEE PSCI CPU-off/handover or devices left running). The hang says **nothing** about our kernel. **Do not use kexec to test kernels on the Mirror.** Test our kernel through U-Boot instead: an SDP RAM-boot (uuu loads our Image/DTB/initrd to RAM, U-Boot `booti`, eMMC untouched), or its first real boot after the lemonshatter install (protected by the full checkpoint + restore).
 
+
+## 1d. RAM-boot (SDP + test U-Boot) of our kernel, 2026-12-09
+
+Harness: tools/ramboot-kernel-test (RAM-only; initrd locks mmcblk2 ro and uses a tmpfs overlay; U-Boot env nowhere/no saveenv).
+- **SDPV of large payloads works** (41 MB Image in ~61 s, 20 MB initrd in ~30 s), **but the first 64 KB at 0x50000000 is overwritten after the upload** (cause unknown: SPL/ATF/U-Boot scratch). All other 4 MiB chunks of the kernel and initrd verified by in-RAM `hash -v sha256`. Workaround: fastboot-download the first 4 MiB and `cp.b` it back, then re-verify. **Always verify RAM payloads by hash before booti.**
+- The NXP 2020.04 EVK U-Boot has **`CONFIG_SUPPORT_RAW_INITRD` off**, so `booti … addr:size` fails at once ("Fail 0.011s"). Workaround: put a 64-byte mkimage ramdisk header just before the initrd (0x57ffffc0) and pass that address (`iminfo` CRC OK). Future builds: enable SUPPORT_RAW_INITRD.
+- The debug U-Boot (`bootcmd=fastboot 0`, UUU support, `hash -v`) allows driving each step over USB. NXP fastboot start-up only reads the GPT; eMMC write paths are only reached via lock/erase/reboot-bootloader commands, which we never send.
+- **Result:** with all payloads verified, `booti` handed off (did not return), but the Mirror never reached the network and Linux never took over the USB port within 3.5 min, with no panic=10 reboot. So it hangs early.
+- **Not yet attributable to our kernel:** the known-good `6.18.60-dirty` has never been booted through this EVK U-Boot. The next step is a CONTROL run (`ramboot-kernel-test/control/control.uuu`: boot_b known-good Image + live fixed-up DTB, no initrd).
+
 ## 2. Readiness checklist — all must be ✅ before PROG mode
 
 ### A. lemonshatter (the GUI must do everything; no terminal step)
