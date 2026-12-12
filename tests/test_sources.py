@@ -98,6 +98,53 @@ class Sources(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(Exception):
                 source.fetch(FakeContext({'example.invalid': bad}))
 
+    def test_rss_thumbnails_are_fetched_small_checked_and_optional(self):
+        png, webp = b'\x89PNG\r\n\x1a\n' + b'p' * 2000, b'RIFF\x10\x00\x00\x00WEBPVP8 ' + b'w' * 2000
+        npr = ('https://npr.brightspotcdn.com/dims3/default/strip/false/crop/6000x4000+0+0/resize/6000x4000!/'
+               'quality/85/format/webp/?url=https%3A%2F%2Fexample.invalid%2Fa.jpg')
+        feed = ('<rss xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+                '<channel>'
+                '<item><title>Media thumb</title><media:thumbnail url="https://img.invalid/m.png"/></item>'
+                '<item><title>Img in HTML</title><content:encoded>&lt;img src=\'%s\' alt=x&gt;&lt;p&gt;t&lt;/p&gt;</content:encoded></item>'
+                '<item><title>Plain http</title><enclosure url="http://img.invalid/h.png" type="image/png"/></item>'
+                '<item><title>Not an image</title><media:content url="https://img.invalid/fake.png" medium="image"/></item>'
+                '<item><title>Unreachable</title><media:thumbnail url="https://down.invalid/x.png"/></item>'
+                '<item><title>No picture</title></item>'
+                '<item><title>Tracker first</title><content:encoded>&lt;img src="https://img.invalid/include/tracking/rss-pixel.png?s=1"&gt;'
+                '&lt;img src="https://img.invalid/m.png"&gt;</content:encoded></item>'
+                '<item><title>Tiny</title><media:thumbnail url="https://img.invalid/tiny.png"/></item>'
+                '</channel></rss>') % npr.replace('&', '&amp;amp;')
+        ctx = FakeContext({'example.invalid/feed': feed, 'img.invalid/m.png': png, 'resize/320x214/': webp,
+                           'img.invalid/fake.png': b'<svg/>', 'img.invalid/h.png': png,
+                           'img.invalid/tiny.png': png[:200]})
+        section = sources.create({'kind': 'rss', 'url': 'https://example.invalid/feed', 'count': 8,
+                                  'thumbnails': True}).fetch(ctx)
+        self.assertEqual(section.markdown.splitlines(), [
+            '- ![](thumb:0) Media thumb', '- ![](thumb:1) Img in HTML', '- Plain http',
+            '- Not an image', '- Unreachable', '- No picture', '- ![](thumb:2) Tracker first', '- Tiny'])
+        self.assertEqual(section.thumbs, (('png', png), ('webp', webp), ('png', png)))
+        self.assertFalse(any('resize/6000x4000' in url or url.startswith('http:') or 'tracking' in url for url in ctx.asked))
+        plain = FakeContext({'example.invalid/feed': feed})
+        self.assertNotIn('![](', sources.create({'kind': 'rss', 'url': 'https://example.invalid/feed'}).fetch(plain).markdown)
+        self.assertEqual(plain.asked, ['https://example.invalid/feed'])          # off by default: no picture fetches
+        with self.assertRaises(ValueError):
+            sources.create({'kind': 'rss', 'url': 'https://example.invalid/feed', 'thumbnails': 'yes'})
+
+    def test_card_numbers_pictures_across_sections_and_keeps_the_budget(self):
+        png = b'\x89PNG\r\n\x1a\n' + b'p' * 100
+        one = sources.Section('- ![](thumb:0) a\n- ![](thumb:1) b', 'One', (('png', png), ('png', png)))
+        two = sources.Section('- ![](thumb:0) c\n- ![](thumb:7) gone', 'Two', (('png', png),))
+        markdown, thumbs = sources.compose_card([one, two])
+        self.assertEqual(markdown, '## One\n\n- ![](thumb:0) a\n- ![](thumb:1) b\n\n## Two\n\n- ![](thumb:2) c\n-  gone')
+        self.assertEqual(len(thumbs), 3)
+        markdown, thumbs = sources.compose_card([one, two], budget=2 * len(png))
+        self.assertIn('- ![](thumb:1) b', markdown); self.assertIn('-  c', markdown); self.assertEqual(len(thumbs), 2)
+        lying = sources.Section('![](thumb:0) x', '', (('png', b'GIF89a'),))
+        self.assertEqual(sources.compose_card([lying]), (' x', []))
+        card = RUNNER.Card({'id': 'n', 'sources': [{'kind': 'text', 'markdown': 'x'}]})
+        card.sections = [(one, NOW)]
+        self.assertEqual(card.payload()['thumbs'][0][:22], 'data:image/png;base64,')
+
     def test_stocks_show_price_and_signed_coloured_change(self):
         quote = lambda name, price, previous: json.dumps({'chart': {'result': [{'meta': {
             'shortName': name, 'regularMarketPrice': price, 'chartPreviousClose': previous}}]}})

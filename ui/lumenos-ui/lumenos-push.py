@@ -20,6 +20,9 @@ API (every request needs `Authorization: Bearer <token>`):
                               image (JSON only, optional): a PNG, JPEG, WebP or GIF as a base64
                               data URL, up to 256 KB; shown beside the title, e.g. a team logo.
                               It is saved under card-assets/ and removed with the card.
+                              thumbs (JSON only, optional): up to 16 small pictures, each a data URL
+                              as for image but up to 96 KB. The Markdown places picture N with
+                              ![](thumb:N), e.g. beside a headline. Saved under card-assets/<id>.thumbs/.
   PUT    /v1/cards/<id>       same as POST with that id
   GET    /v1/cards            the cards now showing
   DELETE /v1/cards/<id>       remove one
@@ -51,6 +54,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_BODY = 512 * 1024
 MAX_IMAGE = 256 * 1024
+MAX_THUMB = 96 * 1024
+MAX_THUMBS = 16
 IMAGE_RE = re.compile(r"data:image/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})")
 IMAGE_MAGIC = {"png": (b"\x89PNG\r\n\x1a\n",), "jpeg": (b"\xff\xd8\xff",), "gif": (b"GIF87a", b"GIF89a"), "webp": (b"RIFF",)}
 IMAGE_EXT = {"png": "png", "jpeg": "jpg", "webp": "webp", "gif": "gif"}
@@ -77,7 +82,7 @@ def read_token(path):
     return token
 
 
-def decode_image(value):
+def decode_image(value, limit=MAX_IMAGE):
     """A base64 image data URL -> (file extension, bytes). Raster formats only, checked by signature."""
     match = IMAGE_RE.fullmatch(value) if isinstance(value, str) else None
     if not match:
@@ -86,18 +91,18 @@ def decode_image(value):
         data = base64.b64decode(match[2], validate=True)
     except ValueError:
         raise Refused(400, "image is not valid base64")
-    if len(data) > MAX_IMAGE:
-        raise Refused(413, f"image is limited to {MAX_IMAGE} bytes")
+    if len(data) > limit:
+        raise Refused(413, f"image is limited to {limit} bytes")
     if not data.startswith(IMAGE_MAGIC[match[1]]) or (match[1] == "webp" and data[8:12] != b"WEBP"):
         raise Refused(400, "image bytes are not the declared format")
     return IMAGE_EXT[match[1]], data
 
 
 def make_card(fields, now):
-    """Validate one pushed card. Returns (stored record, image or None); image is (ext, bytes)."""
+    """Validate one pushed card. Returns (stored record, image or None, thumbs); images are (ext, bytes)."""
     if not isinstance(fields, dict):
         raise Refused(400, "body must be a JSON object")
-    unknown = set(fields) - {"id", "title", "markdown", "ttlSec", "priority", "image"}
+    unknown = set(fields) - {"id", "title", "markdown", "ttlSec", "priority", "image", "thumbs"}
     if unknown:
         raise Refused(400, "unknown field: " + sorted(unknown)[0])
     card_id = fields.get("id") or secrets.token_hex(6)
@@ -118,8 +123,12 @@ def make_card(fields, now):
     if type(priority) is not int or not -9 <= priority <= 9:
         raise Refused(400, "priority must be an integer -9..9")
     image = decode_image(fields["image"]) if fields.get("image") is not None else None
+    thumbs = fields.get("thumbs") or []
+    if not isinstance(thumbs, list) or len(thumbs) > MAX_THUMBS:
+        raise Refused(400, f"thumbs must be a list of at most {MAX_THUMBS} images")
+    thumbs = [decode_image(value, MAX_THUMB) for value in thumbs]
     return {"id": card_id, "title": title.strip(), "markdown": markdown, "priority": priority,
-            "ts": round(now, 2), "expires": None if ttl is None else round(now + ttl, 2)}, image
+            "ts": round(now, 2), "expires": None if ttl is None else round(now + ttl, 2)}, image, thumbs
 
 
 class Store:
@@ -152,6 +161,24 @@ class Store:
                 os.unlink(os.path.join(self.assets, f"{card_id}.{ext}"))
             except OSError:
                 pass
+        folder = os.path.join(self.assets, f"{card_id}.thumbs")   # ids never contain "/", so this stays inside
+        for name in os.listdir(folder) if os.path.isdir(folder) else []:
+            try:
+                os.unlink(os.path.join(folder, name))
+            except OSError:
+                pass
+        try:
+            os.rmdir(folder)
+        except OSError:
+            pass
+
+    def _save(self, folder, name, data):
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, "." + name + ".tmp")
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, os.path.join(folder, name))
 
     def _remove(self, card_id):
         self.cards.pop(card_id, None)
@@ -168,19 +195,20 @@ class Store:
             self._prune(now)
             return self._write(now)          # also refreshes ts: the UI's liveness check
 
-    def put(self, card, now, image=None):
+    def put(self, card, now, image=None, thumbs=()):
         with self.lock:
             self._prune(now)
             self._drop_image(card["id"])
             if image is not None:
-                os.makedirs(self.assets, exist_ok=True)
                 name = f"{card['id']}.{image[0]}"
-                tmp = os.path.join(self.assets, "." + name + ".tmp")
-                with open(tmp, "wb") as f:
-                    f.write(image[1])
-                os.chmod(tmp, 0o644)
-                os.replace(tmp, os.path.join(self.assets, name))
+                self._save(self.assets, name, image[1])
                 card = dict(card, image=f"{ASSETS}/{name}?v={int(now)}")   # ?v= makes a replaced image reload
+            if thumbs:
+                folder = f"{card['id']}.thumbs"
+                for index, (ext, data) in enumerate(thumbs):
+                    self._save(os.path.join(self.assets, folder), f"{index}.{ext}", data)
+                card = dict(card, thumbs=[f"{ASSETS}/{folder}/{index}.{ext}?v={int(now)}"
+                                          for index, (ext, _) in enumerate(thumbs)])
             self.cards[card["id"]] = card
             while len(self.cards) > MAX_CARDS:
                 oldest = min((c for c in self.cards.values() if c["id"] != card["id"]),
@@ -273,8 +301,8 @@ def make_handler(store, token, clock=time.time):
                 fields = self.body_fields(query)
                 if card_id is not None and isinstance(fields, dict):
                     fields["id"] = card_id
-                card, image = make_card(fields, now)
-                store.put(card, now, image)
+                card, image, thumbs = make_card(fields, now)
+                store.put(card, now, image, thumbs)
                 return self.reply(200, {"ok": True, "id": card["id"], "expires": card["expires"]})
             except Refused as error:
                 self.close_connection = True     # an unread body must not be parsed as the next request

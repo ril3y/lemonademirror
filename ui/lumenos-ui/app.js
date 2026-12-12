@@ -170,7 +170,7 @@ function weatherPage() {
   const days = forecastView(apps.store.snapshot());
   if (!days.length) return null;
   return {id: "builtin:weather", title: "Weather", image: null, markdown: ["| Day | High | Low | Conditions | Rain |", "|:--|--:|--:|:--|--:|",
-    ...days.map((d) => `| ${d.day} | ${d.high} | ${d.low} | ${d.description.replace(/[|\\[\]*_`~]/g, " ")} | ${d.rain} |`)].join("\n")};
+    ...days.map((d) => `| ${d.day} | ${d.high} | ${d.low} | ${[d.icon, d.description.replace(/[|\\[\]*_`~]/g, " ")].filter(Boolean).join(" ")} | ${d.rain} |`)].join("\n")};
 }
 function pageIndex() { return Math.max(0, pages.findIndex((page) => page.id === pageId)); }
 function showPage() {
@@ -179,7 +179,7 @@ function showPage() {
   const index = pageIndex(), page = pages[index];
   host.replaceChildren(...[
     page.title || page.image ? el("div", {class:"card-title"}, [page.image ? el("img", {src:page.image, alt:""}) : null, page.title]) : null,
-    el("div", {class:"card-body"}, renderMarkdown(page.markdown)),
+    el("div", {class:"card-body"}, renderMarkdown(page.markdown, page.thumbs)),
     pages.length > 1 ? el("div", {class:"card-count"}, pages.map((_, i) => el("span", {class: i === index ? "on" : null}))) : null,
   ].filter(Boolean));
   host.hidden = false;

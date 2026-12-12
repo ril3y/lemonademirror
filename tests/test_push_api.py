@@ -106,6 +106,28 @@ class PushApi(unittest.TestCase):
             self.assertEqual((status, reply['ok']), (want, False))
         self.assertEqual(self.call('GET', '/v1/cards')[1]['cards'], []); self.assertEqual(list(assets.iterdir()), [])
 
+    def test_thumbnails_are_saved_in_the_card_folder_and_removed_with_it(self):
+        import base64
+        png, webp = b'\x89PNG\r\n\x1a\n' + b't', b'RIFF\x10\x00\x00\x00WEBPVP8 '
+        url = lambda kind, data: 'data:image/%s;base64,%s' % (kind, base64.b64encode(data).decode())
+        folder = Path(self.temp.name) / 'card-assets' / 'news.thumbs'
+        body = {'markdown': '- ![](thumb:0) a\n- ![](thumb:1) b', 'ttlSec': 60, 'thumbs': [url('png', png), url('webp', webp)]}
+        self.assertEqual(self.call('PUT', '/v1/cards/news', body)[0], 200)
+        card = self.call('GET', '/v1/cards')[1]['cards'][0]
+        self.assertEqual(card['thumbs'], ['card-assets/news.thumbs/0.png?v=1000', 'card-assets/news.thumbs/1.webp?v=1000'])
+        self.assertEqual(((folder / '0.png').read_bytes(), (folder / '1.webp').read_bytes()), (png, webp))
+        self.call('PUT', '/v1/cards/news', dict(body, thumbs=[url('png', png)]))
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['0.png'])           # replaced, extra picture gone
+        self.call('DELETE', '/v1/cards/news')
+        self.assertFalse(folder.exists())
+        self.call('PUT', '/v1/cards/news', body); self.now += 61; self.call('GET', '/v1/cards')
+        self.assertFalse(folder.exists())                                                # expiry takes them too
+        for bad, want in (([url('png', b'GIF89a')], 400), ('x', 400), ([url('png', png)] * 17, 400),
+                          ([url('png', png + b'x' * PUSH.MAX_THUMB)], 413), (['http://example.invalid/a.png'], 400)):
+            status, reply = self.call('PUT', '/v1/cards/bad', {'markdown': 'x', 'thumbs': bad})
+            self.assertEqual((status, reply['ok']), (want, False))
+        self.assertEqual(self.call('GET', '/v1/cards')[1]['cards'], [])
+
     def test_oldest_low_priority_card_makes_room(self):
         self.call('POST', '/v1/cards', {'id': 'pinned', 'markdown': 'x', 'priority': 9})
         for n in range(PUSH.MAX_CARDS + 2):

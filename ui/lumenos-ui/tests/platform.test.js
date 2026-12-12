@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {AppRegistry,createContextStore,freshRecord,sensorSnapshot} from "../apps/framework.js";
-import {weatherView,forecastView} from "../apps/weather.js";
+import {weatherView,forecastView,weatherIcon} from "../apps/weather.js";
 import {parseMarkdown,parseInline,liveCards,spanStyle} from "../apps/markdown.js";
 import {tideView,tidePoint,tideCurve} from "../apps/tides.js";
 import {SwipeDetector,GestureRouter,LocalHandAdapter} from "../apps/gestures.js";
@@ -158,6 +158,15 @@ test("shell hooks publish typed input; missing native bridges remain explicitly 
   assert.throws(()=>shell.gestures.registerSource("late"),/disposed/);assert.equal(scenes,0);
 });
 
+test("Every producer weather description has a symbol the bundled font draws",()=>{
+  const fontHas=new Set([0x2600,0x2601,0x26c5,0x26c8,0x1f319,0x1f324,0x1f326,0x1f327,0x1f328,0x1f32b]);   // fonts/weather-emoji.ttf cmap
+  const all=["Clear","Mostly clear","Partly cloudy","Overcast","Fog","Rime fog","Light drizzle","Drizzle","Heavy drizzle","Light rain","Rain",
+    "Heavy rain","Freezing rain","Light snow","Snow","Heavy snow","Snow grains","Light showers","Showers","Heavy showers","Thunderstorm","Severe thunderstorm"];
+  for(const d of all){const icon=weatherIcon(d);assert.ok(icon&&fontHas.has(icon.codePointAt(0))&&[...icon].length===1,d);}
+  assert.deepEqual(["Clear","Partly cloudy","Rain","Snow","Thunderstorm","Fog","Overcast"].map(d=>weatherIcon(d)),["☀","⛅","🌧","🌨","⛈","🌫","☁"]);
+  assert.equal(weatherIcon("Clear",true),"🌙");assert.equal(weatherIcon("Mostly clear",true),"🌙");assert.equal(weatherIcon("Rain",true),"🌧");
+  assert.equal(weatherIcon("—"),"");assert.equal(weatherIcon(undefined),"");assert.equal(weatherIcon("<img>"),"");
+});
 test("Forecast shows five clean days from today in the chosen units",()=>{
   const day=(date,hiF,loF,extra={})=>({date,hiF,loF,desc:"Clear",rainPct:20,...extra});
   const ctx={conditionsStatus:"live",settings:{units:"F"},conditions:{ts:10,temperatureUnit:"F",weather:{forecast:[
@@ -165,7 +174,7 @@ test("Forecast shows five clean days from today in the chosen units",()=>{
     day("bad",1,1),day("2026-12-11",80,62),day("2026-12-12",81,63),day("2026-12-13",82,64),day("2026-12-14",83,65)]}}};
   const today=new Date(2026,11,8,19,0),view=forecastView(ctx,today);
   assert.deepEqual(view.map(d=>d.day),["Today","Wed","Fri","Sat","Sun"]);
-  assert.deepEqual(view[0],{day:"Today",high:"78°",low:"61°",description:"Clear",rain:"20%"});
+  assert.deepEqual(view[0],{day:"Today",high:"78°",low:"61°",icon:"\u2600",description:"Clear",rain:"20%"});
   assert.equal(view[1].rain,"");
   ctx.settings.units="C";assert.equal(forecastView(ctx,today)[0].high,"26°");
   ctx.conditionsStatus="unavailable";assert.deepEqual(forecastView(ctx,today),[]);
@@ -202,6 +211,16 @@ test("Only fresh, unexpired, well-formed cards are shown",()=>{
     assert.equal(image(bad),null);
   assert.deepEqual(liveCards({...record,ts:now/1000-600},now),[]);
   assert.deepEqual(liveCards({...record,ok:false},now),[]);assert.deepEqual(liveCards(null,now),[]);
+});
+
+test("Pictures come only from the card's own folder, by number",()=>{
+  const spans=parseInline("![](thumb:3) Story ![x](https://example.invalid/a.png) \\!\\[\\]\\(thumb:0\\)");
+  assert.deepEqual(spans[0],{text:"",thumb:3});
+  assert.equal(spans.filter(s=>s.thumb!==undefined).length,1);
+  const now=1_000_000_000,thumbs=(id,list)=>liveCards({ok:true,ts:now/1000,cards:[{id,title:"",markdown:"m",expires:null,thumbs:list}]},now)[0].thumbs;
+  assert.deepEqual(thumbs("news",["card-assets/news.thumbs/0.webp?v=1","card-assets/other.thumbs/1.png?v=1","https://example.invalid/a.png",
+    "card-assets/news.thumbs/../../state.json?v=1","card-assets/news.thumbs/2.svg?v=1",5]),["card-assets/news.thumbs/0.webp?v=1",null,null,null,null,null]);
+  assert.deepEqual(thumbs("news",undefined),[]);assert.equal(thumbs("news",Array(30).fill("card-assets/news.thumbs/0.png?v=1")).length,16);
 });
 
 test("Styled spans take one effect and two hex colours, nothing else",()=>{

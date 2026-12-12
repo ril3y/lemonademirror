@@ -26,6 +26,10 @@ Then import the module in the list at the bottom of this file. Rules of the inte
   * fetch() returns Markdown, never HTML. Text that came from outside goes through
     cell() / inline() so it cannot break a table or start formatting.
   * A source keeps no state between fetches and knows nothing about cards or the push API.
+  * Pictures: a source may return small raster images in Section.thumbs, as (extension,
+    bytes) pairs fetched through ctx and checked with image_kind(); its Markdown places
+    picture N with the marker ![](thumb:N), counted from 0 within that section. The page
+    never loads a URL; the push API saves the bytes beside the page and the UI shows only those.
 """
 import json
 import re
@@ -38,10 +42,25 @@ USER_AGENT = "LumenOS-mirror/1.0 (appliance data client)"
 MIN_EVERY = 60
 
 
+THUMB_MARK = re.compile(r"!\[\]\(thumb:(\d{1,2})\)")
+MAX_THUMB = 96 * 1024          # one picture, bytes
+MAX_THUMBS = 16                # pictures on one card
+THUMB_BUDGET = 320 * 1024      # all pictures of one card, bytes (keeps the push body under 512 KB)
+IMAGE_MAGIC = (("png", (b"\x89PNG\r\n\x1a\n",)), ("jpg", (b"\xff\xd8\xff",)), ("gif", (b"GIF87a", b"GIF89a")))
+
+
 @dataclass(frozen=True)
 class Section:
     markdown: str
     heading: str = ""          # shown above the section when a card has more than one
+    thumbs: tuple = ()         # (extension, bytes) pictures; Markdown places picture N with ![](thumb:N)
+
+
+def image_kind(data):
+    """The file extension for PNG, JPEG, GIF or WebP bytes, by signature; None for anything else."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return next((ext for ext, magics in IMAGE_MAGIC if data.startswith(magics)), None)
 
 
 class Context:
@@ -137,12 +156,30 @@ def cell(text, limit=80):
 
 def compose(sections):
     """Sections of one card -> the card's Markdown. Headings appear only when there are several."""
-    parts = []
+    return compose_card(sections)[0]
+
+
+def compose_card(sections, budget=THUMB_BUDGET):
+    """Sections -> (Markdown, pictures). Each section's thumb:N markers are renumbered into one
+    list for the card; a marker whose picture is missing or over the size budget is removed."""
+    parts, thumbs, used = [], [], 0
     for section in sections:
         if section.heading and len(sections) > 1:
             parts.append("## " + inline(section.heading, 80))
-        parts.append(section.markdown.strip())
-    return "\n\n".join(parts)
+
+        def place(match, own=section.thumbs):
+            nonlocal used
+            index = int(match[1])
+            if index >= len(own) or len(thumbs) >= MAX_THUMBS:
+                return ""
+            ext, data = own[index]
+            if image_kind(data) != ext or len(data) > MAX_THUMB or used + len(data) > budget:
+                return ""
+            used += len(data)
+            thumbs.append((ext, data))
+            return "![](thumb:%d)" % (len(thumbs) - 1)
+        parts.append(THUMB_MARK.sub(place, section.markdown.strip()))
+    return "\n\n".join(parts), thumbs
 
 
 from . import maxpreps, rss, stocks, text  # noqa: E402,F401  (each module registers its source)

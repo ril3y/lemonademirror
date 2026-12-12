@@ -1,8 +1,13 @@
+/* Weather symbols in colour: a weather-only cut of Noto Color Emoji (SIL OFL 1.1, fonts/LICENSE-OFL.txt).
+   unicode-range keeps every other character on the normal UI font. */
+@font-face { font-family: "LumenOS Weather"; src: url("fonts/weather-emoji.ttf") format("truetype");
+  unicode-range: U+2600-2601, U+26C5, U+26C8, U+1F319, U+1F324, U+1F326-1F328, U+1F32B; }
+
 /* LumenOS UI theme — derived from design/design-kit/theme.css.
    Three scenes driven by [data-scene] on <html>: day / sunset / night.
    The ambient-light sensor picks the scene; motion wakes the display. */
 :root {
-  --font-ui: 'Instrument Sans', system-ui, sans-serif;
+  --font-ui: 'LumenOS Weather', 'Instrument Sans', system-ui, sans-serif;
   --font-clock: 'Manrope', var(--font-ui);
   --ink: #fff;
   --muted: #dae6e9;
@@ -85,8 +90,11 @@ body {
 }
 .weather .temp { color: var(--ink); font-weight: 600; font-size: clamp(22px, 4.2vh, 46px); letter-spacing: -.02em; }
 .weather #wx-desc { font-size: clamp(12px, 1.9vh, 20px); }
-/* five-day forecast under the current conditions: day, high, low */
-.weather .forecast { display: grid; grid-template-columns: auto auto auto; gap: .15em .7em; margin-top: .7em;
+/* five-day forecast under the current conditions: day, symbol, high, low */
+.weather .wx-icon { font-style: normal; line-height: 1; }
+.weather .wx-icon:not(:empty) { margin-right: .35em; }
+.weather .forecast .wx-icon { margin-right: 0; text-align: center; }
+.weather .forecast { display: grid; grid-template-columns: auto auto auto auto; gap: .15em .7em; margin-top: .7em;
   font-size: clamp(12px, 1.9vh, 20px); font-variant-numeric: tabular-nums; }
 .weather .forecast:empty { display: none; }
 .weather .forecast-day { display: contents; }
@@ -110,6 +118,12 @@ body {
 .cards li.depth-1 { margin-left: 1.2em; } .cards li.depth-2 { margin-left: 2.4em; } .cards li.depth-3 { margin-left: 3.6em; }
 .cards li.task { list-style: none; margin-left: -1.3em; } .cards li.task .check { display: inline-block; width: 1.3em; }
 .cards li.task.depth-1 { margin-left: -.1em; }
+/* Story pictures (![](thumb:N)): a small fixed-size frame beside each line of the list. A line
+   without a picture gets an empty frame (.thumb.empty) so all lines align; no bullets. */
+.cards .thumb { flex: none; width: 4.2em; height: 2.8em; object-fit: cover; border-radius: .25em; background: rgb(255 255 255 / .06); }
+.cards .thumb.empty { box-sizing: border-box; border: 1px solid rgb(255 255 255 / .14); }
+.cards ul.pictured, .cards ol.pictured { padding-left: 0; }
+.cards .pictured > li { list-style: none; display: flex; align-items: center; gap: .7em; margin-bottom: .45em; }
 .cards code { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: .9em; }
 .cards pre { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid var(--muted); padding-left: .7em; color: var(--muted); }
 .cards blockquote { border-left: 2px solid var(--accent); padding-left: .7em; color: var(--muted); font-style: italic; }

@@ -90,8 +90,12 @@ class Card:
         live = [entry[0] for entry in self.sections if entry]
         if not live:
             return None
-        body = {"title": self.title, "markdown": sources.compose(live)[:16000], "priority": self.priority,
+        markdown, thumbs = sources.compose_card(live)
+        body = {"title": self.title, "markdown": markdown[:16000], "priority": self.priority,
                 "ttlSec": max(600, 3 * self.period)}
+        if thumbs:
+            body["thumbs"] = ["data:image/%s;base64,%s" % (IMAGE_KINDS[ext], base64.b64encode(data).decode())
+                              for ext, data in thumbs]
         if self.image:
             try:
                 with open(self.image, "rb") as f:

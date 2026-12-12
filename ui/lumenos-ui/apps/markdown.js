@@ -10,10 +10,12 @@
  * Styled spans: [text]{pulse #f47b20 #00a79d}. Words in the braces, in any order: one effect
  * (pulse = fades between the two colours, glow = soft halo) and up to two #rgb / #rrggbb
  * colours. Anything else in the braces is ignored; there is no way to pass CSS or a class.
+ * Pictures: ![](thumb:N) shows the card's own picture N (card.thumbs, files the push service
+ * saved beside the page). No other image syntax exists; a Markdown image URL is never loaded.
  */
 import {el} from "./components.js";
 
-const INLINE = /(`+)([^`]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![A-Za-z0-9])_([^_\s](?:[^_]*[^_\s])?)_(?![A-Za-z0-9])|\[([^\]]+)\]\{([^}\n]{0,60})\}|\[([^\]]+)\]\([^)\s]*\)/;
+const INLINE = /(`+)([^`]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![A-Za-z0-9])_([^_\s](?:[^_]*[^_\s])?)_(?![A-Za-z0-9])|\[([^\]]+)\]\{([^}\n]{0,60})\}|\[([^\]]+)\]\([^)\s]*\)|!\[\]\(thumb:(\d{1,2})\)/;
 const EFFECTS = ["pulse", "glow"];
 
 export function spanStyle(words) {
@@ -39,6 +41,7 @@ export function parseInline(text, style = {}) {
     else if (match[5] !== undefined) out.push(...parseInline(plain(match[5]), {...style, strike: true}));
     else if (match[6] !== undefined || match[7] !== undefined) out.push(...parseInline(plain(match[6] ?? match[7]), {...style, italic: true}));
     else if (match[8] !== undefined) out.push(...parseInline(plain(match[8]), {...style, ...spanStyle(plain(match[9]))}));
+    else if (match[11] !== undefined) out.push({text: "", thumb: Number(match[11])});
     else out.push(...parseInline(plain(match[10]), style));
     rest = rest.slice(match.index + match[0].length);
   }
@@ -112,8 +115,9 @@ export function parseMarkdown(source, limits = {blocks: 200}) {
   return blocks;
 }
 
-function inlineNodes(inline) {
+function inlineNodesWith(inline, thumbs = []) {
   return inline.map((span) => {
+    if (span.thumb !== undefined) return thumbs[span.thumb] ? el("img", {class: "thumb", src: thumbs[span.thumb], alt: ""}) : null;
     let node = span.code ? el("code", {}, span.text) : document.createTextNode(span.text);
     for (const [flag, tag] of [["bold", "strong"], ["italic", "em"], ["strike", "s"]]) if (span[flag]) node = el(tag, {}, node);
     if (span.fx || span.colors) {
@@ -124,16 +128,26 @@ function inlineNodes(inline) {
   });
 }
 
-export function renderMarkdown(source) {
+export function renderMarkdown(source, thumbs = []) {
+  const inlineNodes = (inline) => inlineNodesWith(inline, thumbs);
   return parseMarkdown(source).map((block) => {
     switch (block.type) {
       case "heading": return el("h" + Math.min(4, block.level + 1), {}, inlineNodes(block.inline));
       case "rule": return el("hr");
       case "code": return el("pre", {}, el("code", {}, block.text));
       case "quote": return el("blockquote", {}, inlineNodes(block.inline));
-      case "list": return el(block.ordered ? "ol" : "ul", {}, block.items.map((item) =>
-        el("li", {class: [item.depth ? "depth-" + item.depth : "", item.checked === null ? "" : "task"].filter(Boolean).join(" ") || null},
-          [item.checked === null ? null : el("span", {class: "check", "aria-hidden": "true"}, item.checked ? "☑" : "☐"), inlineNodes(item.inline)])));
+      case "list": {
+        // In a list where any line has a picture, a line without one gets an empty frame the same
+        // size, so every line starts at the same place and no bullet sits among the pictures.
+        const pictured = (item) => item.inline.some((span) => span.thumb !== undefined && thumbs[span.thumb]);
+        const framed = block.items.some(pictured);
+        return el(block.ordered ? "ol" : "ul", {class: framed ? "pictured" : null}, block.items.map((item) =>
+          el("li", {class: [item.depth ? "depth-" + item.depth : "", item.checked === null ? "" : "task"].filter(Boolean).join(" ") || null},
+            framed ? [inlineNodes(item.inline.filter((span) => span.thumb !== undefined && thumbs[span.thumb]).slice(0, 1)),
+                      pictured(item) ? null : el("span", {class: "thumb empty", "aria-hidden": "true"}),
+                      el("span", {class: "line"}, inlineNodes(item.inline.filter((span) => span.thumb === undefined)))]
+              : [item.checked === null ? null : el("span", {class: "check", "aria-hidden": "true"}, item.checked ? "☑" : "☐"), inlineNodes(item.inline)])));
+      }
       case "table": return el("table", {}, [
         el("thead", {}, el("tr", {}, block.head.map((cell, column) => el("th", {class: block.align[column]}, inlineNodes(cell))))),
         el("tbody", {}, block.rows.map((row) => el("tr", {}, row.map((cell, column) => el("td", {class: block.align[column]}, inlineNodes(cell)))))),
@@ -151,5 +165,9 @@ export function liveCards(record, nowMs = Date.now(), maxAgeMs = 120_000) {
     (card.expires === null || (Number.isFinite(card.expires) && card.expires * 1000 > nowMs)))
     .map((card) => ({id: card.id, title: typeof card.title === "string" ? card.title.slice(0, 120) : "", markdown: card.markdown.slice(0, 16384),
       // only a file the push service saved beside the page; never a remote or data: URL from the card
-      image: typeof card.image === "string" && /^card-assets\/[A-Za-z0-9._-]{1,64}\.(png|jpg|webp|gif)\?v=\d{1,12}$/.test(card.image) && !card.image.includes("..") ? card.image : null}));
+      image: typeof card.image === "string" && /^card-assets\/[A-Za-z0-9._-]{1,64}\.(png|jpg|webp|gif)\?v=\d{1,12}$/.test(card.image) && !card.image.includes("..") ? card.image : null,
+      // same rule for pictures: the card's own folder under card-assets/, nothing else; a bad entry is a gap, not a shift
+      thumbs: Array.isArray(card.thumbs) ? card.thumbs.slice(0, 16).map((path) => typeof path === "string" &&
+        path.startsWith("card-assets/" + card.id + ".thumbs/") && /^card-assets\/[A-Za-z0-9._-]{1,64}\.thumbs\/\d{1,2}\.(png|jpg|webp|gif)\?v=\d{1,12}$/.test(path) &&
+        !path.includes("..") ? path : null) : []}));
 }
