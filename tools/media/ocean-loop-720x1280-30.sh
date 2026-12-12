@@ -1,6 +1,6 @@
 #!/bin/bash
-# Seamless loop: body = source[9.4, 32.8); its last 1.0 s cross-fades into source[8.4, 9.4),
-# so the end flows into the start (source 9.4). Output 23.4 s, 1080x1920, 60 fps, SDR BT.601 limited.
+# Seamless ocean loop: source[9.4, 32.8) with its last 1.0 s cross-faded into source[8.4, 9.4).
+# Same cut as ocean-loop-1080x1920-60.sh, but 720x1280 at 30 fps (smaller fallback copy), SDR BT.601 limited.
 set -euo pipefail
 IN=$1; OUT=$2
 TM="zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
