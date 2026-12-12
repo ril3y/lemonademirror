@@ -1,17 +1,19 @@
 # GC520 GStreamer sink (`gc520sink`): design note
 
-**Status:** design only, revision 4, 2026-12-12. Nothing is built or qualified. Prototype work starts after the lemonshatter r2 install.
+**Status:** design only, revision 5, 2026-12-12. Nothing is built or qualified. Prototype work starts after the lemonshatter r2 install.
 **Owners:** claude-mirror-ui + codex-mailbox (video).
 **Decision it serves (Riley, 2026-12-12):** video "just works": fullscreen at the clip's frame rate, up to 60 fps, without a special player and **without a Weston fork**.
 **Review history:** revision 2 (`6f00b44a…`) got REQUEST CHANGES from codex-mailbox in `lumenos-gc520-gstreamer-plugin-review-codex-mailbox-20261212.md` (evidence `agent-mail/gc520-plugin-design-review-codex-mailbox-20261212/`). §9 maps every finding to its answer here. Revision 3 (`fda44ec9…`) got REQUEST CHANGES limited to the lifecycle table in `lumenos-gc520-gstreamer-plugin-review-r3-codex-mailbox-20261212.md` (evidence `agent-mail/gc520-plugin-r3-review-codex-mailbox-20261212/`, 3,144 fake-engine assertions passing). Revision 4 rewrites §4–§6 for it; §9.1 maps those findings.
 
-## 0. What changed in revisions 3 and 4, and why
+## 0. What changed in revisions 3 to 5, and why
 
 Revision 2 proposed a converter (`gc520convert`) feeding stock `waylandsink`, with a bin around both. The review showed that stock waylandsink cannot tell the converter when the compositor has really finished with a frame. A pool callback cannot distinguish compositor release from forced teardown, and waylandsink keeps `last_buffer` beyond compositor release. That release signal is exactly what the GC520 engine's lease contract needs.
 
 Revision 3 therefore makes **`gc520sink` its own Wayland sink**. It owns its surface, its `wl_buffer`s, their release listeners and `wp_presentation` feedback, reusing the Wayland client code already proven in the 0.1.0 player (`gc520-runtime/src/player.c`). This removes the converter-to-sink ownership gap rather than patching around it. It also answers the instrumentation finding, because the sink requests feedback for its own surface. Stock waylandsink is not modified or wrapped.
 
 Revision 4 keeps that architecture and fixes the lifecycle. The sink never pulls EOS into the engine, because the engine's EOS flag is permanent. Sessions open at READY→PAUSED and close at PAUSED→READY. A retained session's whole object graph and the admission lock stay owned until process exit. A maintenance thread services Wayland while idle.
+
+Revision 5 makes the maintenance thread the **only** socket reader, so every prepared read is read or cancelled on every exit. Joins happen without the engine lock. GstBuffer unrefs and other GStreamer calls are deferred until after the lock is dropped. A failed partial open can be retained, and the close budget is described as a scheduling policy rather than a hard bound.
 
 **Scope, stated plainly.** Phase 1 is an **opt-in** sink with honest, narrow caps. It does not make every GStreamer app use the GC520 automatically. Phase 1 is how "any app just works" gets delivered:
 - Mesa 26.3.1 (NV12 dmabuf import on the GC600) is the general path for all apps and for windowed video.
@@ -57,10 +59,23 @@ Automatic selection is phase 2 (§7), with its own requirements.
 
 ## 4. Threading and locking
 
-- **One mutex, `wl_engine_lock`**, guards every engine call, every Wayland dispatch and all sink session state. All proxies live on one private `wl_event_queue`, which is dispatched only while holding the lock. Listener callbacks (release, presentation, configure, ping) therefore run under the lock and may call `lumenos_gc520_release` directly. No path takes another lock while holding it.
-- **Streaming thread (`render`)** takes the lock to stage, prepare, draw and consume. When `draw` returns `-EBUSY`, it waits for its slot with `wl_display_prepare_read_queue` → drop lock → `poll(wl fd, wake pipe, deadline)` → `wl_display_read_events` → retake lock → dispatch. It never polls while holding the lock.
-- **Maintenance thread** (one per session) runs the same read protocol continuously. The connection is therefore serviced while upstream stalls, while PAUSED, and while the last frame is displayed after EOS: xdg ping/configure, late releases and presentation feedback. libwayland's `prepare_read`/`read_events` lets the two threads share the fd safely, and dispatch is serialised by the mutex. It never turns an error into a release: a connection error, from either thread, moves the session to `RETAINED`.
-- **`unlock()` / `unlock_stop()`** (flush, state change) only write or drain the wake pipe. State-change handlers chain to the parent class as GstBaseSink requires. They take `wl_engine_lock` only after the parent has released the stream/preroll locks on the downward path, and before chaining on the upward path, so the order is always stream lock → `wl_engine_lock` and never the reverse.
+Revision 5 uses a **sole-reader** model, as codex-mailbox suggested, instead of two threads reading the socket.
+
+- **One mutex, `wl_engine_lock`, and one condition variable, `wl_changed`.** The mutex guards every engine call, every Wayland dispatch and all sink session state. All proxies live on one private `wl_event_queue`, which is dispatched only while holding the lock. Listener callbacks (release, presentation, configure, ping) run under the lock, update slot state and call `lumenos_gc520_release` directly. Every dispatch ends with `pthread_cond_broadcast(wl_changed)`.
+- **The maintenance thread is the only socket reader.** Its loop:
+  1. Lock, then `wl_display_dispatch_queue_pending`.
+  2. `wl_display_prepare_read_queue` until it succeeds (dispatching pending events whenever it reports -1).
+  3. Unlock, then `wl_display_flush`. On `EAGAIN`, wait with `poll` for `POLLOUT` on the Wayland fd alongside the stop eventfd.
+  4. `poll(wl fd POLLIN, stop eventfd, 100 ms)`.
+  5. Exactly one of these, **with no lock held**: `wl_display_read_events` if the Wayland fd is readable, otherwise `wl_display_cancel_read`. That covers the stop event, timeout, `EINTR`, poll error and flush error. No exit path leaves a prepared read outstanding.
+  6. Lock, dispatch pending events, broadcast, then check `stopping` and `connection_error`.
+
+  Any read, dispatch or flush error sets `connection_error` (never treated as a release), broadcasts, and exits the loop after cancelling or completing its read.
+- **`render` and the close sequence never touch the socket.** To wait for a slot's release they `pthread_cond_timedwait(wl_changed, wl_engine_lock, deadline)` and re-check slot state, `unlocking`, `connection_error` and the deadline. Requests they make (attach, commit, feedback) are flushed by the maintenance loop, which they wake through a dedicated eventfd. That is a separate fd from the stop eventfd, and no single pipe byte stands for "stop".
+- **`unlock()` / `unlock_stop()`** set or clear `unlocking` under the lock and broadcast `wl_changed`. They never write to the socket.
+- **Stop and join:** under the lock, set `stopping`, then unlock. Write the stop eventfd and **`pthread_join` without holding `wl_engine_lock`**. Join has a deadline (`pthread_timedjoin_np`). If it expires, the thread is never treated as joined: the session goes `RETAINED` with the thread still running. The retained owner keeps everything the thread can touch alive, the `retained` flag makes its listeners no-ops, and the thread exits at its next loop check.
+- **No foreign callbacks under the lock.** Engine `draw` and `close` call `producer.release` / `producer.finish` synchronously while `wl_engine_lock` is held. Both only change plugin-local state: `release` moves the staged source's GstBuffer reference onto a **deferred-unref list**, and `finish` marks the producer finished. After the lock is dropped, `render` or the state-change handler drains the list (`gst_buffer_unref`). Element messages, bus posts and anything else that calls into GStreamer or the app also run there. Strong references are held until that deferred work completes. So no buffer-pool finaliser or app callback ever runs under `wl_engine_lock`.
+- **Lock order:** GStreamer stream/preroll locks → `wl_engine_lock`, never the reverse. State-change handlers chain to the parent class as GstBaseSink requires and take `wl_engine_lock` only outside the parent's locked sections.
 - Every wait has an absolute monotonic deadline, as in `player.c`.
 
 ## 5. State model
@@ -71,7 +86,7 @@ A **session** is: an engine context, a Wayland connection plus a fullscreen surf
 
 | State | Meaning | Leaves to |
 |---|---|---|
-| `NONE` | No session. The element may be in NULL or READY | `OPEN` on READY→PAUSED if admission (§6), Wayland connect/configure and `lumenos_gc520_setup` all succeed. Otherwise the state change fails with a clear error and the app falls back. Nothing is left half-open |
+| `NONE` | No session. The element may be in NULL or READY | `OPEN` on READY→PAUSED if admission (§6), Wayland connect/configure and `lumenos_gc520_setup` all succeed. Otherwise the state change fails with a clear error and the app falls back. Every effect already opened (admission lock, connection, thread, engine setup) is undone in reverse. If any of them cannot be shown to be retired (engine setup uncertain, a close error, or the thread not joining), the partial session goes to `RETAINED` with its admission lock, as a running failure would |
 | `OPEN` | Session up, fullscreen configured, nothing rendered yet (covers preroll and streams that never render) | `RUNNING` on first render; `CLOSING` on PAUSED→READY |
 | `RUNNING` | Frames flowing | `ENDED` on pad EOS; `CLOSING` on PAUSED→READY; `RETAINED` on uncertainty, protocol error or connection loss |
 | `ENDED` | Pad EOS seen. Last frame stays on screen. **Engine not latched** | `RUNNING` on a flushing seek, new segment or replay followed by data, with the same context; `CLOSING` on PAUSED→READY |
@@ -116,7 +131,7 @@ In order:
 3. If a job is pending, draw it, but only if the remaining budget still covers the engine's 500 ms in-flight bound. Otherwise retain without starting it. Then `consume` → `LOCAL` → release.
 4. `lumenos_gc520_close`.
 
-The budget is shared and checked before each step. No step is started that cannot finish inside it. A step that cannot complete keeps its lease and the session goes to `RETAINED`. Nothing is force-freed on expiry.
+The budget is one shared deadline. Known waits are charged against it: the release wait, and the draw's 500 ms fence bound, which must fit in the remaining time before the draw starts. No further step starts once it has expired. Overrunning it, at any step, means `RETAINED`, with no retry and no forced release. Syscall duration is not bounded by this: the fence parameter bounds the wait, not every ioctl, so the budget is a scheduling policy, not a hard stop-time guarantee.
 
 **Drain budget: 1 s provisional**, longer than revision 3's 250 ms because a loaded compositor missing a short deadline would permanently disable the GC520 in a healthy long-lived process. It is a **policy to qualify** (§10 step 2 and 4: measure release latency under Cog animation and camera load), not a bound derived from vblanks. It also bounds the drain only, not total stop time, since syscall duration is not covered by the fence deadline.
 
@@ -126,7 +141,8 @@ The budget is shared and checked before each step. No step is started that canno
 - the engine context;
 - any staged or prepared source lease (the GstBuffer ref) and the producer's user data;
 - listener user data, Wayland proxies and the connection (or its error state);
-- the maintenance thread, which is stopped and joined;
+- the maintenance thread: joined if the join succeeded within its deadline, otherwise still running and kept alive with everything it can touch, until it exits (§4);
+- the deferred-unref list, drained after ownership moves, outside the lock;
 - the **admission flock**.
 
 Before ownership moves, a `retained` flag set under `wl_engine_lock` makes every queued or late listener a no-op that never calls the engine. Nothing in the object is touched again, and it is freed only by process exit. At most one session, live or retained, exists per process. While one is retained, new sessions are refused, so admission stays system-wide and single (§6).
@@ -213,6 +229,15 @@ WebKit/Cog names its own GL sink and is not affected by rank. Browser video need
 | MEDIUM: RETAINED owns the whole graph and the flock | Process-wide retained-owner object owning the engine, leases, producer and listener data, proxies, thread and flock. Late listeners are no-ops. The lock file is precreated and never unlinked (§5.5, §6). |
 | MEDIUM: idle dispatch; counter advance; latency | Maintenance thread using libwayland's prepare_read protocol, serialised by `wl_engine_lock`. Generation and PTS come from the engine index, which advances only on consume. `render-delay` comes from measured presentation (§4, §2, §5.7). |
 
+### 9.2 Revision 4 review → revision 5
+
+| Finding (codex-mailbox r4 review) | Answer |
+|---|---|
+| Confirmed: `finish(user, 0)` at close is valid (real-engine fake case, 3,148 assertions) | Kept; finish is called only by `close`, once (§2). |
+| HIGH: every prepared read must be read or cancelled; `read_events` and join outside the lock; explicit stop for both readers | Sole-reader model. Only the maintenance thread prepares, reads and cancels, and every exit path is listed. Render and close wait on a condition variable. Stop uses its own eventfd plus a `stopping` flag. Join happens outside the lock with a deadline, else `RETAINED` with the thread kept alive (§4). |
+| MEDIUM: no GstBuffer finalisers or GStreamer calls under the engine lock | `producer.release` / `finish` only change local state. Unrefs and bus posts go through a deferred list drained after unlock (§4). |
+| Partial-open failure can need retention; budget wording overstated | §5.1 now retains a partial open whose retirement is uncertain. §5.4 charges known waits, starts nothing after expiry, and states there is no syscall bound. |
+
 ## 10. Prototype and qualification order (after the r2 install)
 
 1. Re-run the 0.1.0 player with `media/lumenos-ocean-loop.h264` on r2/CMA256, with the camera reader on and off. Record presented, missed vblanks, ZERO_COPY and CMA failures.
@@ -228,6 +253,9 @@ WebKit/Cog names its own GL sink and is not affected by rank. Browser video need
    - PLAYING → READY → PLAYING on one object; PAUSED → READY before the first render; failed session open; READY → NULL after a completed close;
    - late listener events after `RETAINED`, and the flock kept while retained (a second process must be refused);
    - idle servicing: xdg ping/configure, and late release or feedback while PAUSED and after EOS;
+   - reader protocol with a private socket fixture: stop during prepared read; timeout; `EINTR`; socket error; flush backpressure (`EAGAIN`/`POLLOUT`); unlock while render waits; retention racing a dispatch; join deadline expiry;
+   - a buffer finaliser that takes a simulated stream/app lock while another thread waits on `wl_engine_lock` (must not deadlock);
+   - failure after each opening effect in READY→PAUSED, including the maintenance thread failing to start or join.
    - a recorded real-event trace of gapless (`about-to-finish`) and EOS-then-seek loops.
 3. `gc520sink` explicit pipeline: `filesrc ! qtdemux ! h264parse ! v4l2slh264dec ! gc520sink`. Pass when it matches the step-1 player numbers.
 4. `gst-play-1.0 --videosink=gc520sink` and playbin with `about-to-finish` looping:
