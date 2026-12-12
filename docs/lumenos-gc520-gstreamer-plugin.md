@@ -1,15 +1,17 @@
 # GC520 GStreamer sink (`gc520sink`): design note
 
-**Status:** design only, revision 3, 2026-12-12. Nothing is built or qualified. Prototype work starts after the lemonshatter r2 install.
+**Status:** design only, revision 4, 2026-12-12. Nothing is built or qualified. Prototype work starts after the lemonshatter r2 install.
 **Owners:** claude-mirror-ui + codex-mailbox (video).
 **Decision it serves (Riley, 2026-12-12):** video "just works": fullscreen at the clip's frame rate, up to 60 fps, without a special player and **without a Weston fork**.
-**Review history:** revision 2 (`6f00b44a…`) got REQUEST CHANGES from codex-mailbox in `lumenos-gc520-gstreamer-plugin-review-codex-mailbox-20261212.md` (evidence `agent-mail/gc520-plugin-design-review-codex-mailbox-20261212/`). §9 maps every finding to its answer here.
+**Review history:** revision 2 (`6f00b44a…`) got REQUEST CHANGES from codex-mailbox in `lumenos-gc520-gstreamer-plugin-review-codex-mailbox-20261212.md` (evidence `agent-mail/gc520-plugin-design-review-codex-mailbox-20261212/`). §9 maps every finding to its answer here. Revision 3 (`fda44ec9…`) got REQUEST CHANGES limited to the lifecycle table in `lumenos-gc520-gstreamer-plugin-review-r3-codex-mailbox-20261212.md` (evidence `agent-mail/gc520-plugin-r3-review-codex-mailbox-20261212/`, 3,144 fake-engine assertions passing). Revision 4 rewrites §4–§6 for it; §9.1 maps those findings.
 
-## 0. What changed in revision 3, and why
+## 0. What changed in revisions 3 and 4, and why
 
 Revision 2 proposed a converter (`gc520convert`) feeding stock `waylandsink`, with a bin around both. The review showed that stock waylandsink cannot tell the converter when the compositor has really finished with a frame. A pool callback cannot distinguish compositor release from forced teardown, and waylandsink keeps `last_buffer` beyond compositor release. That release signal is exactly what the GC520 engine's lease contract needs.
 
 Revision 3 therefore makes **`gc520sink` its own Wayland sink**. It owns its surface, its `wl_buffer`s, their release listeners and `wp_presentation` feedback, reusing the Wayland client code already proven in the 0.1.0 player (`gc520-runtime/src/player.c`). This removes the converter-to-sink ownership gap rather than patching around it. It also answers the instrumentation finding, because the sink requests feedback for its own surface. Stock waylandsink is not modified or wrapped.
+
+Revision 4 keeps that architecture and fixes the lifecycle. The sink never pulls EOS into the engine, because the engine's EOS flag is permanent. Sessions open at READY→PAUSED and close at PAUSED→READY. A retained session's whole object graph and the admission lock stay owned until process exit. A maintenance thread services Wayland while idle.
 
 **Scope, stated plainly.** Phase 1 is an **opt-in** sink with honest, narrow caps. It does not make every GStreamer app use the GC520 automatically. Phase 1 is how "any app just works" gets delivered:
 - Mesa 26.3.1 (NV12 dmabuf import on the GC600) is the general path for all apps and for windowed video.
@@ -34,7 +36,8 @@ Automatic selection is phase 2 (§7), with its own requirements.
   - a source, holding a lease;
   - `-EAGAIN` or `LUMENOS_GC520_EOS`, with no lease, and `fd` left at -1.
 
-  The source must carry `generation == index+1` and a PTS strictly above the previous one (`gp_prefetch`). Both are values the **producer supplies**: the sink passes a private monotonic job counter, never the GStreamer timestamp.
+  The source must carry `generation == index+1` and a PTS strictly above the previous one (`gp_prefetch`). Both are values the **producer supplies**. The sink derives them from the engine-supplied pull `index` (generation = PTS = `index+1`), never from the GStreamer timestamp. The engine advances `index` only on a successful `consume`, so EAGAIN, EOS and a retried pending draw never use up a value.
+- **EOS latches permanently.** Once a pull returns `LUMENOS_GC520_EOS`, every later `prepare` returns EOS without calling pull, and there is no reset API (reproduced by codex-mailbox against the real engine). **The sink therefore never pulls EOS** (§5.3). `close` then calls `producer.finish(user, 0)`, which the sink's producer accepts.
 - **Prepare may run while its destination slot is still on the compositor**, since only metadata is prefetched. **`draw` returns `-EBUSY` without failing the context** until that slot is released. Draw submits to the GC520 and waits on the fence (500 ms bound). On success it retires the source lease (`source_retire`), so the lease is held from `prepare` until `draw` completes. **There is no cancel API.** A prepared job is finished, or the context is retained.
 - **`consume(slot)` → generation; `release(slot, generation)`** exactly once per consume, in order.
 - **`close`** returns `-EBUSY` while any slot is consumed, any job is in flight, or the context is quarantined. It frees only on success. After `cleanup_called`, a second close is `-EALREADY`, and a cleanup error leaves the context failed.
@@ -50,65 +53,106 @@ Automatic selection is phase 2 (§7), with its own requirements.
 - **Allocation query:** require `GstVideoMeta`. Propose no pool; the decoder owns its pool.
 - **Per-buffer validation** after caps: one dmabuf memory per plane set, `GstVideoMeta` offsets and strides, and `fstat` storage identity. The engine's `ld_validate` and identity checks run on every source. **The first invalid buffer is a stream error, not a skip.** A wrong frame is never shown, and untouched NV12 is never pushed under XR24.
 - **Properties (read-only stats):** `frames-presented`, `vblanks-missed`, `zero-copy-frames`, `last-feedback-kind`, `engine-state`. A summary element message is posted on the bus at EOS and stop.
-- **Discovery is side-effect free.** `plugin_init` registers the element and touches nothing else. No GPU, Wayland or marker access happens before NULL→READY.
+- **Discovery is side-effect free.** `plugin_init` registers the element and touches nothing else. No GPU, Wayland or marker access happens before READY→PAUSED, when the session opens (§5).
 
 ## 4. Threading and locking
 
-All engine calls **and Wayland event dispatch** happen on the streaming thread inside `render()`, or on the state-change thread while holding the stream lock (`GST_PAD_STREAM_LOCK`). Buffer-release events therefore arrive inside our own dispatch, never on another thread. There is no callback thread and no lock taken in a release path, so there is no lock inversion. `unlock()` / `unlock_stop()` (flush) only write to a wake-up pipe that `render`'s `poll` watches. Every wait has an absolute monotonic deadline, as in `player.c`.
+- **One mutex, `wl_engine_lock`**, guards every engine call, every Wayland dispatch and all sink session state. All proxies live on one private `wl_event_queue`, which is dispatched only while holding the lock. Listener callbacks (release, presentation, configure, ping) therefore run under the lock and may call `lumenos_gc520_release` directly. No path takes another lock while holding it.
+- **Streaming thread (`render`)** takes the lock to stage, prepare, draw and consume. When `draw` returns `-EBUSY`, it waits for its slot with `wl_display_prepare_read_queue` → drop lock → `poll(wl fd, wake pipe, deadline)` → `wl_display_read_events` → retake lock → dispatch. It never polls while holding the lock.
+- **Maintenance thread** (one per session) runs the same read protocol continuously. The connection is therefore serviced while upstream stalls, while PAUSED, and while the last frame is displayed after EOS: xdg ping/configure, late releases and presentation feedback. libwayland's `prepare_read`/`read_events` lets the two threads share the fd safely, and dispatch is serialised by the mutex. It never turns an error into a release: a connection error, from either thread, moves the session to `RETAINED`.
+- **`unlock()` / `unlock_stop()`** (flush, state change) only write or drain the wake pipe. State-change handlers chain to the parent class as GstBaseSink requires. They take `wl_engine_lock` only after the parent has released the stream/preroll locks on the downward path, and before chaining on the upward path, so the order is always stream lock → `wl_engine_lock` and never the reverse.
+- Every wait has an absolute monotonic deadline, as in `player.c`.
 
 ## 5. State model
 
-### 5.1 Context states
+A **session** is: an engine context, a Wayland connection plus a fullscreen surface, the maintenance thread, and the admission lease (§6). Sessions are created and destroyed with GstBaseSink's paused-level transitions, so the same element object can go PLAYING → READY → PLAYING any number of times.
+
+### 5.1 Session states
 
 | State | Meaning | Leaves to |
 |---|---|---|
-| `NONE` | No engine context | `READY` on NULL→READY when admission succeeds (§6) |
-| `READY` | Context set up, Wayland connected, surface configured fullscreen, no job yet | `RUNNING` on first buffer; `CLOSING` on READY→NULL |
-| `RUNNING` | Frames flowing | `DRAINING` on EOS; `CLOSING` on PAUSED→READY; `RETAINED` on uncertainty or connection loss |
-| `DRAINING` | EOS pulled into engine; last frame stays on screen | `CLOSING` on PAUSED→READY |
-| `CLOSING` | Detaching surface, waiting for releases (bounded), then `close` | `NONE` on success; `RETAINED` on timeout, `-EBUSY` after the deadline, quarantine or cleanup error |
-| `RETAINED` | Context never touched again and never freed; held until process exit | none |
+| `NONE` | No session. The element may be in NULL or READY | `OPEN` on READY→PAUSED if admission (§6), Wayland connect/configure and `lumenos_gc520_setup` all succeed. Otherwise the state change fails with a clear error and the app falls back. Nothing is left half-open |
+| `OPEN` | Session up, fullscreen configured, nothing rendered yet (covers preroll and streams that never render) | `RUNNING` on first render; `CLOSING` on PAUSED→READY |
+| `RUNNING` | Frames flowing | `ENDED` on pad EOS; `CLOSING` on PAUSED→READY; `RETAINED` on uncertainty, protocol error or connection loss |
+| `ENDED` | Pad EOS seen. Last frame stays on screen. **Engine not latched** | `RUNNING` on a flushing seek, new segment or replay followed by data, with the same context; `CLOSING` on PAUSED→READY |
+| `CLOSING` | Drain and close sequence (§5.4) | `NONE` on successful `close`; `RETAINED` otherwise |
+| `RETAINED` | Handed to the process-wide retained owner (§5.5). The element is back to `NONE` but cannot open a new session in this process | none |
 
-**Bounded retention:**
-- At most **one** retained context per process.
-- Once one exists, the element refuses NULL→READY in that process with a clear error, and the app falls back to waylandsink.
-- The retained count is exposed as a stat and logged.
+READY→NULL with a session in any state other than `NONE` runs `CLOSING` first. Teardown is idempotent: a closed session is cleared to `NONE`, so a second stop never calls `lumenos_gc520_close` on a freed pointer.
 
-This replaces revision 2's "never leak": keeping ownership of an uncertain context is the safe outcome.
+### 5.2 Slot states (sink-side)
 
-### 5.2 Slot states (sink-side, mirrors the engine)
+| State | Meaning |
+|---|---|
+| `FREE` | Engine slot free |
+| `ON_COMPOSITOR(g)` | Generation g attached and committed. Left only by that slot's own `wl_buffer.release` while generation g is current, which calls `lumenos_gc520_release(slot, g)` |
+| `LOCAL(g)` | Generation g drawn and consumed but **never attached or committed**. Released locally at once with `lumenos_gc520_release(slot, g)` |
+| `UNCERTAIN` | Connection lost while `ON_COMPOSITOR` → session `RETAINED` |
 
-`FREE` → `ON_COMPOSITOR(g)` (attached and committed with generation g) → `FREE` on `wl_buffer.release` for that `wl_buffer`, which calls `lumenos_gc520_release(slot, g)`.
+A `wl_buffer.release` is matched to the generation that was committed with that `wl_buffer` (recorded at commit). A late release for an older generation can never release a `LOCAL` or newer `ON_COMPOSITOR` generation. A release for an unknown, free or mismatched generation is a protocol error → `RETAINED`. No Wayland release is ever fabricated.
 
-A slot is `UNCERTAIN` if the connection is lost while it is `ON_COMPOSITOR`. Any `UNCERTAIN` slot moves the context to `RETAINED`.
-
-The **pending job** (`PREPARED`, lease held) is tracked separately. It always belongs to slot `next_index % 2`.
+The **pending job** (prepared, source lease held) is tracked separately. It always belongs to slot `next_index % 2`.
 
 ### 5.3 Events
 
 | Event | Action |
 |---|---|
-| `render(buf)`, no pending job | Validate, stage the source, then `prepare(next)` (pull hands over the staged source; job counter +1). Then `draw`; on `-EBUSY`, dispatch Wayland until that slot is released, the deadline passes, or unlock fires. Then `consume`, attach, `wp_presentation_feedback`, commit. |
-| `render(buf)`, pending job from an interrupted render | First finish the pending job: wait for the slot, `draw`, then `consume` and **immediately `release`** without attaching. That discards the frame while keeping the engine's commit/release accounting exact. Then handle `buf`. |
-| `unlock()` (FLUSH_START, state change) | Wake the poll. `render` returns `GST_FLOW_FLUSHING`. **A prepared job is not abandoned.** It stays pending and is finished by the next `render`, or by `CLOSING`. |
-| FLUSH_STOP | Nothing engine-side. The job counter keeps rising, so the engine sees a fresh PTS sequence regardless of the new segment. |
-| Caps change (same supported caps, new decoder pool) | Nothing special. New dmabufs pass the identity checks against both slots. |
+| `render(buf)`, no pending job | Validate and stage the source, then `prepare(next)`; pull hands over the staged source with generation = PTS = `index+1`. Then `draw`: on `-EBUSY`, wait (§4) until that slot's real release, the render deadline, or unlock. Then `consume`, attach, `wp_presentation_feedback`, commit; slot → `ON_COMPOSITOR(g)`. |
+| `render(buf)` with a pending job left by an interrupted render | Finish it first: wait for the old generation's real release, `draw`, `consume` → `LOCAL(g)` → release locally. Then handle `buf`. Valid only because g was never attached (confirmed against the real engine by codex-mailbox). |
+| `unlock()` (FLUSH_START, state change) | Wake the poll; `render` returns `GST_FLOW_FLUSHING`. A prepared job is not abandoned. It stays pending until the next `render` or `CLOSING`. |
+| FLUSH_STOP, new segment | Nothing engine-side. Generations continue from the engine's `index`. Downstream timing comes from the segment as usual. |
+| Pad EOS | Session → `ENDED`. **No EOS pull**, so the engine stays usable. GstBaseSink posts EOS after the last buffer; nothing waits for releases. |
+| Flushing seek, replay or new data after EOS | `ENDED` → `RUNNING` on the same context. |
+| Caps change within the supported caps (e.g. new decoder pool) | Nothing special; the identity checks cover new dmabufs. |
 | Caps change to unsupported | `not-negotiated`; the app falls back. |
-| EOS | GstBaseSink handles EOS after the last buffer is rendered. Then `prepare(next)` with pull returning `LUMENOS_GC520_EOS`: no lease, and permitted while the slot is on the compositor. The engine records EOS. The last frame stays on screen. Move to `DRAINING` and **do not wait for any release** before posting EOS. |
-| PAUSED→READY / READY→NULL | `CLOSING`: attach NULL, commit, then dispatch until every `ON_COMPOSITOR` slot is released (deadline ~250 ms ≈ 15 vblanks). Finish or discard any pending job first. Then `close`. `-EBUSY` with uncertain=0 is retried only until the deadline. Uncertain=1, a cleanup error, or the deadline passing → `RETAINED`. |
-| Wayland connection error / compositor gone | Slots `ON_COMPOSITOR` → `UNCERTAIN`; context → `RETAINED`; stream error. **Disconnect is not a release acknowledgement.** |
-| `draw`/`prepare` error other than `-EBUSY`, or `uncertain()==1` | Context → `RETAINED`; stream error. Never retried. |
-| `wl_buffer.release` for an unknown or already-free slot, or a wrong generation | Protocol error → `RETAINED` (matches `player.c`'s `-EPROTO` handling). |
+| PAUSED→READY, READY→NULL with a session | `CLOSING` (§5.4). |
+| Connection error, `draw`/`prepare` error other than `-EBUSY`, or `uncertain()==1` | `RETAINED`; stream error; never retried. |
 
-### 5.4 Looping
+### 5.4 Close sequence and budgets
 
-Looping is the app's job. playbin `about-to-finish` with the same URI (gapless), or a segment seek, both keep the same sink instance, so one context serves the whole loop. The private job counter keeps generations at `index+1` and PTS strictly rising across every loop. Downstream timing is untouched, because the engine never sees GStreamer timestamps; GstBaseSink syncs each buffer against the pipeline clock as normal. A flushing seek goes through the unlock / pending-job rows above. Per-loop cost is zero engine contexts and zero new output buffers. Decoder pools may be replaced, and the identity checks cover that.
+In order:
+1. Attach NULL and commit.
+2. Wait for the real release of every `ON_COMPOSITOR` generation, within the **drain budget**.
+3. If a job is pending, draw it, but only if the remaining budget still covers the engine's 500 ms in-flight bound. Otherwise retain without starting it. Then `consume` → `LOCAL` → release.
+4. `lumenos_gc520_close`.
+
+The budget is shared and checked before each step. No step is started that cannot finish inside it. A step that cannot complete keeps its lease and the session goes to `RETAINED`. Nothing is force-freed on expiry.
+
+**Drain budget: 1 s provisional**, longer than revision 3's 250 ms because a loaded compositor missing a short deadline would permanently disable the GC520 in a healthy long-lived process. It is a **policy to qualify** (§10 step 2 and 4: measure release latency under Cog animation and camera load), not a bound derived from vblanks. It also bounds the drain only, not total stop time, since syscall duration is not covered by the fence deadline.
+
+### 5.5 Retained owner
+
+`RETAINED` moves the whole session into one **process-wide retained-owner object**, which outlives the sink element. It owns:
+- the engine context;
+- any staged or prepared source lease (the GstBuffer ref) and the producer's user data;
+- listener user data, Wayland proxies and the connection (or its error state);
+- the maintenance thread, which is stopped and joined;
+- the **admission flock**.
+
+Before ownership moves, a `retained` flag set under `wl_engine_lock` makes every queued or late listener a no-op that never calls the engine. Nothing in the object is touched again, and it is freed only by process exit. At most one session, live or retained, exists per process. While one is retained, new sessions are refused, so admission stays system-wide and single (§6).
+
+### 5.6 Looping
+
+App-driven looping works on one context in both shapes:
+- **Gapless** (`about-to-finish` with the same URI): no sink EOS is expected.
+- **EOS-then-seek or replay:** `ENDED` → `RUNNING` (§5.3).
+
+Which events actually reach the sink in each shape is established from a real event trace in §10 step 2, not assumed. Generations come from the engine's index, so PTS resets never matter. Per-loop cost is no new engine contexts and no new output buffers.
+
+### 5.7 Latency
+
+GstBaseSink calls `render` at the buffer's running time, but presentation happens on a later vblank after the GC520 draw and the commit. Set `render-delay` from the measured draw-to-presentation time and report it in latency queries. Qualification compares presentation timestamps from feedback with buffer running times, not with when render was called.
 
 ## 6. Admission and authorisation
 
-- **Enable marker:** the root-owned `/etc/lumenos/gc520/enable-player-prototype` (or its product successor) is checked at NULL→READY. Without it, NULL→READY fails with a clear message. Removing it while a stream runs takes effect at the next start. Running sessions are not torn down.
-- **No per-session Weston receipt** for the sink. It is an ordinary Wayland client that owns its own surface, which is the reviewer's "reasonable conditional library policy". The engine's own GPU identity/profile checks, source validation, device permissions and uncertain-state handling stay unchanged.
-- **One GC520 context system-wide in phase 1:** an `flock` on `/run/lumenos/gc520/lock` taken at NULL→READY. A second instance fails NULL→READY and its app falls back. Multi-client sharing is out of scope until a context-switch cost and isolation are measured.
+- **Enable marker:** the root-owned `/etc/lumenos/gc520/enable-player-prototype` (or its product successor) is checked at READY→PAUSED, when the session opens. Removing it affects the next session, not running ones.
+- **No per-session Weston receipt** for the sink. It is an ordinary Wayland client that owns its own surface. The engine's GPU identity/profile checks, source validation, device permissions and uncertain-state handling stay unchanged.
+- **Admission lock:**
+  - **One GC520 session system-wide in phase 1**, held as an `flock(LOCK_EX|LOCK_NB)` on `/run/lumenos/gc520/lock`.
+  - The image precreates the lock file (tmpfiles.d, root-owned, mode 0644; the sink opens it read-only) and never replaces or unlinks it.
+  - The lock is held for the session's whole lifetime, including `RETAINED` until process exit.
+  - A process-level mutex in the plugin bounds it to one session per process across all sink instances.
+  - A second instance fails READY→PAUSED and its app falls back.
 
 ## 7. Phase 2: automatic selection (not designed yet; requirements only)
 
@@ -151,12 +195,23 @@ WebKit/Cog names its own GL sink and is not affected by rank. Browser video need
 | Finding (codex-mailbox, 2026-12-12) | Answer |
 |---|---|
 | HIGH 1: selection vs fallback contradiction | Phase 1 is opt-in at rank NONE with honest narrow caps. Fallback is the app's (`not-negotiated` → waylandsink). No claim of transparent selection. Phase 2 requirements and tests in §7. |
-| HIGH 2: pool release ≠ compositor retirement; forced unref; `last_buffer`; borrowed fds; XR24 metadata | Own Wayland sink. Release comes only from our `wl_buffer.release` listener. Disconnect → `UNCERTAIN` → `RETAINED`. No GstBuffers wrap the engine fds, so no copies, aliases or metadata inheritance. Single-threaded engine access (§4). |
-| HIGH 3: FLUSH/EOS/close state table; no cancel-prepare; EOS via pull; EBUSY vs quarantine; bounded retention | §5: a pending job is always finished; EOS is an EOS pull with no lease; close retries `-EBUSY` only to a deadline; quarantine and cleanup errors → `RETAINED`, at most one per process. |
+| HIGH 2: pool release ≠ compositor retirement; forced unref; `last_buffer`; borrowed fds; XR24 metadata | Own Wayland sink. Release comes only from our `wl_buffer.release` listener. Disconnect → `UNCERTAIN` → `RETAINED`. No GstBuffers wrap the engine fds, so no copies, aliases or metadata inheritance. All engine access is serialised under one lock (§4). |
+| HIGH 3: FLUSH/EOS/close state table; no cancel-prepare; EOS via pull; EBUSY vs quarantine; bounded retention | §5: a pending job is always finished, or the session is retained. The sink never pulls EOS (rev 4, §9.1). The close sequence has a shared budget; quarantine, cleanup errors and budget expiry → `RETAINED`, at most one per process. |
 | MEDIUM 4: third slot is an ABI change; full CMA budget | §8: stay at 2; full CMA budget is a qualification item. |
 | MEDIUM 5: verify rotation and fullscreen on real output; ZERO_COPY per surface; keep the missed-vblank distinction | §8 and §1; transform reset is moot because unrotated input never reaches this sink. |
 | MEDIUM 6: per-buffer validation; allocation; no NV12 under XR24; BT.709 conversion; no explicit-sync handoff in ABI 1 | §3 and §8. |
 | §7: marker policy; side-effect-free discovery; multi-client admission | §3 and §6. |
+
+### 9.1 Revision 3 review → revision 4
+
+| Finding (codex-mailbox r3 review) | Answer |
+|---|---|
+| (a) discard by draw → consume → release without attach | Confirmed valid. Kept as slot state `LOCAL(g)`, which is generation-matched so an older release cannot free it; it applies only to never-attached frames (§5.2). |
+| (b) 250 ms is not an availability or total-close bound | Drain budget is now 1 s provisional and qualified in §10. A shared budget is checked before each step, a draw is not started unless its 500 ms in-flight bound fits, and there is no claim about total stop time (§5.4). |
+| HIGH: actual EOS permanently latches the engine | The sink never pulls EOS. Pad EOS → `ENDED`, and seek or replay continues on the same context. `close` uses `finish(user, 0)` (§2, §5.3). |
+| HIGH: PAUSED→READY close with no recreation | Session is opened at READY→PAUSED and closed at PAUSED→READY. Preroll and never-rendered streams are covered by `OPEN`. Teardown is idempotent. Lock order is specified (§4, §5.1). |
+| MEDIUM: RETAINED owns the whole graph and the flock | Process-wide retained-owner object owning the engine, leases, producer and listener data, proxies, thread and flock. Late listeners are no-ops. The lock file is precreated and never unlinked (§5.5, §6). |
+| MEDIUM: idle dispatch; counter advance; latency | Maintenance thread using libwayland's prepare_read protocol, serialised by `wl_engine_lock`. Generation and PTS come from the engine index, which advances only on consume. `render-delay` comes from measured presentation (§4, §2, §5.7). |
 
 ## 10. Prototype and qualification order (after the r2 install)
 
@@ -168,10 +223,16 @@ WebKit/Cog names its own GL sink and is not affected by rank. Browser video need
    - disconnect with a slot out;
    - late or duplicate releases;
    - unlock during the fence wait and during the release wait;
-   - close `-EBUSY` → deadline → `RETAINED`.
+   - close `-EBUSY` → deadline → `RETAINED`;
+   - EOS → flushing seek → data, and EOS → replay, in the same sink object;
+   - PLAYING → READY → PLAYING on one object; PAUSED → READY before the first render; failed session open; READY → NULL after a completed close;
+   - late listener events after `RETAINED`, and the flock kept while retained (a second process must be refused);
+   - idle servicing: xdg ping/configure, and late release or feedback while PAUSED and after EOS;
+   - a recorded real-event trace of gapless (`about-to-finish`) and EOS-then-seek loops.
 3. `gc520sink` explicit pipeline: `filesrc ! qtdemux ! h264parse ! v4l2slh264dec ! gc520sink`. Pass when it matches the step-1 player numbers.
 4. `gst-play-1.0 --videosink=gc520sink` and playbin with `about-to-finish` looping:
    - 100 loops, then 8 hours;
-   - count missed vblanks, ZERO_COPY frames, CMA failures, and fd/RSS growth.
+   - count missed vblanks, ZERO_COPY frames, CMA failures, and fd/RSS growth;
+   - measure release latency and draw-to-presentation delay under Cog animation and camera load, to qualify the §5.4 drain budget and the §5.7 `render-delay`.
 5. Fallback in the LumenOS player for 1920x1080 landscape, BT.709 and 720x1280 sources: `not-negotiated` → waylandsink on Mesa 26.3.1, confirming dmabuf import rather than shm. Then compare the same clip on the GC600 path against `gc520sink` while the Cog UI animates.
 6. Phase 2 design (§7) and the slot-count decision use the numbers from steps 1–5.
