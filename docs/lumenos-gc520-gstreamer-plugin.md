@@ -1,6 +1,6 @@
 # GC520 GStreamer sink (`gc520sink`): design note
 
-**Status:** design only, revision 5, 2026-12-12. Nothing is built or qualified. Prototype work starts after the lemonshatter r2 install.
+**Status:** design only, revision 6, 2026-12-12. codex-mailbox's r5 review found no remaining blocker for a prototype once its two corrections were made; they are in this revision. Nothing is built or qualified. Prototype work starts after the lemonshatter r2 install.
 **Owners:** claude-mirror-ui + codex-mailbox (video).
 **Decision it serves (Riley, 2026-12-12):** video "just works": fullscreen at the clip's frame rate, up to 60 fps, without a special player and **without a Weston fork**.
 **Review history:** revision 2 (`6f00b44a…`) got REQUEST CHANGES from codex-mailbox in `lumenos-gc520-gstreamer-plugin-review-codex-mailbox-20261212.md` (evidence `agent-mail/gc520-plugin-design-review-codex-mailbox-20261212/`). §9 maps every finding to its answer here. Revision 3 (`fda44ec9…`) got REQUEST CHANGES limited to the lifecycle table in `lumenos-gc520-gstreamer-plugin-review-r3-codex-mailbox-20261212.md` (evidence `agent-mail/gc520-plugin-r3-review-codex-mailbox-20261212/`, 3,144 fake-engine assertions passing). Revision 4 rewrites §4–§6 for it; §9.1 maps those findings.
@@ -65,13 +65,15 @@ Revision 5 uses a **sole-reader** model, as codex-mailbox suggested, instead of 
 - **The maintenance thread is the only socket reader.** Its loop:
   1. Lock, then `wl_display_dispatch_queue_pending`.
   2. `wl_display_prepare_read_queue` until it succeeds (dispatching pending events whenever it reports -1).
-  3. Unlock, then `wl_display_flush`. On `EAGAIN`, wait with `poll` for `POLLOUT` on the Wayland fd alongside the stop eventfd.
-  4. `poll(wl fd POLLIN, stop eventfd, 100 ms)`.
-  5. Exactly one of these, **with no lock held**: `wl_display_read_events` if the Wayland fd is readable, otherwise `wl_display_cancel_read`. That covers the stop event, timeout, `EINTR`, poll error and flush error. No exit path leaves a prepared read outstanding.
-  6. Lock, dispatch pending events, broadcast, then check `stopping` and `connection_error`.
+  3. Unlock, then `wl_display_flush`. On `EAGAIN`, wait with `poll` for `POLLOUT` on the Wayland fd together with the stop eventfd and the flush-wake eventfd. That wait is bounded by the same absolute deadline, and its prepared read is cancelled on every exit.
+  4. `poll(wl fd POLLIN, stop eventfd, flush-wake eventfd, 100 ms)`.
+  5. Exactly one of these, **with no lock held**: `wl_display_read_events` if the Wayland fd is readable, otherwise `wl_display_cancel_read`. That covers stop, flush wake, timeout, `EINTR`, poll error and flush error. No exit path leaves a prepared read outstanding.
+  6. Drain both eventfds that are ready (`read`, non-blocking). Requests live in flags (`stopping`, `flush_wanted`), never only in an eventfd count, so readiness of several fds at once loses nothing. Then lock, dispatch pending events, broadcast, check `stopping` and `connection_error`, and go back to step 1. The flush at step 3 sends any request made since the last pass.
+
+  So a commit made just after a flush wakes the loop at once through the flush-wake eventfd and reaches Weston without waiting for the 100 ms timeout.
 
   Any read, dispatch or flush error sets `connection_error` (never treated as a release), broadcasts, and exits the loop after cancelling or completing its read.
-- **`render` and the close sequence never touch the socket.** To wait for a slot's release they `pthread_cond_timedwait(wl_changed, wl_engine_lock, deadline)` and re-check slot state, `unlocking`, `connection_error` and the deadline. Requests they make (attach, commit, feedback) are flushed by the maintenance loop, which they wake through a dedicated eventfd. That is a separate fd from the stop eventfd, and no single pipe byte stands for "stop".
+- **`render` and the close sequence never touch the socket.** To wait for a slot's release they `pthread_cond_timedwait(wl_changed, wl_engine_lock, deadline)` and re-check slot state, `unlocking`, `connection_error` and the deadline. Requests they make (attach, commit, feedback) are flushed by the maintenance loop: they set `flush_wanted` under the lock and write the flush-wake eventfd. That is a separate fd from the stop eventfd, and no single pipe byte stands for "stop".
 - **`unlock()` / `unlock_stop()`** set or clear `unlocking` under the lock and broadcast `wl_changed`. They never write to the socket.
 - **Stop and join:** under the lock, set `stopping`, then unlock. Write the stop eventfd and **`pthread_join` without holding `wl_engine_lock`**. Join has a deadline (`pthread_timedjoin_np`). If it expires, the thread is never treated as joined: the session goes `RETAINED` with the thread still running. The retained owner keeps everything the thread can touch alive, the `retained` flag makes its listeners no-ops, and the thread exits at its next loop check.
 - **No foreign callbacks under the lock.** Engine `draw` and `close` call `producer.release` / `producer.finish` synchronously while `wl_engine_lock` is held. Both only change plugin-local state: `release` moves the staged source's GstBuffer reference onto a **deferred-unref list**, and `finish` marks the producer finished. After the lock is dropped, `render` or the state-change handler drains the list (`gst_buffer_unref`). Element messages, bus posts and anything else that calls into GStreamer or the app also run there. Strong references are held until that deferred work completes. So no buffer-pool finaliser or app callback ever runs under `wl_engine_lock`.
@@ -131,7 +133,7 @@ In order:
 3. If a job is pending, draw it, but only if the remaining budget still covers the engine's 500 ms in-flight bound. Otherwise retain without starting it. Then `consume` → `LOCAL` → release.
 4. `lumenos_gc520_close`.
 
-The budget is one shared deadline. Known waits are charged against it: the release wait, and the draw's 500 ms fence bound, which must fit in the remaining time before the draw starts. No further step starts once it has expired. Overrunning it, at any step, means `RETAINED`, with no retry and no forced release. Syscall duration is not bounded by this: the fence parameter bounds the wait, not every ioctl, so the budget is a scheduling policy, not a hard stop-time guarantee.
+The budget is one shared deadline. Known waits are charged against it: the release wait, and the draw's 500 ms fence bound, which must fit in the remaining time before the draw starts. No further step starts once it has expired. Overrunning it, at any step, means `RETAINED`, with no retry and no forced release. **Exception:** `lumenos_gc520_close` returning 0 has already freed the engine context, so success is final even if it arrived after the deadline. The sink clears its engine pointer immediately, records the late success in stats, and only retains what it still owns (an unjoined thread, Wayland objects or the flock). It never retains or closes the freed engine again. Syscall duration is not bounded by this: the fence parameter bounds the wait, not every ioctl, so the budget is a scheduling policy, not a hard stop-time guarantee.
 
 **Drain budget: 1 s provisional**, longer than revision 3's 250 ms because a loaded compositor missing a short deadline would permanently disable the GC520 in a healthy long-lived process. It is a **policy to qualify** (§10 step 2 and 4: measure release latency under Cog animation and camera load), not a bound derived from vblanks. It also bounds the drain only, not total stop time, since syscall duration is not covered by the fence deadline.
 
@@ -238,6 +240,14 @@ WebKit/Cog names its own GL sink and is not affected by rank. Browser video need
 | MEDIUM: no GstBuffer finalisers or GStreamer calls under the engine lock | `producer.release` / `finish` only change local state. Unrefs and bus posts go through a deferred list drained after unlock (§4). |
 | Partial-open failure can need retention; budget wording overstated | §5.1 now retains a partial open whose retirement is uncertain. §5.4 charges known waits, starts nothing after expiry, and states there is no syscall bound. |
 
+### 9.3 Revision 5 review → revision 6
+
+| Finding (codex-mailbox r5 review) | Answer |
+|---|---|
+| Flush-wake eventfd missing from the poll sets: commits could wait 100 ms | Polled in both the read wait and the `POLLOUT` wait. Requests are kept in flags, and both eventfds are drained after read or cancel (§4). |
+| A successful `close` must not be undone by a late deadline check | Success is final: pointer cleared, late success recorded, only still-owned resources retained (§5.4). |
+| Implementation checklist: same clock for cond-var and join deadlines; never destroy state an unjoined thread can touch | Added to the §10 tests. |
+
 ## 10. Prototype and qualification order (after the r2 install)
 
 1. Re-run the 0.1.0 player with `media/lumenos-ocean-loop.h264` on r2/CMA256, with the camera reader on and off. Record presented, missed vblanks, ZERO_COPY and CMA failures.
@@ -254,6 +264,9 @@ WebKit/Cog names its own GL sink and is not affected by rank. Browser video need
    - late listener events after `RETAINED`, and the flock kept while retained (a second process must be refused);
    - idle servicing: xdg ping/configure, and late release or feedback while PAUSED and after EOS;
    - reader protocol with a private socket fixture: stop during prepared read; timeout; `EINTR`; socket error; flush backpressure (`EAGAIN`/`POLLOUT`); unlock while render waits; retention racing a dispatch; join deadline expiry;
+   - flush wake: commit immediately after a maintenance flush reaches the fixture socket without waiting for the poll timeout; stop and flush wake arriving together; backpressure with both;
+   - `close` succeeding after the budget deadline (mocked clock): engine pointer cleared, no retention or second close of the engine;
+   - cond-var and join deadlines using the same clock (`pthread_condattr_setclock(CLOCK_MONOTONIC)` with matching `pthread_timedjoin_np` deadline conversion); mutex, cond-var and callback state never destroyed while an unjoined thread can touch them;
    - a buffer finaliser that takes a simulated stream/app lock while another thread waits on `wl_engine_lock` (must not deadlock);
    - failure after each opening effect in READY→PAUSED, including the maintenance thread failing to start or join.
    - a recorded real-event trace of gapless (`about-to-finish`) and EOS-then-seek loops.
